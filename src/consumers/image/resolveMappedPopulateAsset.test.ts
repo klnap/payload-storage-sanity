@@ -120,7 +120,11 @@ describe('resolveMappedPopulateAsset', () => {
     for (const mediaType of ['image', 'video', 'audio', 'file'] as const) {
       expect(
         resolveMappedPopulateAsset(
-          { url: 'https://cdn.sanity.io/files/demo/production/asset', mediaType, mimeType: 'video/mp4' },
+          {
+            url: 'https://cdn.sanity.io/files/demo/production/asset',
+            mediaType,
+            mimeType: 'video/mp4',
+          },
           { url: 'url', mediaType: 'mediaType' }
         )?.mediaType
       ).toBe(mediaType)

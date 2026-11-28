@@ -226,6 +226,14 @@ available. Replay prevention and finalization idempotency must be enforced by
 the existing database architecture; no in-memory-only or eventually consistent
 lookup is sufficient for a cross-process guarantee.
 
+Protocol v1 remains supported for ordinary asset transfers. Protocol v2 adds a
+signed asset role; poster tickets bind the image bytes, owning video collection
+and document ID, source Sanity asset ID, and confirmed frame timestamp. The
+signed receipt repeats that target binding. Poster finalization rechecks video
+ownership and update access, validates image bytes, and persists through
+Payload. Existing custom v1 transports keep working for ordinary uploads;
+poster transfers require v2.
+
 The Sanity Assets API accepts file bytes as the upload request body and uses
 `Content-Type` for file asset MIME metadata. Cloudflare documents stream
 processing as the way to avoid buffering large bodies within its 128 MB Worker

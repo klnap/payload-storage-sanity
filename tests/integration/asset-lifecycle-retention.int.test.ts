@@ -47,7 +47,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       projectId: 'demo',
       dataset: 'production',
       token: 'synthetic-fixture-token',
-      collections: { media: true, archive: true },
+      collections: { media: true, archive: true, editorial: true },
       resolveFetch: fixture.resolveFetch,
     })
     const config = plugin({
@@ -62,6 +62,12 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
         {
           slug: 'archive',
           upload: { disableLocalStorage: true },
+          fields: [{ name: 'label', type: 'text' }],
+        },
+        {
+          slug: 'editorial',
+          upload: { disableLocalStorage: true },
+          versions: { drafts: true },
           fields: [{ name: 'label', type: 'text' }],
         },
       ],
@@ -84,6 +90,22 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       data: { label: 'original' },
       file: uploadFile(png, 'original.png'),
     } as never)
+    await payload.update({
+      collection: 'media',
+      id: original.id,
+      data: {
+        focalX: 42,
+        focalY: 58,
+        mediaMetadata: {
+          mediaType: 'video',
+          poster: {
+            asset: { _id: 'image-old-poster', url: 'https://cdn.sanity.io/old-poster.jpg' },
+            timestamp: 3.25,
+          },
+        },
+      },
+      overrideAccess: true,
+    } as never)
     const shared = await payload.create({
       collection: 'archive',
       data: { label: 'shared' },
@@ -104,6 +126,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     } as never)
     const replacementAssetId = replaced.sanity?.asset?._id
     expect(replacementAssetId).not.toBe(originalAssetId)
+    expect(replaced.mediaMetadata?.poster?.asset?._id).not.toBe('image-old-poster')
     expect(fixture.assets.has(createHash('sha1').update(png).digest('hex'))).toBe(true)
     expect(fixture.assets.has(createHash('sha1').update(replacementBytes).digest('hex'))).toBe(true)
 
@@ -188,5 +211,55 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     ).toBe(true)
     expect(await payload.count({ collection: 'media' })).toMatchObject({ totalDocs: 0 })
     expect(fixture.deleteAttempts).toEqual([])
+
+    const editorial = await payload.create({
+      collection: 'editorial',
+      data: { label: 'editorial' },
+      file: uploadFile(png, 'editorial.png'),
+    } as never)
+    const poster = {
+      asset: { _id: 'image-editorial-poster', url: 'https://cdn.sanity.io/poster.jpg' },
+      timestamp: 3.25,
+    }
+    await payload.update({
+      collection: 'editorial',
+      id: editorial.id,
+      data: {
+        focalX: 42,
+        focalY: 58,
+        mediaMetadata: { mediaType: 'video', poster },
+      },
+      overrideAccess: true,
+    } as never)
+    const draft = await payload.update({
+      collection: 'editorial',
+      id: editorial.id,
+      data: { label: 'editorial draft' },
+      draft: true,
+      overrideAccess: true,
+    } as never)
+    expect(draft).toMatchObject({
+      focalX: 42,
+      focalY: 58,
+      mediaMetadata: { poster },
+    })
+    const versions = await payload.findVersions({
+      collection: 'editorial',
+      where: { parent: { equals: editorial.id } },
+      limit: 100,
+      overrideAccess: true,
+    } as never)
+    const posterVersions = versions.docs as Array<{
+      version?: {
+        mediaMetadata?: {
+          poster?: { asset?: { _id?: string } }
+        }
+      }
+    }>
+    expect(
+      posterVersions.some(
+        ({ version }) => version?.mediaMetadata?.poster?.asset?._id === 'image-editorial-poster'
+      )
+    ).toBe(true)
   }, 60_000)
 })

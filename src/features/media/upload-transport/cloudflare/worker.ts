@@ -1,4 +1,5 @@
 import {
+  SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
   SANITY_UPLOAD_PROTOCOL_VERSION,
   type SanityUploadTicketClaims,
   signSanityUploadReceipt,
@@ -20,10 +21,17 @@ const TICKET_CLAIM_KEYS = [
   'nonce',
   'operation',
   'projectId',
+  'role',
   'size',
+  'sourceAssetId',
   'subject',
   'version',
+  'posterTimestamp',
 ] as const
+
+type CloudflareUploadTicketClaims = SanityUploadTicketClaims & {
+  sourceAssetId?: string
+}
 
 export type CloudflareUploadEnvironment = {
   SANITY_TOKEN: string
@@ -62,7 +70,7 @@ function isSafeProtocolURL(value: string, allowLocalHTTP: boolean): boolean {
   }
 }
 
-function hasAllowedTicketShape(claims: SanityUploadTicketClaims, ticket: string): boolean {
+function hasAllowedTicketShape(claims: CloudflareUploadTicketClaims, ticket: string): boolean {
   try {
     const encoded = ticket.split('.')[0]
     if (!encoded) return false
@@ -79,12 +87,26 @@ function hasAllowedTicketShape(claims: SanityUploadTicketClaims, ticket: string)
     ) as Record<string, unknown>
     const keys = Object.keys(payload).sort()
     const expected: string[] = [...TICKET_CLAIM_KEYS]
+    if (claims.version === SANITY_UPLOAD_PROTOCOL_VERSION) {
+      expected.splice(expected.indexOf('role'), 1)
+      expected.splice(expected.indexOf('sourceAssetId'), 1)
+      expected.splice(expected.indexOf('posterTimestamp'), 1)
+    } else if (claims.role !== 'poster') {
+      expected.splice(expected.indexOf('sourceAssetId'), 1)
+      expected.splice(expected.indexOf('posterTimestamp'), 1)
+    }
     if (Object.hasOwn(payload, 'documentId')) expected.push('documentId')
     expected.sort()
     return (
       keys.length === expected.length &&
       keys.every((key, index) => key === expected[index]) &&
-      (claims.operation !== 'create' || !Object.hasOwn(payload, 'documentId'))
+      (claims.operation !== 'create' || !Object.hasOwn(payload, 'documentId')) &&
+      (claims.version !== SANITY_UPLOAD_POSTER_PROTOCOL_VERSION ||
+        (claims.role === 'asset'
+          ? claims.sourceAssetId === undefined && claims.posterTimestamp === undefined
+          : claims.role === 'poster' &&
+            typeof claims.sourceAssetId === 'string' &&
+            /^file-[A-Za-z0-9_-]{1,250}$/.test(claims.sourceAssetId)))
     )
   } catch {
     return false
@@ -216,14 +238,14 @@ export async function handleCloudflareUpload(
     return jsonError('Invalid upload ticket.', 401)
   }
 
-  let claims: SanityUploadTicketClaims
+  let claims: CloudflareUploadTicketClaims
   let kind: 'images' | 'files'
   let target: URL
   try {
     const allowLocalHTTP = env.ALLOW_LOCAL_HTTP === 'true'
-    claims = await verifySanityUploadTicket(ticket, env.UPLOAD_TRANSPORT_SECRET, {
+    claims = (await verifySanityUploadTicket(ticket, env.UPLOAD_TRANSPORT_SECRET, {
       audience: request.url,
-    })
+    })) as CloudflareUploadTicketClaims
     if (
       !hasAllowedTicketShape(claims, ticket) ||
       !isSafeProtocolURL(request.url, allowLocalHTTP) ||
@@ -268,7 +290,7 @@ export async function handleCloudflareUpload(
   }
   try {
     const claim = await readBoundedJSON(claimResponse)
-    if (claim.status !== 'claimed' || claim.protocolVersion !== SANITY_UPLOAD_PROTOCOL_VERSION) {
+    if (claim.status !== 'claimed' || claim.protocolVersion !== claims.version) {
       await cancelRequest()
       return jsonError('Upload claim could not be confirmed.', 502)
     }
@@ -381,20 +403,33 @@ export async function handleCloudflareUpload(
     return jsonError('Sanity returned an untrusted asset response.', 502)
   }
 
-  const receipt = await signSanityUploadReceipt(
-    {
-      assetId,
-      audience: claims.audience,
-      dataset: claims.dataset,
-      filename: claims.filename,
-      issuedAt: Date.now(),
-      mimeType: claims.mimeType,
-      nonce: claims.nonce,
-      projectId: claims.projectId,
-      size: bytesRead,
-      version: SANITY_UPLOAD_PROTOCOL_VERSION,
-    },
-    env.UPLOAD_TRANSPORT_SECRET
-  )
+  const receiptClaims = {
+    assetId,
+    audience: claims.audience,
+    ...(claims.version === SANITY_UPLOAD_POSTER_PROTOCOL_VERSION
+      ? {
+          collection: claims.collection,
+          documentId: claims.documentId,
+          operation: claims.operation,
+          role: claims.role,
+          ...(claims.role === 'poster'
+            ? {
+                posterTimestamp: claims.posterTimestamp,
+                sourceAssetId: claims.sourceAssetId,
+              }
+            : {}),
+          subject: claims.subject,
+        }
+      : {}),
+    dataset: claims.dataset,
+    filename: claims.filename,
+    issuedAt: Date.now(),
+    mimeType: claims.mimeType,
+    nonce: claims.nonce,
+    projectId: claims.projectId,
+    size: bytesRead,
+    version: claims.version,
+  }
+  const receipt = await signSanityUploadReceipt(receiptClaims, env.UPLOAD_TRANSPORT_SECRET)
   return Response.json({ receipt: receipt.token }, { headers: CORS_HEADERS })
 }

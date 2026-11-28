@@ -1,5 +1,7 @@
 import type { Endpoint, PayloadRequest, Where } from 'payload'
 import type { UploadTransport } from '@/core/config'
+import type { SanityMediaDocument } from '@/features/media/document'
+import { getSanityAssetId } from '@/sanity/assets'
 import {
   SANITY_UPLOAD_CLAIM_PATH,
   SANITY_UPLOAD_TICKET_PATH,
@@ -13,6 +15,7 @@ import {
 } from './sessionCollection'
 
 const TICKET_LIFETIME_MS = 5 * 60 * 1_000
+export const SANITY_POSTER_MAX_SIZE_BYTES = 10 * 1024 * 1024
 const MIME_TYPE_PATTERN = /^[!#$%&'*+.^`|~\w-]+\/[!#$%&'*+.^`|~\w-]+$/
 type UploadTicketRequest = {
   collection: string
@@ -20,6 +23,9 @@ type UploadTicketRequest = {
   filename: string
   mimeType: string
   operation: 'create' | 'update'
+  role?: 'asset' | 'poster'
+  posterTimestamp?: number
+  sourceAssetId?: string
   size: number
 }
 
@@ -75,6 +81,17 @@ function isUploadTicketRequest(value: unknown): value is UploadTicketRequest {
     isValidMimeType(body.mimeType) &&
     Number.isSafeInteger(body.size) &&
     (body.size as number) > 0 &&
+    (body.role === undefined || body.role === 'asset' || body.role === 'poster') &&
+    (body.role !== 'poster' ||
+      (body.operation === 'update' &&
+        body.mimeType.toLowerCase().startsWith('image/') &&
+        typeof body.posterTimestamp === 'number' &&
+        Number.isFinite(body.posterTimestamp) &&
+        body.posterTimestamp >= 0 &&
+        typeof body.sourceAssetId === 'string' &&
+        body.sourceAssetId.startsWith('file-'))) &&
+    (body.role === 'poster' ||
+      (body.posterTimestamp === undefined && body.sourceAssetId === undefined)) &&
     (body.operation !== 'update' ||
       (typeof body.documentId === 'string' && body.documentId.length > 0) ||
       (typeof body.documentId === 'number' && Number.isSafeInteger(body.documentId)))
@@ -111,7 +128,15 @@ export async function authorizeUploadRequest(
     req,
     where,
   })
-  return result.docs.length === 1
+  if (result.docs.length !== 1) return false
+  if (body.role !== 'poster') return true
+  const doc = result.docs[0] as SanityMediaDocument
+  return (
+    doc.mediaMetadata?.mediaType === 'video' &&
+    (body.sourceAssetId === undefined || getSanityAssetId(doc) === body.sourceAssetId) &&
+    (typeof doc.mediaMetadata.duration !== 'number' ||
+      body.posterTimestamp! <= doc.mediaMetadata.duration)
+  )
 }
 
 function claimData(claims: Awaited<ReturnType<typeof verifySanityUploadTicket>>) {
@@ -122,6 +147,9 @@ function claimData(claims: Awaited<ReturnType<typeof verifySanityUploadTicket>>)
     subject: claims.subject,
     collection: claims.collection,
     operation: claims.operation,
+    ...(claims.role === undefined ? {} : { role: claims.role }),
+    ...(claims.posterTimestamp === undefined ? {} : { posterTimestamp: claims.posterTimestamp }),
+    ...(claims.sourceAssetId === undefined ? {} : { sourceAssetId: claims.sourceAssetId }),
     ...(claims.documentId == null ? {} : { documentId: String(claims.documentId) }),
     projectId: claims.projectId,
     dataset: claims.dataset,
@@ -161,6 +189,12 @@ export function createSanityUploadTransportEndpoints({
       if (!isUploadTicketRequest(body)) {
         return Response.json({ error: 'Invalid upload ticket request.' }, { status: 400 })
       }
+      if (body.role === 'poster' && transport.protocolVersion !== 2) {
+        return Response.json(
+          { error: 'Poster uploads require upload transport protocol version 2.' },
+          { status: 400 }
+        )
+      }
       if (body.operation === 'create' && body.documentId !== undefined) {
         return Response.json(
           { error: 'Create tickets cannot include a document ID.' },
@@ -175,6 +209,7 @@ export function createSanityUploadTransportEndpoints({
       }
       const maxSize = Math.min(
         transport.maxSizeBytes,
+        body.role === 'poster' ? SANITY_POSTER_MAX_SIZE_BYTES : transport.maxSizeBytes,
         maxSizeFor(body.collection, body.mimeType, body.filename) ?? transport.maxSizeBytes
       )
       if (maxSize == null || body.size > maxSize) {
@@ -206,6 +241,9 @@ export function createSanityUploadTransportEndpoints({
         mimeType: body.mimeType,
         nonce: crypto.randomUUID(),
         operation: body.operation,
+        ...(transport.protocolVersion === 2 ? { role: body.role ?? ('asset' as const) } : {}),
+        ...(body.role === 'poster' ? { posterTimestamp: body.posterTimestamp } : {}),
+        ...(body.role === 'poster' ? { sourceAssetId: body.sourceAssetId } : {}),
         projectId,
         size: body.size,
         subject: `${req.user?.collection ?? ''}:${String(req.user?.id)}`,

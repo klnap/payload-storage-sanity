@@ -115,7 +115,12 @@ export function resolveMappedPopulateAsset<TAsset extends object>(
 
   if (mapping.mediaType != null) {
     const mediaType = readPathValue(asset, mapping.mediaType)
-    if (mediaType === 'image' || mediaType === 'video' || mediaType === 'audio' || mediaType === 'file') {
+    if (
+      mediaType === 'image' ||
+      mediaType === 'video' ||
+      mediaType === 'audio' ||
+      mediaType === 'file'
+    ) {
       mapped.mediaType = mediaType
     }
   }
@@ -126,11 +131,17 @@ export function resolveMappedPopulateAsset<TAsset extends object>(
   }
 
   if (mapping.posterAsset != null || mapping.posterTimestamp != null) {
-    const posterAsset = mapping.posterAsset != null ? readPathValue(asset, mapping.posterAsset) : null
+    const posterAsset =
+      mapping.posterAsset != null ? readPathValue(asset, mapping.posterAsset) : null
     const posterTimestamp =
-      mapping.posterTimestamp != null ? pickNumber(readPathValue(asset, mapping.posterTimestamp)) : null
+      mapping.posterTimestamp != null
+        ? pickNumber(readPathValue(asset, mapping.posterTimestamp))
+        : null
     mapped.poster = {
-      asset: posterAsset != null && typeof posterAsset === 'object' ? (posterAsset as SanityImageAsset) : null,
+      asset:
+        posterAsset != null && typeof posterAsset === 'object'
+          ? (posterAsset as SanityImageAsset)
+          : null,
       timestamp: posterTimestamp != null && posterTimestamp >= 0 ? posterTimestamp : null,
     }
   }

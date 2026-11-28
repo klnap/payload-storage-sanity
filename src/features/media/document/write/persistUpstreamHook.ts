@@ -1,6 +1,9 @@
-import type { CollectionBeforeChangeHook, PayloadRequest } from 'payload'
+import { ValidationError, type CollectionBeforeChangeHook, type PayloadRequest } from 'payload'
 import { isUnsetSyncStatus, readMediaSync } from '@/features/asset-sync'
 import type { SanityMediaDocument, SanityPersistedAssetGroup } from '@/features/media/document'
+import { getSanityAssetId } from '@/sanity/assets'
+import { lockMediaRow } from '@/features/media/lifecycle/asset-lock/mediaRowLock'
+import { SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY } from '@/features/media/fields'
 import {
   clearStaleCloudStorageUploadContext,
   hasIncomingUploadSizes,
@@ -14,8 +17,10 @@ import {
 
 export const SANITY_MEDIA_REPROCESS_CONTEXT_KEY = 'sanityMediaReprocessed' as const
 
-export function createSanityMediaPersistUpstreamBeforeChangeHook(): CollectionBeforeChangeHook {
-  return ({ data, operation, originalDoc, req }) => {
+export function createSanityMediaPersistUpstreamBeforeChangeHook(
+  mediaCollectionSlug?: string
+): CollectionBeforeChangeHook {
+  return async ({ data, operation, originalDoc, req }) => {
     if (!data || operation !== 'update') {
       return data
     }
@@ -60,6 +65,45 @@ export function createSanityMediaPersistUpstreamBeforeChangeHook(): CollectionBe
       return data
     }
 
+    const expectedPosterSourceAssetId = req.context?.[SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY]
+    const posterWrite = typeof expectedPosterSourceAssetId === 'string'
+    if (posterWrite || (previous.mediaMetadata?.mediaType === 'video' && hasIncomingFile)) {
+      if (!req.payload?.db) {
+        if (posterWrite) {
+          throw new Error('Poster updates require the Payload database transaction.')
+        }
+      } else if (previous.id == null) {
+        throw new Error('Video media updates require a persisted media ID.')
+      } else {
+        const locked = await lockMediaRow(req, previous.id)
+        if (posterWrite) {
+          if (!locked || !mediaCollectionSlug) {
+            throw new Error('Poster updates require a transaction-scoped media row lock.')
+          }
+          const current = (await req.payload.findByID({
+            collection: mediaCollectionSlug as never,
+            depth: 0,
+            id: previous.id,
+            overrideAccess: true,
+            req,
+          })) as SanityMediaDocument
+          if (
+            current.mediaMetadata?.mediaType !== 'video' ||
+            getSanityAssetId(current) !== expectedPosterSourceAssetId
+          ) {
+            throw new ValidationError({
+              errors: [
+                {
+                  message: 'The source video changed before poster finalization.',
+                  path: 'mediaMetadata.poster',
+                },
+              ],
+            })
+          }
+        }
+      }
+    }
+
     let next = data as SanityMediaDocument
 
     if (!hasIncomingFile) {
@@ -73,11 +117,21 @@ export function createSanityMediaPersistUpstreamBeforeChangeHook(): CollectionBe
       }
 
       if (previous.mediaMetadata != null) {
+        const previousPoster = previous.mediaMetadata.poster
+        const incomingPoster = next.mediaMetadata?.poster
         next = {
           ...next,
           mediaMetadata: {
             ...previous.mediaMetadata,
             ...(next.mediaMetadata ?? {}),
+            poster:
+              incomingPoster === undefined
+                ? previousPoster
+                : incomingPoster === null
+                  ? { asset: null, timestamp: null }
+                  : previousPoster == null
+                    ? incomingPoster
+                    : { ...previousPoster, ...incomingPoster },
           },
         }
       }
@@ -89,6 +143,16 @@ export function createSanityMediaPersistUpstreamBeforeChangeHook(): CollectionBe
         if ((nextVal == null || nextVal === '') && prevVal != null && prevVal !== '') {
           next = { ...next, [key]: prevVal }
         }
+      }
+    }
+
+    if (hasIncomingFile && previous.mediaMetadata?.poster != null) {
+      next = {
+        ...next,
+        mediaMetadata: {
+          ...(next.mediaMetadata ?? {}),
+          poster: { asset: null, timestamp: null },
+        },
       }
     }
 

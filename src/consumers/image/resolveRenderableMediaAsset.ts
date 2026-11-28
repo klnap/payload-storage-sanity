@@ -33,7 +33,8 @@ function isMediaAssetShape(value: unknown): value is MediaAsset {
     isPositiveOptionalNumber(Reflect.get(value, 'width')) &&
     isPositiveOptionalNumber(Reflect.get(value, 'height')) &&
     isPositiveOptionalNumber(Reflect.get(value, 'aspectRatio')) &&
-    (duration === undefined || (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0)) &&
+    (duration === undefined ||
+      (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0)) &&
     (Reflect.get(value, 'lqip') === undefined || typeof Reflect.get(value, 'lqip') === 'string')
   )
 }

@@ -16,7 +16,7 @@ export function cloudflareTransport({
   return {
     endpoint: workerUrl,
     maxSizeBytes,
-    protocolVersion: 1,
+    protocolVersion: 2,
     secret,
   }
 }

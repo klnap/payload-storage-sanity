@@ -40,12 +40,15 @@ function recordMatches(
     record.collection === claims.collection &&
     record.operation === claims.operation &&
     record.documentId === String(docId) &&
+    record.role === claims.role &&
+    record.posterTimestamp === claims.posterTimestamp &&
+    record.sourceAssetId === claims.sourceAssetId &&
     record.projectId === claims.projectId &&
     record.dataset === claims.dataset
   )
 }
 
-async function readSanityAssetSignature(
+export async function readSanityAssetSignature(
   asset: SanityAsset,
   cdnBaseUrl?: string
 ): Promise<Uint8Array> {
@@ -126,6 +129,7 @@ export function createSanityExternalUploadAfterChangeHook({
       `${req.user.collection ?? ''}:${String(req.user.id)}` !== ticket.subject ||
       ticket.collection !== collectionSlug ||
       ticket.operation !== operation ||
+      ticket.role === 'poster' ||
       ticket.projectId !== projectId ||
       ticket.dataset !== dataset ||
       (operation === 'update' && String(ticket.documentId) !== String(documentId)) ||
@@ -160,6 +164,9 @@ export function createSanityExternalUploadAfterChangeHook({
       claim.subject !== ticket.subject ||
       claim.collection !== ticket.collection ||
       claim.operation !== ticket.operation ||
+      claim.role !== ticket.role ||
+      claim.posterTimestamp !== ticket.posterTimestamp ||
+      claim.sourceAssetId !== ticket.sourceAssetId ||
       claim.projectId !== ticket.projectId ||
       claim.dataset !== ticket.dataset ||
       claim.size !== ticket.size ||
@@ -232,6 +239,9 @@ export function createSanityExternalUploadAfterChangeHook({
       collection: ticket.collection,
       operation: ticket.operation,
       documentId: String(documentId),
+      ...(ticket.role === undefined ? {} : { role: ticket.role }),
+      ...(ticket.posterTimestamp === undefined ? {} : { posterTimestamp: ticket.posterTimestamp }),
+      ...(ticket.sourceAssetId === undefined ? {} : { sourceAssetId: ticket.sourceAssetId }),
       projectId: ticket.projectId,
       dataset: ticket.dataset,
       audience: ticket.audience,

@@ -2,4 +2,5 @@
 '@klnap/payload-storage-sanity': minor
 ---
 
-Add poster-specific Sanity asset folder configuration with a video-folder fallback.
+Add video poster lifecycle, poster-specific folders, consumer metadata, and
+version 2 transport claims bound to the owning video and source asset.

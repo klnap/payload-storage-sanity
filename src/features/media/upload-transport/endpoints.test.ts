@@ -15,11 +15,13 @@ function makeRequest({
   body,
   create,
   findByID,
+  find,
   user = { id: 'u1', collection: 'users' },
 }: {
   body?: unknown
   create?: (...args: unknown[]) => Promise<unknown>
   findByID?: (...args: unknown[]) => Promise<unknown>
+  find?: (...args: unknown[]) => Promise<unknown>
   user?: unknown
 }): Record<string, unknown> {
   return {
@@ -37,6 +39,7 @@ function makeRequest({
         },
       },
       create: create ?? mock(async () => ({})),
+      find: find ?? mock(async () => ({ docs: [] })),
       findByID:
         findByID ??
         mock(async () => {
@@ -84,6 +87,105 @@ describe('Sanity upload transport endpoints', () => {
       size: 1_000,
       subject: 'users:u1',
     })
+  })
+
+  test('issues v2 poster tickets bound to an authorized video and confirmed frame', async () => {
+    const posterTransport = {
+      ...transport,
+      maxSizeBytes: 20 * 1024 * 1024,
+      protocolVersion: 2 as const,
+    }
+    const [ticketEndpoint] = createSanityUploadTransportEndpoints({
+      dataset: 'production',
+      projectId: 'project',
+      transport: posterTransport,
+      maxSizeFor: () => 20 * 1024 * 1024,
+    })
+    const response = await (ticketEndpoint as Endpoint).handler(
+      makeRequest({
+        body: {
+          collection: 'media',
+          documentId: 'video-1',
+          filename: 'poster.jpg',
+          mimeType: 'image/jpeg',
+          operation: 'update',
+          posterTimestamp: 4.25,
+          role: 'poster',
+          sourceAssetId: 'file-video-asset',
+          size: 1_000,
+        },
+        find: async () => ({
+          docs: [
+            {
+              id: 'video-1',
+              mediaMetadata: { mediaType: 'video', duration: 12 },
+              sanity: { asset: { _id: 'file-video-asset' } },
+            },
+          ],
+        }),
+      }) as never
+    )
+
+    expect(response.status).toBe(200)
+    const result = await responseBody(response)
+    expect(result.protocolVersion).toBe(2)
+    const claims = await verifySanityUploadTicket(result.ticket as string, transport.secret)
+    expect(claims).toMatchObject({
+      collection: 'media',
+      documentId: 'video-1',
+      operation: 'update',
+      posterTimestamp: 4.25,
+      role: 'poster',
+      sourceAssetId: 'file-video-asset',
+      version: 2,
+    })
+  })
+
+  test('does not issue poster tickets for non-video documents or v1 transports', async () => {
+    const posterBody = {
+      collection: 'media',
+      documentId: 'image-1',
+      filename: 'poster.jpg',
+      mimeType: 'image/jpeg',
+      operation: 'update',
+      posterTimestamp: 1,
+      role: 'poster',
+      sourceAssetId: 'file-video-asset',
+      size: 100,
+    }
+    const v1Endpoint = createSanityUploadTransportEndpoints({
+      dataset: 'production',
+      projectId: 'project',
+      transport,
+      maxSizeFor: () => 1_000,
+    })[0]!
+    expect(
+      (
+        await v1Endpoint.handler(
+          makeRequest({
+            body: posterBody,
+            find: async () => ({ docs: [{ id: 'image-1' }] }),
+          }) as never
+        )
+      ).status
+    ).toBe(400)
+
+    const v2Endpoint = createSanityUploadTransportEndpoints({
+      dataset: 'production',
+      projectId: 'project',
+      transport: { ...transport, protocolVersion: 2 },
+      maxSizeFor: () => 1_000,
+    })[0]!
+    expect(
+      (
+        await v2Endpoint.handler(
+          makeRequest({
+            body: posterBody,
+            find: async () => ({ docs: [{ id: 'image-1' }] }),
+          }) as never
+        )
+      ).status
+    ).toBe(403)
   })
 
   test('rejects unauthenticated and oversized ticket requests', async () => {

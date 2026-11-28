@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
   SANITY_UPLOAD_PROTOCOL_VERSION,
   signSanityUploadTicket,
   verifySanityUploadReceipt,
@@ -58,8 +59,8 @@ async function makeRequest(overrides: Partial<typeof claims> = {}, body = stream
   } as RequestInit & { duplex: 'half' })
 }
 
-function claimSuccess() {
-  return Response.json({ status: 'claimed', protocolVersion: 1 }, { status: 201 })
+function claimSuccess(protocolVersion = SANITY_UPLOAD_PROTOCOL_VERSION) {
+  return Response.json({ status: 'claimed', protocolVersion }, { status: 201 })
 }
 
 function sanityAsset(overrides: Record<string, unknown> = {}) {
@@ -198,6 +199,81 @@ describe('Cloudflare upload worker', () => {
       claims.claimEndpoint,
       'https://project.api.sanity.io/v2026-01-01/assets/files/production?filename=hello.txt',
     ])
+  })
+
+  test('accepts v2 poster tickets and signs the owning target and source asset into the receipt', async () => {
+    const posterClaims = {
+      ...claims,
+      documentId: 'video-1',
+      mimeType: 'image/png',
+      operation: 'update' as const,
+      posterTimestamp: 12.5,
+      role: 'poster' as const,
+      sourceAssetId: 'file-source-asset-mp4',
+      version: SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
+    }
+    const ticket = await signSanityUploadTicket(posterClaims, secret)
+    const request = new Request(endpoint, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ticket.token}` },
+      body: content,
+      duplex: 'half',
+    } as RequestInit & { duplex: 'half' })
+    const response = await handleCloudflareUpload(request, env, async (input, init) => {
+      if (String(input) === claims.claimEndpoint) return claimSuccess(posterClaims.version)
+      await new Response(init?.body).arrayBuffer()
+      return Response.json({
+        document: {
+          _id: 'image-poster123-png',
+          _type: 'sanity.imageAsset',
+          assetId: 'poster123',
+          size: content.byteLength,
+          url: 'https://cdn.sanity.io/images/project/production/poster123-100x100.png',
+        },
+      })
+    })
+    expect(response.status).toBe(200)
+    const { receipt: token } = (await response.json()) as { receipt: string }
+    expect(await verifySanityUploadReceipt(token, secret)).toMatchObject({
+      collection: posterClaims.collection,
+      documentId: posterClaims.documentId,
+      operation: posterClaims.operation,
+      posterTimestamp: posterClaims.posterTimestamp,
+      role: posterClaims.role,
+      sourceAssetId: posterClaims.sourceAssetId,
+      subject: posterClaims.subject,
+      version: SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
+    })
+  })
+
+  test('rejects v2 poster tickets without a valid source Sanity file asset ID', async () => {
+    const basePosterClaims = {
+      ...claims,
+      documentId: 'video-1',
+      mimeType: 'image/png',
+      operation: 'update' as const,
+      posterTimestamp: 12.5,
+      role: 'poster' as const,
+      version: SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
+    }
+    const spy = transport(async () => claimSuccess())
+    for (const sourceAssetId of [undefined, 'image-source-asset', 'file-']) {
+      const ticket = await signSanityUploadTicket(
+        { ...basePosterClaims, ...(sourceAssetId === undefined ? {} : { sourceAssetId }) },
+        secret
+      )
+      const response = await handleCloudflareUpload(
+        new Request(endpoint, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${ticket.token}` },
+          body: content,
+        }),
+        env,
+        spy.fetcher
+      )
+      expect(response.status).toBe(401)
+    }
+    expect(spy.claimCount).toBe(0)
   })
 
   test('rejects forged and expired tickets before making requests', async () => {

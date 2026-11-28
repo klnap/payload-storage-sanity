@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import {
   SANITY_UPLOAD_PROTOCOL_VERSION,
+  SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
   signSanityUploadReceipt,
   signSanityUploadTicket,
   verifySanityUploadReceipt,
   verifySanityUploadTicket,
+  verifySanityClientUploadContext,
 } from './protocol'
 
 const secret = 'a test secret with at least thirty-two bytes'
@@ -85,5 +87,76 @@ describe('upload protocol', () => {
     await expect(
       verifySanityUploadTicket(ticket.token, secret, { now: ticketClaims.expiresAt + 1 })
     ).rejects.toThrow('Upload ticket has expired.')
+  })
+
+  test('binds v2 poster tickets and receipts to one video document and frame time', async () => {
+    const posterTicketClaims = {
+      ...ticketClaims,
+      filename: 'poster.jpg',
+      mimeType: 'image/jpeg',
+      posterTimestamp: 4.25,
+      role: 'poster' as const,
+      sourceAssetId: 'file-video-asset',
+      version: SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
+    }
+    const posterReceiptClaims = {
+      assetId: 'image-poster',
+      audience: posterTicketClaims.audience,
+      collection: posterTicketClaims.collection,
+      dataset: posterTicketClaims.dataset,
+      documentId: posterTicketClaims.documentId,
+      filename: posterTicketClaims.filename,
+      issuedAt: 1_500,
+      mimeType: posterTicketClaims.mimeType,
+      nonce: posterTicketClaims.nonce,
+      operation: 'update' as const,
+      posterTimestamp: posterTicketClaims.posterTimestamp,
+      projectId: posterTicketClaims.projectId,
+      role: 'poster' as const,
+      size: posterTicketClaims.size,
+      sourceAssetId: posterTicketClaims.sourceAssetId,
+      subject: posterTicketClaims.subject,
+      version: SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
+    }
+    const ticket = await signSanityUploadTicket(posterTicketClaims, secret)
+    const receipt = await signSanityUploadReceipt(posterReceiptClaims, secret)
+
+    await expect(
+      verifySanityClientUploadContext(
+        {
+          sanityUpload: {
+            protocolVersion: SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
+            receipt: receipt.token,
+            ticket: ticket.token,
+          },
+        },
+        secret,
+        { audience: posterTicketClaims.audience, now: 1_500 }
+      )
+    ).resolves.toMatchObject({ ticket: posterTicketClaims, receipt: posterReceiptClaims })
+    await expect(
+      verifySanityUploadTicket(
+        (
+          await signSanityUploadTicket(
+            { ...posterTicketClaims, documentId: undefined } as never,
+            secret
+          )
+        ).token,
+        secret
+      )
+    ).rejects.toThrow('Invalid upload ticket claims.')
+    await expect(
+      verifySanityClientUploadContext(
+        {
+          sanityUpload: {
+            protocolVersion: SANITY_UPLOAD_PROTOCOL_VERSION,
+            receipt: receipt.token,
+            ticket: ticket.token,
+          },
+        },
+        secret,
+        { audience: posterTicketClaims.audience, now: 1_500 }
+      )
+    ).rejects.toThrow('Upload context version does not match its ticket.')
   })
 })

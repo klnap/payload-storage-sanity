@@ -1,5 +1,8 @@
-import type { SanityAssetMediaRow, SanityPersistedAssetGroup } from '@/sanity/assets'
-import type { SanityImageAsset } from '@/sanity/assets'
+import type {
+  SanityAssetMediaRow,
+  SanityImageAsset,
+  SanityPersistedAssetGroup,
+} from '@/sanity/assets'
 
 export type { SanityPersistedAssetGroup } from '@/sanity/assets'
 

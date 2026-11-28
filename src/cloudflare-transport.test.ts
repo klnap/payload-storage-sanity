@@ -11,7 +11,7 @@ describe('cloudflareTransport', () => {
     ).toEqual({
       endpoint: 'https://uploads.example.test',
       maxSizeBytes: 50 * 1024 * 1024,
-      protocolVersion: 1,
+      protocolVersion: 2,
       secret: 'a test secret with at least thirty-two bytes',
     })
   })
