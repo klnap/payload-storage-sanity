@@ -22,6 +22,12 @@ export type SanityMediaDocument = SanityAssetMediaRow & {
   focalY?: number | null
   prefix?: string | null
   sizes?: Record<string, Record<string, unknown> | null> | null
+  mediaMetadata?: {
+    mediaType?: 'image' | 'video' | 'audio' | 'file' | null
+    width?: number | null
+    height?: number | null
+    duration?: number | null
+  } | null
   sync?: SanityMediaDocumentSyncFields | null
   createdAt?: string | null
   sanity?: SanityPersistedAssetGroup | null

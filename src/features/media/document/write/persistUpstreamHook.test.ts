@@ -49,4 +49,28 @@ describe('createSanityMediaPersistUpstreamBeforeChangeHook', () => {
 
     expect(result.sanity.asset._id).toBeNull()
   })
+
+  test('preserves technical metadata on updates without new upload bytes', () => {
+    const hook = createSanityMediaPersistUpstreamBeforeChangeHook()
+
+    const result = hook({
+      data: { filename: 'video.mp4', mediaMetadata: { mediaType: 'video' } },
+      operation: 'update',
+      originalDoc: {
+        id: 3,
+        filename: 'video.mp4',
+        mediaMetadata: { mediaType: 'video', width: 1920, height: 1080, duration: 12.5 },
+      },
+      req: { context: {}, query: {} },
+    } as never) as {
+      mediaMetadata: { mediaType: string; width?: number; height?: number; duration?: number }
+    }
+
+    expect(result.mediaMetadata).toEqual({
+      mediaType: 'video',
+      width: 1920,
+      height: 1080,
+      duration: 12.5,
+    })
+  })
 })

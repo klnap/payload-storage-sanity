@@ -80,6 +80,11 @@ describe('upload lifecycle integration', () => {
         },
       },
       sync: { status: 'available' },
+      mediaMetadata: {
+        mediaType: 'image',
+        width: 800,
+        height: 600,
+      },
     })
   })
 
@@ -155,6 +160,64 @@ describe('upload lifecycle integration', () => {
         }
       ).sanity?.asset?.metadata?.dimensions?.width
     ).toBe(800)
+  })
+
+  test('hydrates available video metadata from the Sanity file asset document', async () => {
+    const sparseUpload = {
+      _id: 'file-video-mp4',
+      _type: 'sanity.fileAsset',
+      _rev: '',
+      assetId: 'video',
+      url: 'https://cdn.sanity.io/files/demo/production/video.mp4',
+      mimeType: 'video/mp4',
+    }
+    const hydratedVideo = {
+      ...sparseUpload,
+      _rev: 'rev-1',
+      extension: 'mp4',
+      path: 'files/demo/production/video.mp4',
+      sha1hash: 'hash',
+      size: 1000,
+      metadata: {
+        dimensions: { width: 1920, height: 1080, aspectRatio: 16 / 9 },
+        duration: 12.5,
+      },
+    }
+    const upload = mock(async () => sparseUpload)
+    const fetchMock = mock(async () => hydratedVideo)
+    const client = {
+      assets: { upload },
+      mutate: mock(async () => ({})),
+      fetch: fetchMock,
+    } as unknown as SanityClient
+
+    const adapter = createSanityAdapter({
+      client,
+      projectId: 'demo',
+      dataset: 'production',
+      token: 'token',
+    })({ collection })
+    const result = await adapter.handleUpload({
+      data: {},
+      file: {
+        buffer: Buffer.from('video'),
+        filename: 'video.mp4',
+        mimeType: 'video/mp4',
+        filesize: 5,
+      },
+      req: mockPayloadReq(),
+    } as never)
+
+    expect(fetchMock).toHaveBeenCalled()
+    expect(result).toMatchObject({
+      mediaMetadata: {
+        mediaType: 'video',
+        width: 1920,
+        height: 1080,
+        duration: 12.5,
+      },
+      sanity: { asset: { _type: 'sanity.fileAsset', metadata: hydratedVideo.metadata } },
+    })
   })
 
   test('generateURL returns empty string for unavailable sync status', () => {

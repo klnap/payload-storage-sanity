@@ -72,6 +72,16 @@ export function createSanityMediaPersistUpstreamBeforeChangeHook(): CollectionBe
         next = { ...next, sanity: mergedSanity }
       }
 
+      if (previous.mediaMetadata != null) {
+        next = {
+          ...next,
+          mediaMetadata: {
+            ...previous.mediaMetadata,
+            ...(next.mediaMetadata ?? {}),
+          },
+        }
+      }
+
       const scalarFileFields = ['filename', 'focalX', 'focalY', 'prefix'] as const
       for (const key of scalarFileFields) {
         const nextVal = next[key]

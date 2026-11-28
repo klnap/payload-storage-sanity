@@ -1,4 +1,5 @@
 import type { Field, PayloadRequest } from 'payload'
+import type { MediaType } from '@/core/config'
 
 /** Set on `req.context` by plugin-owned writes that must set `sanity.asset` with `overrideAccess: false`. */
 export const SANITY_UPSTREAM_WRITE_CONTEXT_KEY = 'sanityUpstreamWrite' as const
@@ -21,6 +22,26 @@ export const sanityAssetJsonGroup = (): Field => ({
       label: false,
       admin: { readOnly: true },
     },
+  ],
+})
+
+/** Hidden plugin-owned classification and technical metadata. */
+export const sanityMediaMetadataGroup = (): Field => ({
+  name: 'mediaMetadata',
+  type: 'group',
+  label: false,
+  access: { create: () => false, update: isSanityUpstreamWrite },
+  admin: { readOnly: true, hidden: true },
+  fields: [
+    {
+      name: 'mediaType',
+      type: 'select',
+      options: ['image', 'video', 'audio', 'file'] satisfies MediaType[],
+      admin: { readOnly: true },
+    },
+    { name: 'width', type: 'number', admin: { readOnly: true } },
+    { name: 'height', type: 'number', admin: { readOnly: true } },
+    { name: 'duration', type: 'number', admin: { readOnly: true } },
   ],
 })
 

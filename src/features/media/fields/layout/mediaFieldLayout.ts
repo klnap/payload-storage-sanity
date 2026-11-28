@@ -84,6 +84,7 @@ export function prioritizeUserSidebarFields(
 /** Root names that stay out of the Asset tab (sync hidden; sanity re-injected for persistence). */
 const PLUGIN_INJECTED_ROOT_NAMES = new Set([
   'sanity',
+  'mediaMetadata',
   'sync',
   'mediaMetadataInspector',
   'mediaReferences',
@@ -136,7 +137,7 @@ function splitSanityMediaCollectionFields(fields: Field[]) {
   for (const field of fields) {
     const name = fieldName(field)
     if (name != null && PLUGIN_INJECTED_ROOT_NAMES.has(name)) {
-      if (name === 'sanity' || name === 'mediaMetadataInspector') {
+      if (name === 'sanity' || name === 'mediaMetadata' || name === 'mediaMetadataInspector') {
         continue
       }
       sidebarAndHiddenFields.push(field)

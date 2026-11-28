@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   SANITY_UPSTREAM_WRITE_CONTEXT_KEY,
   sanityAssetJsonGroup,
+  sanityMediaMetadataGroup,
   sanityMediaSyncFields,
 } from '@/features/media/fields/mediaFields'
 
@@ -36,6 +37,20 @@ describe('sanityAssetJsonGroup access', () => {
 describe('sanityMediaSyncFields access', () => {
   test('client update with sync.status is stripped; only the upstream write flag may set it', () => {
     const field = sanityMediaSyncFields() as unknown as {
+      access: { create: AccessFn; update: AccessFn }
+    }
+
+    expect(field.access.create({ req: { context: {} } })).toBe(false)
+    expect(field.access.update({ req: { context: {} } })).toBe(false)
+    expect(
+      field.access.update({ req: { context: { [SANITY_UPSTREAM_WRITE_CONTEXT_KEY]: true } } })
+    ).toBe(true)
+  })
+})
+
+describe('sanityMediaMetadataGroup access', () => {
+  test('denies client writes and permits plugin writes', () => {
+    const field = sanityMediaMetadataGroup() as unknown as {
       access: { create: AccessFn; update: AccessFn }
     }
 
