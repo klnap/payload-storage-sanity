@@ -80,8 +80,14 @@ export async function fetchSanityAssetSafe(
 export function mediaPatchFromSanityAsset(
   asset: SanityImageAsset
 ): ReturnType<typeof mapSanityUploadToMedia> {
-  return mapSanityUploadToMedia(asset, {
-    filename: asset.originalFilename ?? asset._id,
-    mimeType: asset.mimeType,
-  })
+  return mapSanityUploadToMedia(
+    asset,
+    {
+      filename: asset.originalFilename ?? asset._id,
+      mimeType: asset.mimeType,
+    },
+    {},
+    undefined,
+    'image'
+  )
 }

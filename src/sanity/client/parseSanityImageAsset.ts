@@ -5,6 +5,7 @@ import type {
   SanityAsset,
   SanityAssetMetadata,
   SanityFileAsset,
+  SanityFileAssetMetadata,
   SanityImageAsset,
 } from '@/sanity/assets'
 
@@ -92,6 +93,12 @@ const SanityFileAssetSchema = v.object({
   sha1hash: v.optional(v.string()),
   size: v.optional(v.number()),
   url: v.pipe(v.string(), v.minLength(1)),
+  metadata: v.optional(
+    v.object({
+      dimensions: v.optional(DimensionsSchema),
+      duration: v.optional(v.number()),
+    })
+  ),
 })
 
 function mapMetadata(metadata: v.InferOutput<typeof MetadataSchema>): SanityAssetMetadata {
@@ -160,6 +167,7 @@ export function parseSanityAsset(document: JsonValue): SanityAsset | null {
       sha1hash: asset.sha1hash ?? '',
       size: asset.size ?? 0,
       url: asset.url,
+      metadata: asset.metadata,
     } satisfies SanityFileAsset
   }
 

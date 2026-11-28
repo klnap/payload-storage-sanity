@@ -28,7 +28,8 @@ describe('mapSanityUploadToMedia', () => {
         mimeType: 'image/jpeg',
       },
       {},
-      asset
+      asset,
+      'image'
     )
 
     expect(result).toMatchObject({
@@ -40,6 +41,11 @@ describe('mapSanityUploadToMedia', () => {
           url: 'https://cdn.sanity.io/images/demo/production/abc123-800x600.jpg',
           originalFilename: 'photo.jpg',
         },
+      },
+      mediaMetadata: {
+        mediaType: 'image',
+        width: 800,
+        height: 600,
       },
     })
     expect(result).not.toHaveProperty('filename')
@@ -68,12 +74,73 @@ describe('mapSanityUploadToMedia', () => {
       asset,
       { filename: 'raw.jpg', mimeType: 'image/jpeg' },
       {},
-      raw
+      raw,
+      'image'
     )
 
     const assetJson = result.sanity?.asset as Record<string, unknown> | undefined
     expect(assetJson?.vendorTag).toBe('upstream-only')
     expect(assetJson).not.toHaveProperty('focalX')
+  })
+
+  test('persists available video metadata without inventing missing values', () => {
+    const asset = {
+      _id: 'file-video-mp4',
+      _type: 'sanity.fileAsset' as const,
+      _createdAt: '',
+      _updatedAt: '',
+      _rev: 'rev1',
+      assetId: 'video',
+      extension: 'mp4',
+      mimeType: 'video/mp4',
+      path: 'files/video.mp4',
+      sha1hash: 'hash',
+      size: 1024,
+      url: 'https://cdn.sanity.io/files/demo/production/video.mp4',
+      metadata: { dimensions: { width: 1920, height: 1080, aspectRatio: 16 / 9 }, duration: 12.5 },
+    }
+
+    const result = mapSanityUploadToMedia(
+      asset,
+      { filename: 'video.mp4', mimeType: 'video/mp4' },
+      {},
+      asset,
+      'video'
+    )
+
+    expect(result.mediaMetadata).toEqual({
+      mediaType: 'video',
+      width: 1920,
+      height: 1080,
+      duration: 12.5,
+    })
+  })
+
+  test('leaves unavailable video metadata absent', () => {
+    const asset = {
+      _id: 'file-video-mp4',
+      _type: 'sanity.fileAsset' as const,
+      _createdAt: '',
+      _updatedAt: '',
+      _rev: 'rev1',
+      assetId: 'video',
+      extension: 'mp4',
+      mimeType: 'video/mp4',
+      path: 'files/video.mp4',
+      sha1hash: 'hash',
+      size: 1024,
+      url: 'https://cdn.sanity.io/files/demo/production/video.mp4',
+    }
+
+    const result = mapSanityUploadToMedia(
+      asset,
+      { filename: 'video.mp4', mimeType: 'video/mp4' },
+      {},
+      asset,
+      'video'
+    )
+
+    expect(result.mediaMetadata).toEqual({ mediaType: 'video' })
   })
 })
 

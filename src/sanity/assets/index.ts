@@ -3,6 +3,7 @@ export type {
   SanityAssetMetadata,
   SanityAssetReference,
   SanityFileAsset,
+  SanityFileAssetMetadata,
   SanityImageAsset,
   SanityImageDimensions,
 } from './asset'

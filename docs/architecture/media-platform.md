@@ -154,6 +154,10 @@ focal point, editorial metadata, and normal Payload references. The poster is
 not a second media document. Missing or unsupported metadata is represented as
 unavailable, not fabricated.
 
+The plugin persists category and available dimensions/duration in its hidden
+Payload `mediaMetadata` group. Sanity file assets may omit technical metadata;
+their MIME type does not establish browser playback support.
+
 `MediaAsset` is the one normalized consumer representation. It supports all
 categories and optional video poster data. Image consumers validate image
 capability internally before applying transformations. Native video consumers

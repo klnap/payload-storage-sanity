@@ -24,6 +24,7 @@ export {
   collectTopLevelFieldNames,
   SANITY_UPSTREAM_WRITE_CONTEXT_KEY,
   sanityAssetJsonGroup,
+  sanityMediaMetadataGroup,
   sanityMediaAdminFields,
 } from './mediaFields'
 export { normalizeLocalizedAltGroup } from './normalizeMediaAlt'
