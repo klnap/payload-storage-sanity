@@ -122,9 +122,9 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
         '[@klnap/payload-storage-sanity] `upload.transport` must be an HTTP transport configuration.'
       )
     }
-    if (transport.protocolVersion !== 1) {
+    if (transport.protocolVersion !== 1 && transport.protocolVersion !== 2) {
       throw new Error(
-        '[@klnap/payload-storage-sanity] `upload.transport.protocolVersion` must be 1.'
+        '[@klnap/payload-storage-sanity] `upload.transport.protocolVersion` must be 1 or 2.'
       )
     }
     if (!Number.isSafeInteger(transport.maxSizeBytes) || transport.maxSizeBytes <= 0) {

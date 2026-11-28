@@ -34,8 +34,10 @@ describe('validateSanityStoragePluginOptions', () => {
     expect(() =>
       validateSanityStoragePluginOptions({
         ...base,
-        folders: { image: 'Media/images', video: false },
-        collections: { media: { folder: { video: 'Media/video', audio: false } } },
+        folders: { image: 'Media/images', video: false, poster: 'Media/internal/posters' },
+        collections: {
+          media: { folder: { video: 'Media/video', audio: false, poster: 'Media/posters' } },
+        },
       })
     ).not.toThrow()
     expect(() =>
@@ -160,7 +162,7 @@ describe('validateSanityStoragePluginOptions', () => {
         projectId: 'p',
         dataset: 'd',
         token: 't',
-        upload: { transport: { ...transport, protocolVersion: 2 } as never },
+        upload: { transport: { ...transport, protocolVersion: 3 } as never },
       })
     ).toThrow(/protocolVersion/)
     expect(() =>

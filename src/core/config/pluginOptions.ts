@@ -124,7 +124,7 @@ export type SanityStorageCollectionOptions = {
 export type UploadTransport = {
   endpoint: string
   maxSizeBytes: number
-  protocolVersion: 1
+  protocolVersion: 1 | 2
   secret: string
 }
 

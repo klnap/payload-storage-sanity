@@ -1,4 +1,8 @@
 export const SANITY_UPLOAD_PROTOCOL_VERSION = 1 as const
+export const SANITY_UPLOAD_POSTER_PROTOCOL_VERSION = 2 as const
+export type SanityUploadProtocolVersion =
+  | typeof SANITY_UPLOAD_PROTOCOL_VERSION
+  | typeof SANITY_UPLOAD_POSTER_PROTOCOL_VERSION
 export const SANITY_UPLOAD_TICKET_PATH = '/sanity-upload/tickets'
 export const SANITY_UPLOAD_CLAIM_PATH = '/sanity-upload/claims'
 const MAX_TOKEN_LENGTH = 8_192
@@ -20,10 +24,13 @@ export type SanityUploadTicketClaims = {
   mimeType: string
   nonce: string
   operation: SanityUploadOperation
+  role?: 'asset' | 'poster'
+  posterTimestamp?: number
+  sourceAssetId?: string
   projectId: string
   size: number
   subject: string
-  version: typeof SANITY_UPLOAD_PROTOCOL_VERSION
+  version: SanityUploadProtocolVersion
 }
 
 export type SanityUploadReceiptClaims = {
@@ -35,8 +42,15 @@ export type SanityUploadReceiptClaims = {
   mimeType: string
   nonce: string
   projectId: string
+  role?: 'asset' | 'poster'
+  collection?: string
+  operation?: SanityUploadOperation
+  documentId?: number | string
+  subject?: string
+  posterTimestamp?: number
+  sourceAssetId?: string
   size: number
-  version: typeof SANITY_UPLOAD_PROTOCOL_VERSION
+  version: SanityUploadProtocolVersion
 }
 
 export type SanityUploadTicket = {
@@ -51,7 +65,7 @@ export type SanityUploadReceipt = {
 
 export type SanityClientUploadContext = {
   sanityUpload: {
-    protocolVersion: typeof SANITY_UPLOAD_PROTOCOL_VERSION
+    protocolVersion: SanityUploadProtocolVersion
     receipt: string
     ticket: string
   }
@@ -149,7 +163,8 @@ async function verifyClaims<T extends { version: number }>(
     typeof claims !== 'object' ||
     claims === null ||
     !('version' in claims) ||
-    claims.version !== SANITY_UPLOAD_PROTOCOL_VERSION
+    (claims.version !== SANITY_UPLOAD_PROTOCOL_VERSION &&
+      claims.version !== SANITY_UPLOAD_POSTER_PROTOCOL_VERSION)
   ) {
     throw new Error('Unsupported upload protocol version.')
   }
@@ -201,6 +216,27 @@ export async function verifySanityUploadTicket(
   ) {
     throw new Error('Invalid upload ticket claims.')
   }
+  if (
+    (claims.version === SANITY_UPLOAD_PROTOCOL_VERSION &&
+      (claims.role !== undefined || claims.posterTimestamp !== undefined)) ||
+    (claims.version === SANITY_UPLOAD_POSTER_PROTOCOL_VERSION &&
+      claims.role !== 'asset' &&
+      claims.role !== 'poster') ||
+    (claims.role === 'poster' &&
+      (claims.version !== SANITY_UPLOAD_POSTER_PROTOCOL_VERSION ||
+        claims.operation !== 'update' ||
+        claims.documentId == null ||
+        !claims.mimeType.toLowerCase().startsWith('image/') ||
+        typeof claims.posterTimestamp !== 'number' ||
+        !Number.isFinite(claims.posterTimestamp) ||
+        claims.posterTimestamp < 0 ||
+        !isBoundedString(claims.sourceAssetId, 255) ||
+        !claims.sourceAssetId.startsWith('file-'))) ||
+    (claims.role !== 'poster' &&
+      (claims.posterTimestamp !== undefined || claims.sourceAssetId !== undefined))
+  ) {
+    throw new Error('Invalid upload ticket role.')
+  }
   if (options.audience !== undefined && claims.audience !== options.audience) {
     throw new Error('Upload ticket audience mismatch.')
   }
@@ -241,6 +277,44 @@ export async function verifySanityUploadReceipt(
   ) {
     throw new Error('Invalid upload receipt claims.')
   }
+  if (
+    (claims.version === SANITY_UPLOAD_PROTOCOL_VERSION &&
+      (claims.role !== undefined ||
+        claims.collection !== undefined ||
+        claims.operation !== undefined ||
+        claims.documentId !== undefined ||
+        claims.subject !== undefined ||
+        claims.posterTimestamp !== undefined ||
+        claims.sourceAssetId !== undefined)) ||
+    (claims.version === SANITY_UPLOAD_POSTER_PROTOCOL_VERSION &&
+      claims.role !== 'asset' &&
+      claims.role !== 'poster') ||
+    (claims.version === SANITY_UPLOAD_POSTER_PROTOCOL_VERSION &&
+      (!isBoundedString(claims.collection, 128) ||
+        !isBoundedString(claims.subject, 256) ||
+        (claims.operation !== 'create' && claims.operation !== 'update') ||
+        (claims.operation === 'create' && claims.documentId != null) ||
+        (claims.operation === 'update' &&
+          !(
+            Number.isSafeInteger(claims.documentId) ||
+            (typeof claims.documentId === 'string' &&
+              claims.documentId.length > 0 &&
+              claims.documentId.length <= 128)
+          )))) ||
+    (claims.role === 'poster' &&
+      (claims.operation !== 'update' ||
+        claims.documentId == null ||
+        !claims.mimeType.toLowerCase().startsWith('image/') ||
+        typeof claims.posterTimestamp !== 'number' ||
+        !Number.isFinite(claims.posterTimestamp) ||
+        claims.posterTimestamp < 0 ||
+        !isBoundedString(claims.sourceAssetId, 255) ||
+        !claims.sourceAssetId.startsWith('file-'))) ||
+    (claims.role !== 'poster' &&
+      (claims.posterTimestamp !== undefined || claims.sourceAssetId !== undefined))
+  ) {
+    throw new Error('Invalid upload receipt role.')
+  }
   if (options.audience !== undefined && claims.audience !== options.audience) {
     throw new Error('Upload receipt audience mismatch.')
   }
@@ -269,13 +343,17 @@ export async function verifySanityClientUploadContext(
   }
   const context = value.sanityUpload as Record<string, unknown>
   if (
-    context.protocolVersion !== SANITY_UPLOAD_PROTOCOL_VERSION ||
+    (context.protocolVersion !== SANITY_UPLOAD_PROTOCOL_VERSION &&
+      context.protocolVersion !== SANITY_UPLOAD_POSTER_PROTOCOL_VERSION) ||
     typeof context.ticket !== 'string' ||
     typeof context.receipt !== 'string'
   ) {
     throw new Error('Invalid Sanity upload context.')
   }
   const ticket = await verifySanityUploadTicket(context.ticket, secret, options)
+  if (context.protocolVersion !== ticket.version) {
+    throw new Error('Upload context version does not match its ticket.')
+  }
   if (options.maxSizeBytes != null && ticket.maxSize > options.maxSizeBytes) {
     throw new Error('Upload ticket exceeds the transport size limit.')
   }
@@ -296,6 +374,19 @@ export async function verifySanityClientUploadContext(
     receipt.issuedAt > ticket.expiresAt
   ) {
     throw new Error('Upload receipt does not match its ticket.')
+  }
+  if (
+    receipt.version !== ticket.version ||
+    (ticket.version === SANITY_UPLOAD_POSTER_PROTOCOL_VERSION &&
+      (receipt.role !== ticket.role ||
+        receipt.collection !== ticket.collection ||
+        receipt.operation !== ticket.operation ||
+        String(receipt.documentId) !== String(ticket.documentId) ||
+        receipt.subject !== ticket.subject ||
+        receipt.posterTimestamp !== ticket.posterTimestamp ||
+        receipt.sourceAssetId !== ticket.sourceAssetId))
+  ) {
+    throw new Error('Upload receipt does not match its ticket target.')
   }
   return { receipt, ticket }
 }

@@ -57,6 +57,10 @@ import {
 } from '@/features/media/populate'
 import { createMediaUsageEndpoint } from '@/features/media/usage'
 import { createSanityExternalUploadAfterChangeHook } from '@/features/media/upload-transport/finalizeExternalUpload'
+import {
+  createSanityVideoPosterEndpoint,
+  SANITY_POSTER_MAX_SIZE_BYTES,
+} from '@/features/media/upload-transport'
 
 function mergeAfterReadHooks(
   collection: CollectionConfig,
@@ -169,6 +173,7 @@ export function applySanityStorageToMediaCollection(
     if (collOptions === undefined) {
       throw new Error(`Missing storage options for configured media collection "${slug}".`)
     }
+    const collectionUploadMaxSize = collOptions === true ? undefined : collOptions.uploadMaxSize
     const collectionAdmin = resolveCollectionAdmin(pluginAdmin, collOptions)
     const altOptions = resolveCollectionAltOptions(collOptions)
     const uploadConfig = collectionUploadConfig(collection)
@@ -177,6 +182,24 @@ export function applySanityStorageToMediaCollection(
     const collectionEndpoints = Array.isArray(nextCollection.endpoints)
       ? nextCollection.endpoints
       : []
+    const posterEndpoint =
+      ctx.client && cloudStorageEnabled && storageMode.mode === 'full'
+        ? createSanityVideoPosterEndpoint({
+            cdnBaseUrl,
+            client: ctx.client,
+            collectionSlug: slug,
+            dataset: options.dataset,
+            folder: collOptions === true ? undefined : collOptions.folder,
+            folders: options.folders,
+            maxSizeBytes:
+              resolveUploadMaxSizeBytes(
+                'image',
+                mergeUploadMaxSizeConfig(pluginUploadMaxSize, collectionUploadMaxSize)
+              ) ?? SANITY_POSTER_MAX_SIZE_BYTES,
+            projectId: options.projectId,
+            transport: options.upload?.transport,
+          })
+        : null
 
     const upload: UploadConfig = {
       ...uploadConfig,
@@ -251,7 +274,11 @@ export function applySanityStorageToMediaCollection(
       ...nextCollection,
       defaultPopulate: usesDefaultPopulate ? sanityMediaDefaultPopulateSelect() : undefined,
       forceSelect: sanityMediaForceSelect(populateResolved.preset),
-      endpoints: [...collectionEndpoints, createMediaUsageEndpoint({ mediaCollectionSlug: slug })],
+      endpoints: [
+        ...collectionEndpoints,
+        createMediaUsageEndpoint({ mediaCollectionSlug: slug }),
+        ...(posterEndpoint ? [posterEndpoint] : []),
+      ],
       admin: {
         ...nextCollection.admin,
         disableCopyToLocale: nextCollection.admin?.disableCopyToLocale ?? true,
@@ -295,8 +322,6 @@ export function applySanityStorageToMediaCollection(
       hooks: mergeAfterReadHooks(nextCollection, [mediaAfterRead]),
     }
 
-    const collectionUploadMaxSize = collOptions === true ? undefined : collOptions.uploadMaxSize
-
     nextCollection = {
       ...nextCollection,
       hooks: {
@@ -313,7 +338,7 @@ export function applySanityStorageToMediaCollection(
           }),
           createSanityMediaBeforeChangeHook({ localizedAltGroup }),
           ...(nextCollection.hooks?.beforeChange ?? []),
-          createSanityMediaPersistUpstreamBeforeChangeHook(),
+          createSanityMediaPersistUpstreamBeforeChangeHook(slug),
         ],
       },
     }

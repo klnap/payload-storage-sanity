@@ -124,6 +124,11 @@
       "declaration": "SANITY_UPLOAD_CLAIM_PATH"
     },
     {
+      "name": "SANITY_UPLOAD_POSTER_PROTOCOL_VERSION",
+      "kind": "value",
+      "declaration": "SANITY_UPLOAD_POSTER_PROTOCOL_VERSION"
+    },
+    {
       "name": "SANITY_UPLOAD_PROTOCOL_VERSION",
       "kind": "value",
       "declaration": "SANITY_UPLOAD_PROTOCOL_VERSION"
@@ -142,6 +147,11 @@
       "name": "SanityUploadOperation",
       "kind": "type",
       "declaration": "SanityUploadOperation"
+    },
+    {
+      "name": "SanityUploadProtocolVersion",
+      "kind": "type",
+      "declaration": "SanityUploadProtocolVersion"
     },
     {
       "name": "SanityUploadReceipt",
@@ -235,6 +245,16 @@
       "declaration": "MediaAsset"
     },
     {
+      "name": "MediaPoster",
+      "kind": "type",
+      "declaration": "MediaPoster"
+    },
+    {
+      "name": "MediaType",
+      "kind": "type",
+      "declaration": "MediaType"
+    },
+    {
       "name": "SanityAssetReference",
       "kind": "type",
       "declaration": "SanityAssetReference"
@@ -280,6 +300,16 @@
       "name": "MediaAsset",
       "kind": "type",
       "declaration": "MediaAsset"
+    },
+    {
+      "name": "MediaPoster",
+      "kind": "type",
+      "declaration": "MediaPoster"
+    },
+    {
+      "name": "MediaType",
+      "kind": "type",
+      "declaration": "MediaType"
     },
     {
       "name": "SanityImage",
