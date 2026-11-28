@@ -36,6 +36,41 @@ describe('defaultPopulateMediaDoc', () => {
     expect(result).not.toHaveProperty('path')
   })
 
+  test('populates category, duration, poster metadata, and shared focal point', () => {
+    const posterAsset = {
+      _id: 'image-poster',
+      _type: 'sanity.imageAsset',
+      _createdAt: '',
+      _updatedAt: '',
+      _rev: '',
+      assetId: 'poster',
+      extension: 'jpg',
+      mimeType: 'image/jpeg',
+      path: 'images/demo/production/poster.jpg',
+      sha1hash: '',
+      size: 12,
+      url: 'https://cdn.sanity.io/images/demo/production/poster.jpg',
+    } as const
+    const result = defaultPopulateMediaDoc({
+      ...baseDoc,
+      focalX: 25,
+      focalY: 75,
+      mediaMetadata: {
+        mediaType: 'video',
+        duration: 12.5,
+        poster: { asset: posterAsset, timestamp: 4.25 },
+      },
+    })
+
+    expect(result).toMatchObject({
+      mediaType: 'video',
+      duration: 12.5,
+      focalX: 25,
+      focalY: 75,
+      poster: { asset: posterAsset, timestamp: 4.25 },
+    })
+  })
+
   test('uses localized alt for request locale', () => {
     const result = defaultPopulateMediaDoc(
       { ...baseDoc, alt: { pl: 'Opis', en: 'Caption' } },

@@ -1,4 +1,4 @@
-export type { MediaAsset } from '@/consumers/assets'
+export type { MediaAsset, MediaPoster, MediaType } from '@/consumers/assets'
 export type {
   SanityImageAssetMapping,
   SanityImageAssetPath,

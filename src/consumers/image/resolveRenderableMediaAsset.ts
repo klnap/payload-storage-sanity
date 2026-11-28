@@ -14,6 +14,8 @@ function isMediaAssetShape(value: unknown): value is MediaAsset {
   const focalX = Reflect.get(value, 'focalX')
   const focalY = Reflect.get(value, 'focalY')
   const alt = Reflect.get(value, 'alt')
+  const mediaType = Reflect.get(value, 'mediaType')
+  const duration = Reflect.get(value, 'duration')
   return (
     (typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id))) &&
     typeof url === 'string' &&
@@ -27,9 +29,11 @@ function isMediaAssetShape(value: unknown): value is MediaAsset {
     focalY >= 0 &&
     focalY <= 100 &&
     (typeof alt === 'string' || alt === null) &&
+    (mediaType === undefined || mediaType === 'image') &&
     isPositiveOptionalNumber(Reflect.get(value, 'width')) &&
     isPositiveOptionalNumber(Reflect.get(value, 'height')) &&
     isPositiveOptionalNumber(Reflect.get(value, 'aspectRatio')) &&
+    (duration === undefined || (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0)) &&
     (Reflect.get(value, 'lqip') === undefined || typeof Reflect.get(value, 'lqip') === 'string')
   )
 }

@@ -3,7 +3,7 @@ export type {
   SanityImageAssetPath,
 } from '@/consumers/image/resolveMappedPopulateAsset'
 export type { SanityAssetReference } from '@/sanity/assets/asset'
-export type { MediaAsset } from './assets'
+export type { MediaAsset, MediaPoster, MediaType } from './assets'
 export {
   type BuildSanityImageUrlOptions,
   buildSanityImageUrl,

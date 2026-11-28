@@ -80,6 +80,60 @@ describe('resolveMappedPopulateAsset', () => {
     })
   })
 
+  test('maps category, duration, poster, and focal coordinates without inferring playback support', () => {
+    const posterAsset = {
+      _id: 'image-poster',
+      _type: 'sanity.imageAsset',
+      url: 'https://cdn.sanity.io/images/demo/production/poster.jpg',
+    }
+    const custom = {
+      video: 'https://cdn.sanity.io/files/demo/production/clip.mp4',
+      metadata: {
+        mediaType: 'video',
+        duration: 12.5,
+        poster: { asset: posterAsset, timestamp: 4.25 },
+      },
+      focal: { x: 25, y: 75 },
+      mimeType: 'video/mp4',
+    }
+
+    const mapped = resolveMappedPopulateAsset(custom, {
+      url: 'video',
+      mediaType: 'metadata.mediaType',
+      duration: 'metadata.duration',
+      posterAsset: 'metadata.poster.asset',
+      posterTimestamp: 'metadata.poster.timestamp',
+      focalX: 'focal.x',
+      focalY: 'focal.y',
+    })
+
+    expect(mapped).toMatchObject({
+      mediaType: 'video',
+      duration: 12.5,
+      focalX: 25,
+      focalY: 75,
+      poster: { asset: posterAsset, timestamp: 4.25 },
+    })
+  })
+
+  test('preserves each supported category and does not infer one from MIME type', () => {
+    for (const mediaType of ['image', 'video', 'audio', 'file'] as const) {
+      expect(
+        resolveMappedPopulateAsset(
+          { url: 'https://cdn.sanity.io/files/demo/production/asset', mediaType, mimeType: 'video/mp4' },
+          { url: 'url', mediaType: 'mediaType' }
+        )?.mediaType
+      ).toBe(mediaType)
+    }
+
+    expect(
+      resolveMappedPopulateAsset(
+        { url: 'https://cdn.sanity.io/files/demo/production/asset', mimeType: 'video/mp4' },
+        { url: 'url', mediaType: 'mediaType' }
+      )?.mediaType
+    ).toBeUndefined()
+  })
+
   test('does not mutate the source asset', () => {
     const custom = {
       image: 'https://cdn.example/keep.jpg',
