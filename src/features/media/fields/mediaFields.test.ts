@@ -60,4 +60,16 @@ describe('sanityMediaMetadataGroup access', () => {
       field.access.update({ req: { context: { [SANITY_UPSTREAM_WRITE_CONTEXT_KEY]: true } } })
     ).toBe(true)
   })
+
+  test('stores a poster image and source timestamp under the video metadata group', () => {
+    const field = sanityMediaMetadataGroup() as unknown as {
+      fields: Array<{ name?: string; fields?: Array<{ name?: string; type?: string }> }>
+    }
+    const poster = field.fields.find(({ name }) => name === 'poster')
+
+    expect(poster?.fields).toEqual([
+      expect.objectContaining({ name: 'asset', type: 'json' }),
+      expect.objectContaining({ name: 'timestamp', type: 'number' }),
+    ])
+  })
 })

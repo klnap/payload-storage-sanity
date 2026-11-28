@@ -42,6 +42,22 @@ export const sanityMediaMetadataGroup = (): Field => ({
     { name: 'width', type: 'number', admin: { readOnly: true } },
     { name: 'height', type: 'number', admin: { readOnly: true } },
     { name: 'duration', type: 'number', admin: { readOnly: true } },
+    {
+      name: 'poster',
+      type: 'group',
+      fields: [
+        {
+          name: 'asset',
+          type: 'json',
+          admin: { hidden: true, readOnly: true },
+        },
+        {
+          name: 'timestamp',
+          type: 'number',
+          admin: { hidden: true, readOnly: true, description: 'Seconds into the source video.' },
+        },
+      ],
+    },
   ],
 })
 

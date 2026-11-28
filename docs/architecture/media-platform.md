@@ -158,6 +158,10 @@ The plugin persists category and available dimensions/duration in its hidden
 Payload `mediaMetadata` group. Sanity file assets may omit technical metadata;
 their MIME type does not establish browser playback support.
 
+The same group stores the active poster's Sanity image asset and source-video
+timestamp in seconds. Existing root `focalX` and `focalY` remain the shared
+normalized focal point for the video and poster.
+
 `MediaAsset` is the one normalized consumer representation. It supports all
 categories and optional video poster data. Image consumers validate image
 capability internally before applying transformations. Native video consumers
