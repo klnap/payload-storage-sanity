@@ -291,6 +291,45 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   expect(largestStep, 'tiles should not make a large painted-frame jump').toBeLessThan(500)
 })
 
+test('video hover preview plays briefly and stops when leaving its tile', async ({ page }) => {
+  await signIn(page)
+  await openMedia(page)
+
+  await page.evaluate(() => {
+    Reflect.set(window, '__galleryPreviewPlayed', false)
+    document.addEventListener(
+      'playing',
+      (event) => {
+        if (
+          event.target instanceof HTMLVideoElement &&
+          event.target.closest('[aria-label="Media results"]')
+        ) {
+          Reflect.set(window, '__galleryPreviewPlayed', true)
+        }
+      },
+      true
+    )
+  })
+  const videoTile = page.getByRole('link', { name: /^Edit fixture-video\.mp4/ })
+  await videoTile.hover()
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, '__galleryPreviewPlayed')))
+    .toBe(true)
+  await page.mouse.move(0, 0)
+  await expect(videoTile.locator('video')).toHaveCount(0)
+})
+
+test('reduced motion disables video hover previews', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await signIn(page)
+  await openMedia(page)
+
+  const videoTile = page.getByRole('link', { name: /^Edit fixture-video\.mp4/ })
+  await videoTile.hover()
+  await page.waitForTimeout(500)
+  await expect(videoTile.locator('video')).toHaveCount(0)
+})
+
 test('media detail keeps its preview inside the main content bounds', async ({
   page,
 }, testInfo) => {

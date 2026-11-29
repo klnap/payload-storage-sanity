@@ -31,4 +31,4 @@ Set `FIXTURE_URL` when serving on a different origin or port. `PAYLOAD_SECRET` c
 
 The Sanity API is mocked by the package's stateful `tests/helpers/sanityFixture.ts` response fixture. Browser requests to the Sanity CDN are fulfilled with synthetic PNG bytes by Playwright. Credentials and project identifiers in this app are synthetic; no live service is contacted.
 
-The browser checks seed image, video, audio, and PDF records. They assert gallery view changes, persistent type badges, painted-frame sidebar geometry, image-detail preview bounds, non-visual file artwork, and the video poster seek/cancel/explicit-save flow. Those checks do not replace live Sanity/Cloudflare tests or the broader upload/editorial lifecycle suite.
+The browser checks seed image, video, audio, and PDF records. They assert gallery view changes, persistent type badges, painted-frame sidebar geometry, video hover playback and cleanup, reduced-motion preview suppression, image-detail preview bounds, non-visual file artwork, and the video poster seek/cancel/explicit-save flow. Those checks do not replace live Sanity/Cloudflare tests or the broader upload/editorial lifecycle suite.
