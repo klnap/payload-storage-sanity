@@ -57,6 +57,12 @@ export type SanityAssetMetadata = {
   exif?: SanityExif
 }
 
+/** Optional technical metadata returned with generic Sanity file assets. */
+export type SanityFileAssetMetadata = {
+  dimensions?: SanityImageDimensions
+  duration?: number
+}
+
 /** Mirrors `sanity.imageAsset` (dereferenced `asset->`). */
 export type SanityImageAsset = {
   _id: string
@@ -90,6 +96,7 @@ export type SanityFileAsset = {
   sha1hash: string
   size: number
   url: string
+  metadata?: SanityFileAssetMetadata
 }
 
 /** Union of all asset documents supported by Sanity (images and generic files). */

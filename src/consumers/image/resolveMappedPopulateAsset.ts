@@ -1,4 +1,5 @@
 import type { MediaAsset } from '@/consumers/assets'
+import type { SanityImageAsset } from '@/sanity/assets/asset'
 
 /** Dot-separated path on the consumer asset (e.g. `metadata.width`). */
 export type SanityImageAssetPath = string
@@ -15,6 +16,10 @@ export type SanityImageAssetMapping<_TAsset extends object = object> = {
   focalY?: SanityImageAssetPath
   alt?: SanityImageAssetPath
   lqip?: SanityImageAssetPath
+  mediaType?: SanityImageAssetPath
+  duration?: SanityImageAssetPath
+  posterAsset?: SanityImageAssetPath
+  posterTimestamp?: SanityImageAssetPath
 }
 
 function readPathValue<TAsset extends object>(asset: TAsset, path: SanityImageAssetPath): unknown {
@@ -106,6 +111,39 @@ export function resolveMappedPopulateAsset<TAsset extends object>(
   if (mapping.lqip != null) {
     const lqip = pickString(readPathValue(asset, mapping.lqip))
     if (lqip != null) mapped.lqip = lqip
+  }
+
+  if (mapping.mediaType != null) {
+    const mediaType = readPathValue(asset, mapping.mediaType)
+    if (
+      mediaType === 'image' ||
+      mediaType === 'video' ||
+      mediaType === 'audio' ||
+      mediaType === 'file'
+    ) {
+      mapped.mediaType = mediaType
+    }
+  }
+
+  if (mapping.duration != null) {
+    const duration = pickNumber(readPathValue(asset, mapping.duration))
+    if (duration != null && duration >= 0) mapped.duration = duration
+  }
+
+  if (mapping.posterAsset != null || mapping.posterTimestamp != null) {
+    const posterAsset =
+      mapping.posterAsset != null ? readPathValue(asset, mapping.posterAsset) : null
+    const posterTimestamp =
+      mapping.posterTimestamp != null
+        ? pickNumber(readPathValue(asset, mapping.posterTimestamp))
+        : null
+    mapped.poster = {
+      asset:
+        posterAsset != null && typeof posterAsset === 'object'
+          ? (posterAsset as SanityImageAsset)
+          : null,
+      timestamp: posterTimestamp != null && posterTimestamp >= 0 ? posterTimestamp : null,
+    }
   }
 
   return mapped

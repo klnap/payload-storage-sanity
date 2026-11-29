@@ -1,8 +1,8 @@
+import { classifyMedia, type MediaType } from '@/core/config'
+import { isSanityCompatibleHost } from '@/sanity/cdn'
 import { getSanityLqip } from './lqip'
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\.[\w-]+)?$/i
-const mimeKind = /^(image|video|audio)\/[a-z0-9][a-z0-9.+-]*$/i
-type MediaKind = 'image' | 'video' | 'audio' | 'file'
 export type MediaFamily =
   | 'image'
   | 'video'
@@ -191,7 +191,7 @@ function urlFilename(url: string | undefined) {
   }
 }
 
-export function presentMedia(doc: Record<string, unknown>, locale?: string) {
+export function presentMedia(doc: Record<string, unknown>, locale?: string, cdnBaseUrl?: string) {
   const filename = text(doc.filename)
   const originalName = sanityOriginalFilename(doc)
   const alt = altText(doc.alt, locale)
@@ -199,14 +199,16 @@ export function presentMedia(doc: Record<string, unknown>, locale?: string) {
   const original = mediaURL(doc.url)
   const mime = text(doc.mimeType).toLowerCase()
   const candidate = `${filename} ${original?.split(/[?#]/, 1)[0] ?? ''}`
-  const inferredKind = inferKind(candidate, thumbnail, original)
-  const match = mime.match(mimeKind)?.[1]
-  const kind: MediaKind =
-    match === 'image' || match === 'video' || match === 'audio'
-      ? match
-      : /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(mime) && mime !== 'application/octet-stream'
-        ? 'file'
-        : inferredKind
+  const metadata = doc.mediaMetadata
+  const persistedType =
+    metadata && typeof metadata === 'object' ? Reflect.get(metadata, 'mediaType') : undefined
+  const fallbackName = filename || originalName || urlFilename(original) || urlFilename(thumbnail)
+  const classifiedType = classifyMedia({ mimeType: mime, filename: fallbackName }).mediaType
+  const kind: MediaType =
+    classifiedType === 'file' &&
+    (persistedType === 'image' || persistedType === 'video' || persistedType === 'audio')
+      ? persistedType
+      : classifiedType
   const family: MediaFamily = kind === 'file' ? fileFamily(filename || originalName, mime) : kind
   const ratio =
     typeof doc.width === 'number' &&
@@ -233,6 +235,18 @@ export function presentMedia(doc: Record<string, unknown>, locale?: string) {
   const lqip = kind === 'image' && !isSVG ? lqipURL(doc, thumbnail ?? original) : undefined
   const size = kind === 'image' ? undefined : fileSize(doc.filesize)
   const extension = fileExtension(filename || originalName || urlFilename(original))
+  const poster =
+    metadata && typeof metadata === 'object' ? Reflect.get(metadata, 'poster') : undefined
+  const posterAsset =
+    poster && typeof poster === 'object' ? Reflect.get(poster, 'asset') : undefined
+  const posterUrl =
+    posterAsset && typeof posterAsset === 'object'
+      ? safeImageUrl(mediaURL(Reflect.get(posterAsset, 'url')), cdnBaseUrl)
+      : undefined
+  const posterTimestamp =
+    poster && typeof poster === 'object' ? Reflect.get(poster, 'timestamp') : undefined
+  const duration =
+    metadata && typeof metadata === 'object' ? Reflect.get(metadata, 'duration') : undefined
 
   return {
     kind,
@@ -244,13 +258,46 @@ export function presentMedia(doc: Record<string, unknown>, locale?: string) {
     ...(size ? { size } : {}),
     ratio: Number.isFinite(ratio) && ratio > 0 ? ratio : 4 / 3,
     thumbnail: kind === 'image' ? (thumbnail ?? original) : undefined,
+    ...(kind === 'video'
+      ? { videoUrl: safeVideoUrl(original, cdnBaseUrl), poster: posterUrl }
+      : {}),
+    ...(typeof posterTimestamp === 'number' &&
+    Number.isFinite(posterTimestamp) &&
+    posterTimestamp >= 0
+      ? { posterTimestamp }
+      : {}),
+    ...(typeof duration === 'number' && Number.isFinite(duration) && duration >= 0
+      ? { duration }
+      : {}),
     ...(lqip ? { lqip } : {}),
   }
 }
 
-function inferKind(candidate: string, thumbnail?: string, original?: string): MediaKind {
-  if (/\.(avif|gif|jpe?g|png|svg|webp)(?:\s|$)/i.test(candidate)) return 'image'
-  if (/\.(m4v|mov|mp4|ogv|webm)(?:\s|$)/i.test(candidate)) return 'video'
-  if (/\.(aac|flac|m4a|mp3|oga|ogg|wav)(?:\s|$)/i.test(candidate)) return 'audio'
-  return thumbnail && thumbnail !== original ? 'image' : 'file'
+function safeVideoUrl(value?: string, cdnBaseUrl?: string): string | undefined {
+  if (!value) return undefined
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' &&
+      isSanityCompatibleHost(value, { cdnBaseUrl }) &&
+      url.pathname.split('/').includes('files') &&
+      !url.pathname.split('/').includes('images')
+      ? url.toString()
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function safeImageUrl(value: string | undefined, cdnBaseUrl?: string): string | undefined {
+  if (!value) return undefined
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' &&
+      isSanityCompatibleHost(value, { cdnBaseUrl }) &&
+      url.pathname.split('/').includes('images')
+      ? url.toString()
+      : undefined
+  } catch {
+    return undefined
+  }
 }

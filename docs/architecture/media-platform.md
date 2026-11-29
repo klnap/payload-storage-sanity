@@ -20,7 +20,7 @@ Minimal UI integration needed to validate an upload transport is in scope.
 9. Backend security review and integration verification.
 10. Enhanced Media Management UI, including gallery, media details, video
     previews and player, poster selection, and focal-point editing.
-11. Final browser verification, documentation, and release readiness.
+11. Documentation and release readiness.
 
 Do not let gallery layout, sidebar animation, preview spacing, media type icons,
 hover previews, or individual media views block storage architecture work.
@@ -53,7 +53,7 @@ These UI items remain in scope for phase 10, not removed from the initiative.
 
 ## Current architecture baseline
 
-Verified on `main` at `v0.3.4` (`a84ea03`, after PRs #22 and #25–#30):
+Verified on `main` at `65f1ca6` (`v0.3.4`, after PR #46 and PRs #22, #25–#44; release PR #45 proposes `0.4.0` and remains unmerged):
 
 - `sanityStorage()` selects Payload upload collections, composes Payload's
   cloud-storage plugin, constructs the Sanity adapter, and installs media
@@ -62,22 +62,36 @@ Verified on `main` at `v0.3.4` (`a84ea03`, after PRs #22 and #25–#30):
   uploads through its file pipeline. It hydrates asset metadata, assigns an
   optional collection folder, maps the asset to the Payload document, and
   reports sync state (`src/features/media/storage-adapter/createAdapter.ts`).
-- The default collection folder is currently `Payload`. Folder paths use
+- The default logical hierarchy is rooted at `Payload/`. Folder paths use
   `media.folder` records and weak asset references. `createIfNotExists` and
   `setIfMissing` preserve existing folder identity and do not move shared,
   deduplicated assets (`src/sanity/folders/assignSanityAssetFolder.ts`).
 - Payload owns the media document. Replacing or deleting it does not delete
   the Sanity asset. Payload crop processing uploads cropped bytes as a new
   asset; focal-only edits update Payload metadata without re-uploading.
-- The package already provides justified, grid, and native list views,
-  image/file previews, references, deletion protection, normalization, and
-  Next.js image consumers. Browser-level tests are not present in the package.
-- Baseline `bun run check` passed on the commit above. Its expected integration
-  failure-injection logs did not fail the suite.
+- The package provides justified, grid, and native list views, image/file
+  previews, access-filtered references, deletion protection, normalization,
+  and Next.js image and native video consumers.
+- PR #32 added version-aware reference protection and native restoration of
+  video, poster, focal, and editorial fields. Historical reference scans are
+  bounded and fail closed.
+- The Enhanced Media Management UI, including gallery layouts, media detail,
+  video previews, and poster selection, is present on `main` (PRs #34–#40).
+- The Cloudflare initializer uses the paginated Workers Scripts search API;
+  external direct uploads cannot be combined with delete-on-webhook sync,
+  and ordinary internal uploads avoid the deletion-only hash-lock pass (PR #46).
+- Caller-supplied request context is not trusted for version-restore field
+  writes or reference-protection bypasses; request-local plugin markers authorize
+  only the corresponding internal operations.
+- UI testing is intentionally excluded by project policy. Do not add browser/E2E,
+  visual, snapshot, component-rendering, or interaction verification as a completion
+  or release-readiness gate. The package unit-test command skips `.test.tsx` UI
+  component suites; pure business-logic tests remain in the regular suite. CI retains
+  business, integration, package, Worker, security, and CodeQL checks.
 
-The current default folder and image/file upload split are migration-relevant:
-the target defaults apply only to future uploads. Existing assets and explicit
-folder paths remain unchanged.
+Folder defaults and the image/file upload split are migration-relevant: folder
+assignments apply only to future uploads. Existing assets and explicit folder
+paths remain unchanged.
 
 ## Target architecture
 
@@ -97,6 +111,14 @@ The browser transport is an opt-in path for supported admin uploads. REST,
 Local API, crop processing, and other server-side operations continue through
 the internal server-side path unless separately verified. No transport error
 falls back silently.
+
+The optional Sanity deletion webhook can remove Payload rows after confirming an
+asset is absent under a content-hash advisory lock. Internal uploads share that
+lock when this policy is active. Direct HTTP transports finish the remote upload
+before Payload finalization and therefore cannot be fenced by that transaction;
+configuration rejects `upload.transport` together with an active webhook and
+`sync.onDeleted: 'delete'`. External transports remain compatible with the
+default `mark` policy.
 
 Payload 3.94.1 exposes adapter `clientUploads` and signed receipts. Its cloud
 storage `afterChange` hook deliberately skips `handleUpload` when a file has
@@ -153,6 +175,14 @@ technical poster asset and timestamp, available dimensions/duration, shared
 focal point, editorial metadata, and normal Payload references. The poster is
 not a second media document. Missing or unsupported metadata is represented as
 unavailable, not fabricated.
+
+The plugin persists category and available dimensions/duration in its hidden
+Payload `mediaMetadata` group. Sanity file assets may omit technical metadata;
+their MIME type does not establish browser playback support.
+
+The same group stores the active poster's Sanity image asset and source-video
+timestamp in seconds. Existing root `focalX` and `focalY` remain the shared
+normalized focal point for the video and poster.
 
 `MediaAsset` is the one normalized consumer representation. It supports all
 categories and optional video poster data. Image consumers validate image
@@ -218,6 +248,14 @@ available. Replay prevention and finalization idempotency must be enforced by
 the existing database architecture; no in-memory-only or eventually consistent
 lookup is sufficient for a cross-process guarantee.
 
+Protocol v1 remains supported for ordinary asset transfers. Protocol v2 adds a
+signed asset role; poster tickets bind the image bytes, owning video collection
+and document ID, source Sanity asset ID, and confirmed frame timestamp. The
+signed receipt repeats that target binding. Poster finalization rechecks video
+ownership and update access, validates image bytes, and persists through
+Payload. Existing custom v1 transports keep working for ordinary uploads;
+poster transfers require v2.
+
 The Sanity Assets API accepts file bytes as the upload request body and uses
 `Content-Type` for file asset MIME metadata. Cloudflare documents stream
 processing as the way to avoid buffering large bodies within its 128 MB Worker
@@ -277,8 +315,9 @@ sanityStorage({
 })
 ```
 
-This is the target configuration. Add `poster` overrides with the video
-workstream, when poster uploads pass their role into folder resolution.
+This configuration is implemented. Poster uploads pass their role through the
+same folder resolver as ordinary assets; posters remain owned by their video
+media document and are not separate Payload records.
 
 `folders: false` disables folder assignment globally. A collection
 `folder: false` disables assignment for that collection. A category value of
@@ -291,12 +330,12 @@ effective video path plus `/_posters`. If video assignment is disabled and no
 poster override exists, poster assignment is disabled.
 
 Folder creation is lazy, idempotent, project/dataset scoped, parent-aware, and
-safe under concurrent uploads. Use deterministic bounded IDs and atomic
-`createIfNotExists` mutations. Existing folder conflicts must be observable.
-Folder assignment failure is recoverable without re-uploading the binary.
-Sanity deduplicates identical bytes; a shared asset keeps its first folder
-assignment, so category configuration cannot move or independently organize
-shared assets.
+safe under concurrent uploads. Deterministic bounded IDs and atomic
+`createIfNotExists` mutations are implemented. Existing folder conflicts are
+observable. Folder assignment failure is recoverable without re-uploading the
+binary. Sanity deduplicates identical bytes; a shared asset keeps its first
+folder assignment, so category configuration cannot move or independently
+organize shared assets.
 
 ### Video posters and focal point
 
@@ -426,9 +465,9 @@ The tracker is authoritative for status and evidence. Completion requires:
 - Technical posters stay out of Payload selection surfaces; optional Sanity
   tag exclusion filters only proven-exclusive posters. Cleanup deletes only
   proven-exclusive obsolete posters; uncertain cases retain assets.
-- Gallery/detail behavior is verified in a real Payload browser fixture for
-  geometry, resizing, light/dark mode, selection, keyboard access, and video
-  interactions.
+- Admin UI features are implemented in source. UI rendering, visual behavior,
+  layout, themes, and interactions are intentionally not tested by project
+  policy and are not release-readiness blockers.
 - Crop, references, access control, drafts, versions, custom CDN, normalization,
   and existing consumer exports pass regression tests.
 - Packed consumers install from the actual tarball, including Worker and

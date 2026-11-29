@@ -25,6 +25,7 @@ const strings = {
   usageSortByFieldDescending: 'Sort by Field Descending',
   usagePublished: 'Published',
   usageDraft: 'Draft',
+  usageHistorical: 'Historical version',
   usageGlobal: 'Global',
   usageCollection: 'Collection',
   usageNotReferenced: 'This asset is not referenced by any documents yet.',

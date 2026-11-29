@@ -42,6 +42,24 @@ export function defaultPopulateMediaDoc(
     alt,
   }
 
+  const mediaMetadata = doc.mediaMetadata
+  if (mediaMetadata?.mediaType != null) {
+    result.mediaType = mediaMetadata.mediaType
+  }
+  if (typeof mediaMetadata?.duration === 'number' && Number.isFinite(mediaMetadata.duration)) {
+    result.duration = mediaMetadata.duration
+  }
+  if (mediaMetadata?.poster != null) {
+    result.poster = {
+      asset: mediaMetadata.poster.asset ?? null,
+      timestamp:
+        typeof mediaMetadata.poster.timestamp === 'number' &&
+        Number.isFinite(mediaMetadata.poster.timestamp)
+          ? mediaMetadata.poster.timestamp
+          : null,
+    }
+  }
+
   if (width != null) {
     result.width = width
   }

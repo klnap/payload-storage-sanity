@@ -27,6 +27,7 @@ export const SANITY_STORAGE_I18N_KEYS = {
   usageSortByFieldDescending: `${ns}:usageSortByFieldDescending`,
   usagePublished: `${ns}:usagePublished`,
   usageDraft: `${ns}:usageDraft`,
+  usageHistorical: `${ns}:usageHistorical`,
   usageGlobal: `${ns}:usageGlobal`,
   usageCollection: `${ns}:usageCollection`,
   usageNotReferenced: `${ns}:usageNotReferenced`,

@@ -6,6 +6,7 @@ import {
   sanityStorageTranslate,
 } from '@/core/i18n'
 import { lockMediaRow } from '@/features/media/lifecycle/asset-lock/mediaRowLock'
+import { isTrustedDedupeDelete } from '@/features/media/internalRequestMarkers'
 import { MEDIA_REFERENCED_ERROR_CODE } from '@/features/media/lifecycle/delete'
 import { readSanityStorageContext } from '@/features/media/populate'
 import {
@@ -29,7 +30,7 @@ export function createMediaReferenceIntegrityBeforeDeleteHook(
   mediaCollectionSlug: string
 ): CollectionBeforeDeleteHook {
   return async ({ id, req }) => {
-    if (req.context?.skipCloudStorage) return
+    if (isTrustedDedupeDelete(req)) return
 
     let usages: Awaited<ReturnType<typeof findMediaUsage>>
     try {

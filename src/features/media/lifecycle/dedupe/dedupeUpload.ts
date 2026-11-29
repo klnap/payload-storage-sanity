@@ -10,6 +10,7 @@ import {
 } from '@/core/contracts'
 import { hashFileContent } from './contentHash'
 import { throwDuplicateUploadAPIError } from './duplicateUploadError'
+import { withTrustedDedupeDelete } from '@/features/media/internalRequestMarkers'
 import { findMediaByContentHash } from './findMediaByContentHash'
 import { withContentHashLock } from './hashLock'
 
@@ -104,18 +105,20 @@ export function createMediaDedupeAfterOperationHook(
     const createdId = 'id' in result && isPayloadDocumentId(result.id) ? result.id : null
     if (createdId == null || payloadDocumentIdsEqual(createdId, dedupe.existingId)) return result
 
-    await req.payload.delete({
-      collection: collectionSlug,
-      id: createdId,
-      overrideAccess: true,
-      context: {
-        ...req.context,
-        skipCloudStorage: true,
-        // Internal dedupe cleanup — not an admin-initiated delete
-        [LOCALIZED_DELETE_CONFIRMED_CONTEXT_KEY]: true,
-      },
-      req,
-    })
+    await withTrustedDedupeDelete(req, () =>
+      req.payload.delete({
+        collection: collectionSlug,
+        id: createdId,
+        overrideAccess: true,
+        context: {
+          ...req.context,
+          skipCloudStorage: true,
+          // Internal dedupe cleanup — not an admin-initiated delete
+          [LOCALIZED_DELETE_CONFIRMED_CONTEXT_KEY]: true,
+        },
+        req,
+      })
+    )
 
     throwDuplicateUploadAPIError(req, dedupe.existingId)
   }

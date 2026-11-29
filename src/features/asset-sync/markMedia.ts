@@ -3,7 +3,7 @@ import type { PayloadDocumentId } from '@/core/contracts'
 import type { SanitySyncStatus, WithMediaSync } from '@/features/asset-sync'
 import { mergeMediaSync } from '@/features/asset-sync'
 import type { PayloadMediaPatch } from '@/features/media/document'
-import { SANITY_UPSTREAM_WRITE_CONTEXT_KEY } from '@/features/media/fields'
+import { withTrustedUpstreamWrite } from '@/features/media/internalRequestMarkers'
 import { findAllMediaBySanityAssetId } from '@/features/media/usage'
 
 export type MarkMediaSyncArgs = {
@@ -72,21 +72,16 @@ export async function markMediaBySanityAssetId({
     }
 
     // The sync group only accepts plugin-owned upstream writes, even when access is enforced.
-    // Restore the request context so the flag cannot outlive this write.
-    const previousContext = req?.context
-    try {
-      await payload.update({
+    await withTrustedUpstreamWrite(req, () =>
+      payload.update({
         collection: collectionSlug,
         id,
         data,
         depth: 0,
         overrideAccess,
-        context: { [SANITY_UPSTREAM_WRITE_CONTEXT_KEY]: true },
         req,
       })
-    } finally {
-      if (req) req.context = previousContext
-    }
+    )
 
     updatedIds.push(id)
   }

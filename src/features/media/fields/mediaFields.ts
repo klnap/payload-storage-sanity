@@ -1,11 +1,15 @@
 import type { Field, PayloadRequest } from 'payload'
+import type { MediaType } from '@/core/config'
+import {
+  isNativeMediaRestore,
+  isTrustedUpstreamWrite,
+} from '@/features/media/internalRequestMarkers'
 
-/** Set on `req.context` by plugin-owned writes that must set `sanity.asset` with `overrideAccess: false`. */
-export const SANITY_UPSTREAM_WRITE_CONTEXT_KEY = 'sanityUpstreamWrite' as const
+export const SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY = 'sanityPosterSourceAssetId' as const
 
 /** Client REST/Local writes (`overrideAccess: false`) cannot set `sanity.asset`; the plugin's own writes can. */
 const isSanityUpstreamWrite = ({ req }: { req: PayloadRequest }): boolean =>
-  req.context?.[SANITY_UPSTREAM_WRITE_CONTEXT_KEY] === true
+  isTrustedUpstreamWrite(req) || isNativeMediaRestore(req)
 
 /** Upstream Sanity asset document — only Sanity persistence key (`sanity.asset` JSON). */
 export const sanityAssetJsonGroup = (): Field => ({
@@ -20,6 +24,42 @@ export const sanityAssetJsonGroup = (): Field => ({
       type: 'json',
       label: false,
       admin: { readOnly: true },
+    },
+  ],
+})
+
+/** Hidden plugin-owned classification and technical metadata. */
+export const sanityMediaMetadataGroup = (): Field => ({
+  name: 'mediaMetadata',
+  type: 'group',
+  label: false,
+  access: { create: () => false, update: isSanityUpstreamWrite },
+  admin: { readOnly: true, hidden: true },
+  fields: [
+    {
+      name: 'mediaType',
+      type: 'select',
+      options: ['image', 'video', 'audio', 'file'] satisfies MediaType[],
+      admin: { readOnly: true },
+    },
+    { name: 'width', type: 'number', admin: { readOnly: true } },
+    { name: 'height', type: 'number', admin: { readOnly: true } },
+    { name: 'duration', type: 'number', admin: { readOnly: true } },
+    {
+      name: 'poster',
+      type: 'group',
+      fields: [
+        {
+          name: 'asset',
+          type: 'json',
+          admin: { hidden: true, readOnly: true },
+        },
+        {
+          name: 'timestamp',
+          type: 'number',
+          admin: { hidden: true, readOnly: true, description: 'Seconds into the source video.' },
+        },
+      ],
     },
   ],
 })

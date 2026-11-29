@@ -36,7 +36,7 @@ export {
 export { handleSanityWebhookEvent } from './webhook/handleWebhookEvent'
 export {
   collectWebhookAssetIds,
-  isImageAssetId,
+  isSanityAssetId,
   parseSanityWebhookPayload,
   type SanityWebhookPayload,
   webhookMatchesProject,

@@ -23,8 +23,9 @@ export {
 } from './localizedAltGroup'
 export {
   collectTopLevelFieldNames,
-  SANITY_UPSTREAM_WRITE_CONTEXT_KEY,
+  SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY,
   sanityAssetJsonGroup,
+  sanityMediaMetadataGroup,
   sanityMediaAdminFields,
 } from './mediaFields'
 export { normalizeLocalizedAltGroup } from './normalizeMediaAlt'

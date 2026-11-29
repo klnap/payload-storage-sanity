@@ -36,12 +36,47 @@
     "runtime": ["assignSanityAssetFolder"],
     "types": []
   },
+  "./upload-protocol": {
+    "default": false,
+    "runtime": [
+      "SANITY_UPLOAD_CLAIM_PATH",
+      "SANITY_UPLOAD_POSTER_PROTOCOL_VERSION",
+      "SANITY_UPLOAD_PROTOCOL_VERSION",
+      "SANITY_UPLOAD_TICKET_PATH",
+      "signSanityUploadReceipt",
+      "signSanityUploadTicket",
+      "verifySanityClientUploadContext",
+      "verifySanityUploadReceipt",
+      "verifySanityUploadTicket"
+    ],
+    "types": [
+      "SanityClientUploadContext",
+      "SanityUploadOperation",
+      "SanityUploadProtocolVersion",
+      "SanityUploadReceipt",
+      "SanityUploadReceiptClaims",
+      "SanityUploadTicket",
+      "SanityUploadTicketClaims"
+    ]
+  },
+  "./cloudflare-transport": {
+    "default": false,
+    "runtime": ["cloudflareTransport"],
+    "types": ["CloudflareTransportOptions"]
+  },
+  "./cloudflare": {
+    "default": true,
+    "runtime": ["handleCloudflareUpload"],
+    "types": ["CloudflareUploadEnvironment"]
+  },
   "./consumers": {
     "default": false,
-    "runtime": ["buildSanityImageUrl"],
+    "runtime": ["buildSanityImageUrl", "buildSanityVideoUrl"],
     "types": [
       "BuildSanityImageUrlOptions",
       "MediaAsset",
+      "MediaPoster",
+      "MediaType",
       "SanityAssetReference",
       "SanityImageAssetMapping",
       "SanityImageAssetPath",
@@ -50,14 +85,23 @@
   },
   "./consumers/next": {
     "default": false,
-    "runtime": ["SanityImage", "createSanityImage", "createSanityImageLoader", "sanityImageLoader"],
+    "runtime": [
+      "SanityImage",
+      "SanityVideo",
+      "createSanityImage",
+      "createSanityImageLoader",
+      "sanityImageLoader"
+    ],
     "types": [
       "CreateSanityImageLoaderOptions",
       "CreateSanityImageOptions",
       "MediaAsset",
+      "MediaPoster",
+      "MediaType",
       "SanityImageAssetMapping",
       "SanityImageAssetPath",
-      "SanityImageProps"
+      "SanityImageProps",
+      "SanityVideoProps"
     ]
   },
   "./consumers/next/loader": {

@@ -1,5 +1,5 @@
 import type { SanityClient } from '@sanity/client'
-import type { Payload } from 'payload'
+import { createLocalReq, type Payload } from 'payload'
 import { isPayloadDocumentId, type PayloadDocumentId } from '@/core/contracts'
 import type { SanitySyncStatus } from '@/features/asset-sync'
 import {
@@ -14,7 +14,7 @@ import {
   recordMediaRowForDuplicateCount,
 } from '@/features/asset-sync'
 import type { PayloadMediaDraft } from '@/features/media/document'
-import { SANITY_UPSTREAM_WRITE_CONTEXT_KEY } from '@/features/media/fields'
+import { withTrustedUpstreamWrite } from '@/features/media/internalRequestMarkers'
 import { getSanityAssetId } from '@/sanity/assets'
 
 /** Upstream asset reads in flight at once for one reconcile run. */
@@ -139,11 +139,10 @@ async function processReconcileDoc(
     if (result.status === 'available') {
       if (!dryRun) {
         const patch = mediaPatchFromSanityAsset(result.asset)
-        // Payload assigns the operation context onto `req` itself, so the upstream-write flag must be
-        // undone afterwards or it would stay set for the rest of this request.
-        const previousContext = req?.context
-        try {
-          await payload.update({
+        const writeReq = req ?? (payload.config ? await createLocalReq({}, payload) : undefined)
+        // Keep plugin field authorization scoped to this one local update.
+        await withTrustedUpstreamWrite(writeReq, () =>
+          payload.update({
             collection: collectionSlug,
             id: mediaId,
             data: {
@@ -156,13 +155,9 @@ async function processReconcileDoc(
             },
             // Reconcile runs as the caller: the media update permission decides, not the admin route gate.
             overrideAccess: false,
-            // Upstream metadata refresh is the only client-facing path allowed to write `sanity.asset`.
-            context: { [SANITY_UPSTREAM_WRITE_CONTEXT_KEY]: true },
-            req,
+            req: writeReq,
           })
-        } finally {
-          if (req) req.context = previousContext
-        }
+        )
       }
 
       report.synced += 1

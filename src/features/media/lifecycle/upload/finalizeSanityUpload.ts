@@ -19,7 +19,7 @@ import {
 } from '@/features/media/storage-adapter/mappers'
 import type { SanityAsset } from '@/sanity/assets'
 import { getSanityAssetId } from '@/sanity/assets'
-import { fetchSanityImageAsset } from '@/sanity/client'
+import { fetchSanityAsset } from '@/sanity/client'
 import { assignSanityAssetFolder } from '@/sanity/folders'
 
 export type FinalizeSanityUploadArgs = {
@@ -37,9 +37,12 @@ export type FinalizeSanityUploadArgs = {
   req: PayloadRequest
 }
 
-function assetNeedsHydration(asset: SanityAsset): boolean {
+function assetNeedsHydration(
+  asset: SanityAsset,
+  mediaType: FinalizeSanityUploadArgs['mediaType']
+): boolean {
   if (asset._type === 'sanity.fileAsset') {
-    return asset._rev.length === 0
+    return asset._rev.length === 0 || (mediaType === 'video' && asset.metadata == null)
   }
   return asset._rev.length === 0 || asset.metadata == null
 }
@@ -59,8 +62,8 @@ export async function finalizeSanityUpload({
   raw,
   req,
 }: FinalizeSanityUploadArgs): Promise<Partial<FileData & TypeWithID>> {
-  const asset = assetNeedsHydration(uploaded)
-    ? await fetchSanityImageAsset(client, uploaded._id).catch((error) => {
+  const asset = assetNeedsHydration(uploaded, mediaType)
+    ? await fetchSanityAsset(client, uploaded._id).catch((error) => {
         req.payload?.logger?.warn?.(
           `[@klnap/payload-storage-sanity] Sanity asset hydration failed for ${uploaded._id}: ${
             error instanceof Error ? error.message : 'Unknown error'
@@ -111,7 +114,13 @@ export async function finalizeSanityUpload({
   const folderPath = resolveSanityMediaFolder(mediaType, folder, folders)
   if (folderPath !== false) await assignSanityAssetFolder(client, asset._id, folderPath)
 
-  const patch = mapSanityUploadToMedia(asset, file, (data ?? {}) as PayloadMediaDraft, raw)
+  const patch = mapSanityUploadToMedia(
+    asset,
+    file,
+    (data ?? {}) as PayloadMediaDraft,
+    raw,
+    mediaType
+  )
   const docForUrl = {
     ...data,
     ...patch,

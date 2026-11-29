@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { parseSanityImageAsset } from '@/sanity/client'
+import { parseSanityAsset, parseSanityImageAsset } from '@/sanity/client'
 
 describe('parseSanityImageAsset', () => {
   const valid = {
@@ -85,5 +85,47 @@ describe('parseSanityImageAsset', () => {
       },
     }
     expect(parseSanityImageAsset(withExif)).not.toBeNull()
+  })
+
+  test('parses available technical metadata on a Sanity file asset', () => {
+    const parsed = parseSanityAsset({
+      _id: 'file-video-mp4',
+      _type: 'sanity.fileAsset',
+      assetId: 'video',
+      extension: 'mp4',
+      mimeType: 'video/mp4',
+      path: 'files/video.mp4',
+      sha1hash: 'hash',
+      size: 1024,
+      url: 'https://cdn.sanity.io/files/demo/production/video.mp4',
+      metadata: {
+        dimensions: { width: 1920, height: 1080, aspectRatio: 16 / 9 },
+        duration: 12.5,
+      },
+    })
+
+    expect(parsed?._type).toBe('sanity.fileAsset')
+    if (parsed?._type === 'sanity.fileAsset') {
+      expect(parsed.metadata).toEqual({
+        dimensions: { width: 1920, height: 1080, aspectRatio: 16 / 9 },
+        duration: 12.5,
+      })
+    }
+  })
+
+  test('accepts file assets with unavailable technical metadata', () => {
+    expect(
+      parseSanityAsset({
+        _id: 'file-video-mp4',
+        _type: 'sanity.fileAsset',
+        assetId: 'video',
+        extension: 'mp4',
+        mimeType: 'video/mp4',
+        path: 'files/video.mp4',
+        sha1hash: 'hash',
+        size: 1024,
+        url: 'https://cdn.sanity.io/files/demo/production/video.mp4',
+      })
+    ).toMatchObject({ _type: 'sanity.fileAsset' })
   })
 })

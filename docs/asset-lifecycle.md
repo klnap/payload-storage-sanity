@@ -49,7 +49,7 @@ Consumers apply transformations; Payload stores no resized files.
 Payload rows and Sanity assets can diverge when someone changes or deletes an asset in Sanity. Optional
 sync repairs this:
 
-- A signed webhook at `/api/sanity-storage/webhook` processes Sanity events. Sanity may retry them, so handlers are safe to repeat.
+- A signed webhook at `/api/sanity-storage/webhook` processes Sanity events. Its GROQ projection must include `projectId: sanity::projectId()`, `dataset: sanity::dataset()`, and the changed asset IDs; events without an exact project and dataset match are ignored. Sanity may retry them, so handlers are safe to repeat.
 - A batch reconcile endpoint at `/api/sanity-storage/reconcile` checks rows in batches against Sanity and
   reports duplicates. By default it writes sync status and the `sanity.asset` data it reads back. A request
   with `dryRun: true` only reports. Neither mode deletes a Sanity asset.
@@ -65,20 +65,26 @@ setting deletes a Sanity asset.
   fails after the Sanity upload succeeds, the Sanity asset stays unreferenced.
 - **Replacement:** uploads a new asset and updates the media document. The previous asset is not deleted.
 - **Crop:** uploads the cropped bytes as a new asset and points the media document at it. The uncropped
-  asset stays in Sanity, and its URL may still work.
+  asset stays in Sanity, and its URL may still work. Physical crop is not guaranteed secure redaction.
+- **Video poster:** one active poster and its source timestamp live in the video media document. The
+  poster shares the video's root-level focal point. Replaced poster assets are retained because Sanity
+  assets may be deduplicated or referenced outside Payload; the package cannot prove exclusive
+  ownership and does not perform automatic poster deletion.
 - **Deletion:** deletes the Payload row only. Sanity assets are content-addressed and can be shared, so
   check other references before any external cleanup.
 - **Sync:** see above. Neither setting deletes a Sanity asset.
 
 Replacement and crop do not revoke shared URLs or clear copies in caches, logs, or other systems. The
-package runs no destructive cleanup of Sanity assets. If you need that, run a separate, operator-managed
-cleanup.
+package runs no destructive cleanup of Sanity assets, including replaced technical posters. If you need
+cleanup, use a separate operator-managed process that checks Sanity references and shared ownership.
 
 ## Consistency boundary
 
 Payload and Sanity are separate systems, so no transaction spans both. A failed Payload write can leave
 an unreferenced Sanity asset. A delete in Payload leaves the Sanity asset in place. Webhooks and
-reconcile close most drift, but not instantly. The reference guard protects Payload relationships only.
+reconcile close most drift, but not instantly. The reference guard covers supported Payload references,
+including drafts and historical versions; it does not inspect arbitrary URLs, Sanity documents, or
+external systems.
 
 ## Security
 

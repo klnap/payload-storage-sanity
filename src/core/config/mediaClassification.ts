@@ -4,7 +4,7 @@ export type MediaRole = 'asset' | 'poster'
 export type MediaClassification = {
   mediaType: MediaType
   mimeType: string
-  browserPlaybackSupported: boolean
+  browserPlaybackSupported: boolean | null
   imageTransformationSupported: boolean
   role: MediaRole
 }
@@ -160,12 +160,7 @@ export function classifyMedia(
   return {
     mediaType,
     mimeType,
-    browserPlaybackSupported:
-      mediaType === 'video'
-        ? ['video/mp4', 'video/webm'].includes(mimeType)
-        : mediaType === 'audio'
-          ? ['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav', 'audio/aac'].includes(mimeType)
-          : false,
+    browserPlaybackSupported: mediaType === 'video' || mediaType === 'audio' ? null : false,
     imageTransformationSupported:
       mediaType === 'image' && mimeType !== 'image/svg+xml' && mimeType !== 'image/x-icon',
     role: mediaType === 'image' && input.role === 'poster' ? 'poster' : 'asset',

@@ -1,6 +1,6 @@
 import type { SanitySyncStatus } from '@/features/asset-sync'
-import type { SanityImageAsset } from '@/sanity/assets'
+import type { SanityAsset } from '@/sanity/assets'
 
 export type FetchSanityAssetResult =
-  | { status: 'available'; asset: SanityImageAsset }
+  | { status: 'available'; asset: SanityAsset }
   | { status: Exclude<SanitySyncStatus, 'available'>; asset?: undefined; message?: string }

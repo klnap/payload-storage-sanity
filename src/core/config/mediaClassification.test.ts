@@ -3,11 +3,14 @@ import { classifyMedia } from './mediaClassification'
 
 describe('classifyMedia', () => {
   test('classifies known MIME and controlled extension hints', () => {
-    expect(classifyMedia({ mimeType: 'video/webm' }).mediaType).toBe('video')
+    expect(classifyMedia({ mimeType: 'video/webm' })).toMatchObject({
+      mediaType: 'video',
+      browserPlaybackSupported: null,
+    })
     expect(classifyMedia({ filename: 'audio.mp3' })).toMatchObject({
       mediaType: 'audio',
       mimeType: 'audio/mpeg',
-      browserPlaybackSupported: true,
+      browserPlaybackSupported: null,
     })
     expect(classifyMedia({ filename: 'anything.unknown' }).mediaType).toBe('file')
   })
@@ -33,7 +36,7 @@ describe('classifyMedia', () => {
     expect(classifyMedia({ signature: new TextEncoder().encode('0000ftypM4A ') })).toMatchObject({
       mediaType: 'audio',
       mimeType: 'audio/mp4',
-      browserPlaybackSupported: true,
+      browserPlaybackSupported: null,
     })
     const genericMp4 = new TextEncoder().encode('0000ftypisom')
     expect(classifyMedia({ filename: 'audio.m4a', signature: genericMp4 })).toMatchObject({
@@ -43,6 +46,7 @@ describe('classifyMedia', () => {
     expect(classifyMedia({ signature: genericMp4 })).toMatchObject({
       mediaType: 'video',
       mimeType: 'video/mp4',
+      browserPlaybackSupported: null,
     })
   })
 
@@ -81,7 +85,7 @@ describe('classifyMedia', () => {
   test('distinguishes playback and transformation support from category', () => {
     expect(classifyMedia({ filename: 'movie.avi' })).toMatchObject({
       mediaType: 'video',
-      browserPlaybackSupported: false,
+      browserPlaybackSupported: null,
     })
     expect(classifyMedia({ filename: 'vector.svg' })).toMatchObject({
       mediaType: 'image',

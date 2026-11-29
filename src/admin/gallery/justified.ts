@@ -4,6 +4,25 @@ export const maxTileWidth = 520
 
 export type TileSize = { width: number; height: number; marginInlineEnd?: number }
 
+/** Partition tiles explicitly so a stale flex width can never wrap a painted row. */
+export function justifyRows(ratios: readonly number[], containerWidth: number): TileSize[][] {
+  const sizes = justify(ratios, containerWidth)
+  const rows: TileSize[][] = []
+  let row: TileSize[] = []
+  let rowWidth = 0
+  for (const size of sizes) {
+    row.push(size)
+    rowWidth += size.width + (row.length > 1 ? gap : 0)
+    if (size.marginInlineEnd !== undefined || rowWidth >= Math.floor(containerWidth) - 1) {
+      rows.push(row)
+      row = []
+      rowWidth = 0
+    }
+  }
+  if (row.length) rows.push(row)
+  return rows
+}
+
 // Keep controls usable on pathological panoramas and strips; the image still uses object-contain.
 export function tileRatio(ratio: number) {
   return Number.isFinite(ratio) && ratio > 0 ? Math.min(8, Math.max(1 / 8, ratio)) : 4 / 3

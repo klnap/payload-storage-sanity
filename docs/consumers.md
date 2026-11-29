@@ -72,6 +72,49 @@ export default createSanityImageLoader({ cdnBaseUrl: 'https://images.example.com
 
 Keep the loader scoped to `SanityImage` when the application uses mixed image providers.
 
+### Native video
+
+`SanityVideo` renders a native `<video>` element from the original Sanity file URL. It accepts the same
+canonical `MediaAsset`, validates video and poster URLs internally, and uses the confirmed poster when
+available. In cover mode, both use the document's shared focal coordinates.
+
+```tsx
+import { SanityVideo, type MediaAsset } from '@klnap/payload-storage-sanity/consumers/next'
+
+export function Hero({ video }: { video: MediaAsset }) {
+  return (
+    <SanityVideo
+      asset={video}
+      objectFit='cover'
+      autoPlay
+      muted
+      loop
+      playsInline
+    />
+  )
+}
+```
+
+The component uses browser playback of the original file. Sanity file assets do not provide adaptive
+streaming or guarantee that a particular browser can play a codec. `cdnBaseUrl` applies to validated
+Sanity video and poster paths; image transformation parameters are never added to a video URL. This
+component uses native HTML and does not require a video framework.
+
+For framework-independent rendering, `buildSanityVideoUrl()` resolves and validates the original file
+URL. It returns `null` for unsupported or malformed assets:
+
+```tsx
+import { buildSanityVideoUrl, type MediaAsset } from '@klnap/payload-storage-sanity/consumers'
+
+export function InlineVideo({ asset }: { asset: MediaAsset }) {
+  const src = buildSanityVideoUrl(asset, 'https://media.example.com')
+  return src ? <video src={src} controls playsInline /> : null
+}
+```
+
+The same function accepts an optional trusted `cdnBaseUrl`; image transformation parameters are never
+added to the video file URL. `SanityVideo` also resolves its active poster internally.
+
 ### Custom response shapes
 
 For application-owned response shapes, pass `assetMapping` with dot-separated paths:

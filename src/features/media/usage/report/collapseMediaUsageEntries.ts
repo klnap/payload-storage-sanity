@@ -9,7 +9,7 @@ function mediaUsageDocumentFieldKey(
 
 /**
  * One row per document+field — the reference that matters for delete blocking.
- * Prefers **published** over draft; prefers version deep-links over list/edit URLs.
+ * Prefers **published** over other snapshots and preserves a version ID when available.
  */
 export function collapseMediaUsageEntries(entries: MediaUsageEntry[]): MediaUsageEntry[] {
   const groups = new Map<string, MediaUsageEntry[]>()

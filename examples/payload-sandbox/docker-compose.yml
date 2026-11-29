@@ -15,20 +15,5 @@ services:
       timeout: 3s
       retries: 20
 
-  payload:
-    build:
-      context: ../..
-      dockerfile: examples/payload-sandbox/Dockerfile
-    env_file:
-      - .env.local
-    environment:
-      DATABASE_URL: postgres://postgres:postgres@postgres:5432/payload_sandbox
-      PAYLOAD_SERVER_URL: http://localhost:3000
-    ports:
-      - "127.0.0.1:3000:3000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-
 volumes:
   payload-sandbox-postgres:

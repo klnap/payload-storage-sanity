@@ -1,7 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test'
 
 import { reconcileSanityMedia } from '@/features/asset-sync'
-import { SANITY_UPSTREAM_WRITE_CONTEXT_KEY } from '@/features/media/fields'
 
 describe('reconcileSanityMedia', () => {
   test('marks media unavailable when Sanity asset is missing', async () => {
@@ -252,7 +251,6 @@ describe('reconcileSanityMedia', () => {
     )
     expect(update.mock.calls[0]?.[0]).toMatchObject({
       overrideAccess: false,
-      context: { [SANITY_UPSTREAM_WRITE_CONTEXT_KEY]: true },
     })
   })
 
@@ -304,7 +302,7 @@ describe('reconcileSanityMedia', () => {
     }
   })
 
-  test('the upstream-write flag is removed from the request after the refresh', async () => {
+  test('upstream write authorization is request-local and leaves context unchanged', async () => {
     const find = mock(async () => ({
       docs: [{ id: 3, sanity: { asset: { _id: 'image-ok-jpg' } }, sync: { status: 'missing' } }],
       hasNextPage: false,

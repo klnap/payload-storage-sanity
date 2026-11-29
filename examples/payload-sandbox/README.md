@@ -8,41 +8,47 @@ fixture and does not run browser tests.
 
 ## Start it
 
-Requirements: Docker Desktop and a disposable Sanity project/dataset with an
-API token that can upload assets. Bun and Node.js run inside the container.
+Requirements: Bun 1.4.5, Node.js supported by Payload, Docker Desktop, and a
+disposable Sanity project/dataset with an API token that can upload assets.
 
-From this directory, create a local environment file:
+From the package repository root, build the package and create a local
+environment file:
 
 ```sh
+bun install --frozen-lockfile
+bun run build
+cd examples/payload-sandbox
 cp .env.example .env.local
 ```
 
 Edit `.env.local` with the test Sanity project's project ID, dataset, and write
-token. Start both PostgreSQL and Payload with Docker Desktop:
+token. Start PostgreSQL in Docker Desktop, then run Payload locally:
 
 ```sh
-docker compose up --build
+docker compose up -d postgres
+bun install
+bun run setup
+bun run dev
 ```
 
-The first start builds the package and sandbox image, starts PostgreSQL, then
-generates the Payload import map and types before starting the app. Open
-<http://localhost:3000/admin>, create the first user, then upload media.
+Docker runs only PostgreSQL. Payload runs on the host and connects to it through
+`127.0.0.1:5433`. The setup command generates the Payload import map and types.
+Open <http://localhost:3000/admin>, create the first user, then upload media.
 Images, videos, audio, PDFs, and plain text are enabled. The Articles collection
 lets you try drafts, media references, and deletion protection. Uploads use
 Sanity's internal transport; the sample does not require a separate Worker.
 The Media collection includes localized Caption and Credit fields for English
 and Polish content locales; the admin interface remains English by default.
 
-To stop the app and database while keeping local database data, press `Ctrl+C`
-and run `docker compose down`. To also delete the sandbox database and its
-test data, run `docker compose down -v`.
+Stop Payload with `Ctrl+C`. To stop PostgreSQL while keeping its data, run
+`docker compose down`. To also delete the sandbox database and its test data,
+run `docker compose down -v`.
 
 ## Safety and scope
 
 - Keep this application bound to localhost and use only disposable Sanity data.
 - The example environment file contains placeholders, not credentials.
-- `.env.local` is ignored by Git and excluded from the Docker build context; it
-  is passed to the local app container at runtime.
+- `.env.local` is ignored by Git and read by the local Payload process.
 - Sanity assets created during manual use remain in Sanity; this plugin does
   not automatically remove them.
 - Do not expose this sample as a public or production application.

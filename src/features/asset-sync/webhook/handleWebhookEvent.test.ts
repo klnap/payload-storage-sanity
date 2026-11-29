@@ -126,6 +126,31 @@ describe('handleSanityWebhookEvent', () => {
     expect(result.ignored).toBe(1)
   })
 
+  test('does not delete when Sanity returns a malformed present asset document', async () => {
+    const remove = mock(async () => ({}))
+    const payload = {
+      db: postgresDb(),
+      find: mock(async () => ({ docs: [{ id: 7 }], hasNextPage: false })),
+      findByID: mock(async () => ({ id: 7, sanity: { asset: { _id: 'image-a-jpg' } } })),
+      update: mock(async () => ({})),
+      delete: remove,
+    }
+    const client = { getDocument: mock(async () => ({ _id: 'image-a-jpg', _type: 'wrong' })) }
+
+    const result = await handleSanityWebhookEvent({
+      payload: payload as never,
+      client: client as never,
+      collectionSlug: 'media',
+      projectId: 'demo',
+      dataset: 'production',
+      body: { ids: { deleted: ['image-a-jpg'] }, projectId: 'demo', dataset: 'production' },
+      onDeleted: 'delete',
+    })
+
+    expect(remove).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ deleted: 0, ignored: 1, errors: 0 })
+  })
+
   test('deletes media when upstream confirms the deleted asset is missing', async () => {
     const remove = mock(async () => ({}))
     const payload = {
@@ -216,6 +241,47 @@ describe('handleSanityWebhookEvent', () => {
 
     expect(result.updated).toBe(1)
     expect(update).toHaveBeenCalled()
+  })
+
+  test('syncs Sanity file assets such as videos into matching Payload media rows', async () => {
+    const update = mock(async () => ({}))
+    const find = mock(async () => ({ docs: [{ id: 12 }], hasNextPage: false }))
+    const findByID = mock(async () => ({
+      id: 12,
+      sanity: { asset: { _id: 'file-video123-mp4' } },
+      sync: { status: 'available' },
+    }))
+    const client = {
+      getDocument: mock(async () => ({
+        _id: 'file-video123-mp4',
+        _type: 'sanity.fileAsset',
+        assetId: 'video123',
+        url: 'https://cdn.sanity.io/files/demo/production/video123.mp4',
+        mimeType: 'video/mp4',
+        originalFilename: 'clip.mp4',
+        metadata: { duration: 9.5 },
+      })),
+    }
+
+    const result = await handleSanityWebhookEvent({
+      payload: { find, findByID, update } as never,
+      client: client as never,
+      collectionSlug: 'media',
+      projectId: 'demo',
+      dataset: 'production',
+      body: {
+        ids: { updated: ['file-video123-mp4'] },
+        projectId: 'demo',
+        dataset: 'production',
+      },
+    })
+
+    expect(result.updated).toBe(1)
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ mediaMetadata: { mediaType: 'video', duration: 9.5 } }),
+      })
+    )
   })
 
   test('syncs updated upstream assets for UUID media document ids', async () => {

@@ -2,6 +2,7 @@ export type {
   SanityStorageCollectionOptions,
   SanityStorageLocalizedField,
   SanityStorageMode,
+  UploadTransport,
   SanityStorageUploadMaxSizeInput,
 } from '@/core/config'
 export type {

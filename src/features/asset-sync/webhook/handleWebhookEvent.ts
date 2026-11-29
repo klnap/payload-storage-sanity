@@ -5,7 +5,7 @@ import {
   collectWebhookAssetIds,
   createSanityAssetFetchCache,
   fetchSanityAssetSafe,
-  isImageAssetId,
+  isSanityAssetId,
   markMediaBySanityAssetId,
   mediaPatchFromSanityAsset,
   mergeMediaSync,
@@ -62,9 +62,9 @@ export async function handleSanityWebhookEvent({
   }
 
   const { created, deleted, updated } = collectWebhookAssetIds(body)
-  const createdIds = created.filter(isImageAssetId)
-  const deletedIds = deleted.filter(isImageAssetId)
-  const updatedIds = updated.filter(isImageAssetId)
+  const createdIds = created.filter(isSanityAssetId)
+  const deletedIds = deleted.filter(isSanityAssetId)
+  const updatedIds = updated.filter(isSanityAssetId)
   const fetchCache = createSanityAssetFetchCache()
 
   for (const sanityAssetId of deletedIds) {
