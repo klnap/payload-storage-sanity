@@ -190,6 +190,300 @@ describe('findMediaUsage', () => {
     })
   })
 
+  test('finds references retained only in historical collection versions', async () => {
+    const versionedConfig = {
+      ...config,
+      collections: config.collections.map((collection) =>
+        collection.slug === 'posts' ? { ...collection, versions: { drafts: true } } : collection
+      ),
+    } as SanitizedConfig
+    const versionQueries: unknown[] = []
+    const payload = {
+      find: async () => ({ docs: [], hasNextPage: false }),
+      findGlobal: async () => null,
+      findVersions: async (args: { where: unknown }) => {
+        versionQueries.push(args.where)
+        return {
+          docs: [
+            {
+              id: 'version-7',
+              parent: 101,
+              version: {
+                title: 'Historical post',
+                cover: 10,
+                _status: 'published',
+              },
+            },
+            {
+              id: 'version-8',
+              parent: 102,
+              version: { title: 'Audit-only post', cover: 10 },
+            },
+          ],
+          hasNextPage: false,
+        }
+      },
+    } as unknown as Payload
+
+    const usages = await findMediaUsage({
+      config: versionedConfig,
+      mediaCollectionSlug: 'media',
+      mediaId: 10,
+      payload,
+      collapseForDisplay: false,
+    })
+
+    expect(versionQueries).toContainEqual({ 'version.cover': { equals: 10 } })
+    expect(usages).toContainEqual(
+      expect.objectContaining({
+        id: 101,
+        title: 'Historical post',
+        collectionSlug: 'posts',
+        referenceLayer: 'published',
+        versionId: 'version-7',
+      })
+    )
+    expect(usages).toContainEqual(
+      expect.objectContaining({
+        id: 102,
+        title: 'Audit-only post',
+        referenceLayer: 'version',
+        versionId: 'version-8',
+      })
+    )
+  })
+
+  test('finds references retained only in historical global versions', async () => {
+    const versionedConfig = {
+      ...config,
+      globals: config.globals.map((global) =>
+        global.slug === 'header' ? { ...global, versions: true } : global
+      ),
+    } as SanitizedConfig
+    const versionQueries: unknown[] = []
+    const payload = {
+      find: async () => ({ docs: [], hasNextPage: false }),
+      findGlobal: async () => null,
+      findVersions: async () => ({ docs: [], hasNextPage: false }),
+      findGlobalVersions: async (args: { where: unknown }) => {
+        versionQueries.push(args.where)
+        return {
+          docs: [
+            {
+              id: 'global-version-3',
+              version: { logo: 10, _status: 'published' },
+            },
+          ],
+          hasNextPage: false,
+        }
+      },
+    } as unknown as Payload
+
+    const usages = await findMediaUsage({
+      config: versionedConfig,
+      mediaCollectionSlug: 'media',
+      mediaId: 10,
+      payload,
+    })
+
+    expect(versionQueries).toContainEqual({ 'version.logo': { equals: 10 } })
+    expect(usages).toContainEqual(
+      expect.objectContaining({
+        type: 'global',
+        id: 'header',
+        collectionSlug: 'header',
+        referenceLayer: 'published',
+        versionId: 'global-version-3',
+      })
+    )
+  })
+
+  test('finds rich-text references retained only in historical global versions', async () => {
+    const versionedConfig = {
+      ...config,
+      collections: [{ slug: 'media', fields: [] }],
+      globals: [
+        {
+          slug: 'header',
+          label: 'Site Header',
+          versions: true,
+          fields: [{ name: 'content', type: 'richText' }],
+        },
+      ],
+    } as unknown as SanitizedConfig
+    const versionQueries: number[] = []
+    const payload = {
+      find: async () => ({ docs: [], hasNextPage: false }),
+      findGlobal: async () => null,
+      findGlobalVersions: async ({ page }: { page: number }) => {
+        versionQueries.push(page)
+        return {
+          docs:
+            page === 1
+              ? [
+                  {
+                    id: 'global-version-rich-text',
+                    version: {
+                      content: {
+                        root: {
+                          children: [{ type: 'upload', relationTo: 'media', value: 10 }],
+                        },
+                      },
+                    },
+                  },
+                ]
+              : [],
+          hasNextPage: false,
+        }
+      },
+    } as unknown as Payload
+
+    const usages = await findMediaUsage({
+      config: versionedConfig,
+      mediaCollectionSlug: 'media',
+      mediaId: 10,
+      payload,
+      collapseForDisplay: false,
+    })
+
+    expect(versionQueries).toEqual([1])
+    expect(usages).toContainEqual(
+      expect.objectContaining({
+        type: 'global',
+        id: 'header',
+        fieldPath: 'content',
+        referenceLayer: 'version',
+        versionId: 'global-version-rich-text',
+      })
+    )
+  })
+
+  test('fails closed when a historical global relationship scan fails', async () => {
+    const versionedConfig = {
+      ...config,
+      globals: config.globals.map((global) =>
+        global.slug === 'header' ? { ...global, versions: true } : global
+      ),
+    } as SanitizedConfig
+    const payload = {
+      find: async () => ({ docs: [], hasNextPage: false }),
+      findGlobal: async () => null,
+      findGlobalVersions: async () => {
+        throw new Error('global version lookup failed')
+      },
+    } as unknown as Payload
+
+    await expect(
+      findMediaUsage({
+        config: versionedConfig,
+        mediaCollectionSlug: 'media',
+        mediaId: 10,
+        payload,
+      })
+    ).rejects.toThrow('global version lookup failed')
+  })
+
+  test('fails closed when a historical global rich-text scan exceeds its limit', async () => {
+    const versionedConfig = {
+      ...config,
+      collections: [{ slug: 'media', fields: [] }],
+      globals: [
+        {
+          slug: 'header',
+          label: 'Site Header',
+          versions: true,
+          fields: [{ name: 'content', type: 'richText' }],
+        },
+      ],
+    } as unknown as SanitizedConfig
+    const versionPages: number[] = []
+    const payload = {
+      find: async () => ({ docs: [], hasNextPage: false }),
+      findGlobal: async () => null,
+      findGlobalVersions: async ({ page }: { page: number }) => {
+        versionPages.push(page)
+        const firstVersion = (page - 1) * 200
+        const count = Math.min(200, 5_001 - firstVersion)
+        return {
+          docs: Array.from({ length: count }, (_, index) => ({
+            id: `global-version-${firstVersion + index}`,
+            version: {},
+          })),
+          hasNextPage: firstVersion + count < 5_001,
+        }
+      },
+    } as unknown as Payload
+
+    await expect(
+      findMediaUsage({
+        config: versionedConfig,
+        mediaCollectionSlug: 'media',
+        mediaId: 10,
+        payload,
+      })
+    ).rejects.toThrow('Media usage rich text version scan exceeded 5000 versions in header')
+    expect(versionPages).toEqual(Array.from({ length: 26 }, (_, index) => index + 1))
+  })
+
+  test('finds supported rich-text references retained only in historical versions', async () => {
+    const versionedConfig = {
+      ...config,
+      collections: [
+        { slug: 'media', fields: [] },
+        {
+          slug: 'posts',
+          versions: { drafts: true },
+          fields: [{ name: 'content', type: 'richText' }],
+        },
+      ],
+      globals: [],
+    } as unknown as SanitizedConfig
+    const versionPages: number[] = []
+    const payload = {
+      find: async () => ({ docs: [], hasNextPage: false }),
+      findGlobal: async () => null,
+      findGlobalVersions: async () => ({ docs: [], hasNextPage: false }),
+      findVersions: async ({ page }: { page: number }) => {
+        versionPages.push(page)
+        return {
+          docs: [
+            {
+              id: 'version-rich-text',
+              parent: 203,
+              version: {
+                content: {
+                  root: {
+                    children: [{ type: 'upload', relationTo: 'media', value: 10 }],
+                  },
+                },
+              },
+            },
+          ],
+          hasNextPage: false,
+        }
+      },
+    } as unknown as Payload
+
+    const usages = await findMediaUsage({
+      config: versionedConfig,
+      mediaCollectionSlug: 'media',
+      mediaId: 10,
+      payload,
+      collapseForDisplay: false,
+    })
+
+    expect(versionPages).toEqual([1])
+    expect(usages).toContainEqual(
+      expect.objectContaining({
+        id: 203,
+        collectionSlug: 'posts',
+        fieldPath: 'content',
+        referenceLayer: 'version',
+        versionId: 'version-rich-text',
+      })
+    )
+  })
+
   test('returns empty array when no collection references the media', async () => {
     const payload = {
       find: async () => ({ docs: [] }),
