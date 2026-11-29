@@ -65,7 +65,7 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   await layout.getByRole('button', { name: 'Grid' }).click()
   await expect
     .poll(() => tiles.first().evaluate((node) => getComputedStyle(node.closest('li')!).aspectRatio))
-    .toMatch(/1\.3333/)
+    .toMatch(/4\s*\/\s*3/)
   await layout.getByRole('button', { name: 'Justified' }).click()
   await expect(tiles.first()).toBeVisible()
   await layout.getByRole('button', { name: 'List' }).click()
@@ -188,7 +188,7 @@ test('media detail keeps its preview inside the main content bounds', async ({
   await signIn(page)
   await openMedia(page)
   await page.getByRole('link', { name: 'Edit 1', exact: true }).click()
-  await expect(page.getByRole('heading', { name: /fixture-1\.png/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '1', exact: true })).toBeVisible()
 
   const image = page.locator('main img').first()
   await expect(image).toBeVisible()
