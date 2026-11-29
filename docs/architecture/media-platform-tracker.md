@@ -50,4 +50,5 @@ PRs #22 and #25–#34 are merged. PR #34 merged as `6a16fc4`. The disposable bro
 against Payload and PostgreSQL. Its two browser checks pass locally; the
 sidebar test captures actual Chrome frames and validates tile geometry across
 the desktop navigation animation. PR #33 carries the tracker reconciliation;
-its checks pass on `7851413`. Keep release PR #24 open and unpublished.
+required checks are rerunning after it was rebased onto the merged UI commit.
+Keep release PR #24 open and unpublished.
