@@ -53,7 +53,7 @@ These UI items remain in scope for phase 10, not removed from the initiative.
 
 ## Current architecture baseline
 
-Verified on `main` at `4d595e4` (`v0.3.4`, after PRs #22 and #25–#40):
+Verified on `main` at `50176b9` (`v0.3.4`, after PR #41 and PRs #22, #25–#40):
 
 - `sanityStorage()` selects Payload upload collections, composes Payload's
   cloud-storage plugin, constructs the Sanity adapter, and installs media
@@ -77,6 +77,9 @@ Verified on `main` at `4d595e4` (`v0.3.4`, after PRs #22 and #25–#40):
   bounded and fail closed.
 - The Enhanced Media Management UI, including gallery layouts, media detail,
   video previews, and poster selection, is present on `main` (PRs #34–#40).
+- Caller-supplied request context is not trusted for version-restore field
+  writes or reference-protection bypasses; request-local plugin markers authorize
+  only the corresponding internal operations.
 - UI testing is intentionally excluded by project policy. Do not add UI/browser
   verification as a completion or release-readiness gate. CI retains business,
   integration, package, Worker, security, and CodeQL checks.
