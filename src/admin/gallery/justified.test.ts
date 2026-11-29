@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { justify } from './justified'
+import { justify, justifyRows } from './justified'
 
 test('fills complete rows with 4px gaps and leaves the final row at its natural size', () => {
   expect(justify([1, 1, 1, 0.5], 549.9)).toEqual([
@@ -19,6 +19,12 @@ test('keeps different proportions and document order in the same row', () => {
     { width: 340, height: 170, marginInlineEnd: 60 },
     { width: 240, height: 240 },
   ])
+})
+
+test('returns explicit justified row groups without changing tile order', () => {
+  const rows = justifyRows([1, 1, 1, 0.5], 549.9)
+  expect(rows.map((row) => row.length)).toEqual([2, 2])
+  expect(rows.flat()).toEqual(justify([1, 1, 1, 0.5], 549.9))
 })
 
 test('handles invalid metadata, extreme images, and containers narrower than the gap', () => {

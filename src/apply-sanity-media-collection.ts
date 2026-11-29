@@ -1,5 +1,5 @@
-import type { CollectionAfterChangeHook, CollectionConfig, Field, UploadConfig } from 'payload'
 import type { SanityClient } from '@sanity/client'
+import type { CollectionAfterChangeHook, CollectionConfig, Field, UploadConfig } from 'payload'
 import type {
   SanityStorageCollectionOptions,
   SanityStorageModeResolution,
@@ -55,12 +55,12 @@ import {
   sanityMediaDefaultPopulateSelect,
   sanityMediaForceSelect,
 } from '@/features/media/populate'
-import { createMediaUsageEndpoint } from '@/features/media/usage'
-import { createSanityExternalUploadAfterChangeHook } from '@/features/media/upload-transport/finalizeExternalUpload'
 import {
   createSanityVideoPosterEndpoint,
   SANITY_POSTER_MAX_SIZE_BYTES,
 } from '@/features/media/upload-transport'
+import { createSanityExternalUploadAfterChangeHook } from '@/features/media/upload-transport/finalizeExternalUpload'
+import { createMediaUsageEndpoint } from '@/features/media/usage'
 
 function mergeAfterReadHooks(
   collection: CollectionConfig,
@@ -296,6 +296,7 @@ export function applySanityStorageToMediaCollection(
                       path: MEDIA_GALLERY_LIST_IMPORT,
                       clientProps: {
                         hasCustomDocumentLinks: Boolean(nextCollection.admin?.formatDocURL),
+                        ...(cdnBaseUrl ? { cdnBaseUrl } : {}),
                       },
                     },
                   },

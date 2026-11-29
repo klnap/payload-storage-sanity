@@ -45,6 +45,65 @@ test('does not load audio, video, or document URLs as images', () => {
   }
 })
 
+test('uses the confirmed video poster and rejects non-Sanity video URLs', () => {
+  expect(
+    presentMedia({
+      mimeType: 'video/mp4',
+      url: 'https://cdn.sanity.io/files/demo/production/source.mp4',
+      mediaMetadata: {
+        mediaType: 'video',
+        poster: {
+          asset: { url: 'https://cdn.sanity.io/images/demo/production/poster.jpg' },
+          timestamp: 4.5,
+        },
+        duration: 12,
+      },
+    })
+  ).toMatchObject({
+    kind: 'video',
+    videoUrl: 'https://cdn.sanity.io/files/demo/production/source.mp4',
+    poster: 'https://cdn.sanity.io/images/demo/production/poster.jpg',
+    posterTimestamp: 4.5,
+    duration: 12,
+  })
+  expect(
+    presentMedia({ mimeType: 'video/mp4', url: 'https://evil.example/files/a.mp4' }).videoUrl
+  ).toBeUndefined()
+})
+
+test('allows video and poster URLs on the configured custom CDN', () => {
+  expect(
+    presentMedia(
+      {
+        mimeType: 'video/mp4',
+        url: 'https://assets.example.com/files/project/dataset/video.mp4',
+        mediaMetadata: {
+          mediaType: 'video',
+          poster: {
+            asset: { url: 'https://assets.example.com/images/project/dataset/poster.jpg' },
+          },
+        },
+      },
+      undefined,
+      'https://assets.example.com'
+    )
+  ).toMatchObject({
+    kind: 'video',
+    videoUrl: 'https://assets.example.com/files/project/dataset/video.mp4',
+    poster: 'https://assets.example.com/images/project/dataset/poster.jpg',
+  })
+})
+
+test('classifies from the selected asset before stale persisted media metadata', () => {
+  expect(
+    presentMedia({
+      filename: 'replacement.jpg',
+      mimeType: 'image/jpeg',
+      mediaMetadata: { mediaType: 'video' },
+    })
+  ).toMatchObject({ kind: 'image', family: 'image' })
+})
+
 test('labels files by family and identifies them by filename with a readable size', () => {
   expect(
     presentMedia({
