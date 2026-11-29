@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0
+
+### Minor Changes
+
+- 6a16fc4: Add video poster editing and previews, permanent gallery media indicators, and stable justified rows.
+- bdebe74: Add media-type classification, per-type upload limits, and Sanity folder routing.
+- 10b595f: Add a canonical video consumer URL builder and native playback component using original Sanity CDN files.
+- ebd90fc: Add video poster lifecycle, poster-specific folders, consumer metadata, and
+  version 2 transport claims bound to the owning video and source asset.
+- c715ef6: Persist media classification and available technical video metadata on Payload media documents.
+- 66e6595: Add the versioned HTTP upload transport protocol with durable claims and core-owned finalization.
+
+### Patch Changes
+
+- 3f446f0: Add the optional Cloudflare Worker upload runtime and safe project initializer.
+- a06816a: Open the video poster frame selector through Payload's modal state and keep frame timestamps within the saved video duration.
+- 2ccc956: Protect media referenced by historical Payload versions and preserve restored
+  media metadata during native version restoration.
+- 50176b9: Harden media lifecycle authorization so caller-supplied Payload request context cannot impersonate a native version restore or bypass reference deletion protection.
+
 ## 0.3.4
 
 ### Patch Changes
