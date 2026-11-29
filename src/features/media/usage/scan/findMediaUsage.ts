@@ -57,6 +57,8 @@ const MAX_USAGE_RESULTS = 10_000
 // Rich text is scanned by walking documents. A host larger than this fails the scan (the delete is refused).
 const RICH_TEXT_PAGE_SIZE = 200
 const MAX_RICH_TEXT_SCAN_DOCS = 5_000
+const VERSION_PAGE_SIZE = 200
+const MAX_VERSION_SCAN_DOCS = 5_000
 /**
  * True when a rich text JSON value (or any nested value) holds an `upload` node or a link to the media
  * document. Unknown or pathologically deep structures count as a reference, so the delete guard fails closed.
@@ -151,6 +153,33 @@ function whereForTarget(
   }
 }
 
+function versionWhereForTarget(
+  fieldPath: string,
+  mediaId: number | string,
+  hasMany: boolean,
+  polymorphic: boolean,
+  mediaCollectionSlug: string
+): Where {
+  return whereForTarget(`version.${fieldPath}`, mediaId, hasMany, polymorphic, mediaCollectionSlug)
+}
+
+function versionReferenceLayer(version: unknown, localeCodes: string[]): MediaUsageReferenceLayer {
+  if (version == null || typeof version !== 'object') return 'version'
+  const status = (version as Record<string, unknown>)._status
+  if (status === 'published') return 'published'
+  if (status === 'draft') return 'draft'
+  if (status != null && typeof status === 'object') {
+    const localizedStatus = status as Record<string, unknown>
+    if (localeCodes.some((locale) => localizedStatus[locale] === 'published')) {
+      return 'published'
+    }
+    if (localeCodes.some((locale) => localizedStatus[locale] === 'draft')) {
+      return 'draft'
+    }
+  }
+  return 'version'
+}
+
 function getFieldValueByPath(obj: unknown, path: string): unknown {
   if (obj == null || typeof obj !== 'object') return undefined
   const parts = path.split('.')
@@ -181,6 +210,7 @@ function makeUsageEntry(
       config,
       target,
       documentId: rest.id,
+      versionId,
     }),
   }
 }
@@ -337,6 +367,127 @@ export async function findMediaUsage(args: FindMediaUsageArgs): Promise<MediaUsa
       }
     }
 
+    if (target.type === 'collection' && collectionConfig?.versions) {
+      let page = 1
+      let hasNextPage = true
+      let scannedVersions = 0
+      while (hasNextPage) {
+        const found = await payload.findVersions({
+          collection: target.collectionSlug as CollectionSlug,
+          depth: 0,
+          limit: VERSION_PAGE_SIZE,
+          page,
+          pagination: true,
+          locale: readLocales,
+          overrideAccess,
+          req,
+          where: versionWhereForTarget(
+            target.fieldPath,
+            mediaId,
+            target.hasMany,
+            target.polymorphic,
+            mediaCollectionSlug
+          ),
+        })
+
+        scannedVersions += found.docs.length
+        if (scannedVersions > MAX_VERSION_SCAN_DOCS) {
+          throw new Error(
+            `Media usage version scan exceeded ${MAX_VERSION_SCAN_DOCS} versions in ${target.collectionSlug}`
+          )
+        }
+
+        for (const versionDoc of found.docs) {
+          const version = versionDoc.version as TypeWithID & Record<string, unknown>
+          pushMatch(
+            makeUsageEntry({
+              config,
+              target,
+              type: 'collection',
+              id: versionDoc.parent,
+              title: documentTitle(
+                version as TypeWithID,
+                collectionConfig.admin?.useAsTitle ?? 'id',
+                locale,
+                fallbackLocale
+              ),
+              name: target.label,
+              collectionSlug: target.collectionSlug,
+              collectionLabel: collectionLabel(config, target.collectionSlug),
+              fieldPath: target.fieldPath,
+              fieldLabel: target.fieldLabel,
+              referenceLayer: versionReferenceLayer(version, localeCodes),
+              versionId: versionDoc.id,
+            })
+          )
+          if (shouldStop()) return matches
+        }
+
+        hasNextPage = found.hasNextPage === true
+        page += 1
+      }
+    } else if (target.type === 'global' && globalConfig?.versions) {
+      let page = 1
+      let hasNextPage = true
+      let scannedVersions = 0
+      while (hasNextPage) {
+        const found = await payload.findGlobalVersions({
+          slug: target.collectionSlug as GlobalSlug,
+          depth: 0,
+          limit: VERSION_PAGE_SIZE,
+          page,
+          pagination: true,
+          locale: readLocales,
+          overrideAccess,
+          req,
+          where: versionWhereForTarget(
+            target.fieldPath,
+            mediaId,
+            target.hasMany,
+            target.polymorphic,
+            mediaCollectionSlug
+          ),
+        })
+
+        scannedVersions += found.docs.length
+        if (scannedVersions > MAX_VERSION_SCAN_DOCS) {
+          throw new Error(
+            `Media usage version scan exceeded ${MAX_VERSION_SCAN_DOCS} versions in ${target.collectionSlug}`
+          )
+        }
+
+        for (const versionDoc of found.docs) {
+          const version = versionDoc.version as TypeWithID & Record<string, unknown>
+          pushMatch(
+            makeUsageEntry({
+              config,
+              target,
+              type: 'global',
+              id: target.collectionSlug,
+              title:
+                resolveAdminLabel(globalConfig.label, locale, fallbackLocale) ||
+                target.collectionSlug,
+              name:
+                resolveAdminLabel(globalConfig.label, locale, fallbackLocale) ||
+                target.collectionSlug,
+              collectionSlug: target.collectionSlug,
+              collectionLabel:
+                resolveAdminLabel(globalConfig.label, locale, fallbackLocale) ||
+                target.collectionSlug,
+              fieldPath: target.fieldPath,
+              fieldLabel: target.fieldLabel,
+              referenceLayer: versionReferenceLayer(version, localeCodes),
+              versionId: versionDoc.id,
+            })
+          )
+          if (shouldStop()) return matches
+        }
+
+        hasNextPage = found.hasNextPage === true
+        page += 1
+      }
+    }
+
     if (shouldStop()) {
       return matches
     }
@@ -344,6 +495,7 @@ export async function findMediaUsage(args: FindMediaUsageArgs): Promise<MediaUsa
 
   // Rich text references: upload nodes inside JSON values are invisible to the relationship scan above.
   for (const host of collectRichTextHosts(config, mediaCollectionSlug)) {
+    const globalConfig = config.globals?.find((entry) => entry.slug === host.collectionSlug)
     for (const draft of draftLayers) {
       const referenceLayer: MediaUsageReferenceLayer = draft ? 'draft' : 'published'
       if (host.type === 'collection') {
@@ -402,7 +554,6 @@ export async function findMediaUsage(args: FindMediaUsageArgs): Promise<MediaUsa
           req,
         })
         if (globalDoc && containsMediaUploadNode(globalDoc, mediaCollectionSlug, mediaId)) {
-          const globalConfig = config.globals?.find((entry) => entry.slug === host.collectionSlug)
           const globalTitle =
             resolveAdminLabel(globalConfig?.label, locale, fallbackLocale) || host.collectionSlug
           pushMatch(
@@ -422,6 +573,106 @@ export async function findMediaUsage(args: FindMediaUsageArgs): Promise<MediaUsa
           )
           if (shouldStop()) return matches
         }
+      }
+    }
+
+    const collection = config.collections?.find((entry) => entry.slug === host.collectionSlug)
+    if (host.type === 'collection' && collection?.versions) {
+      let versionPage = 1
+      let hasNextVersionPage = true
+      let scannedVersions = 0
+      while (hasNextVersionPage) {
+        const foundVersions = await payload.findVersions({
+          collection: host.collectionSlug as CollectionSlug,
+          depth: 0,
+          limit: RICH_TEXT_PAGE_SIZE,
+          page: versionPage,
+          pagination: true,
+          locale: readLocales,
+          overrideAccess,
+          req,
+        })
+        scannedVersions += foundVersions.docs.length
+        if (scannedVersions > MAX_RICH_TEXT_SCAN_DOCS) {
+          throw new Error(
+            `Media usage rich text version scan exceeded ${MAX_RICH_TEXT_SCAN_DOCS} versions in ${host.collectionSlug}`
+          )
+        }
+        for (const versionDoc of foundVersions.docs) {
+          const version = versionDoc.version as TypeWithID & Record<string, unknown>
+          if (!containsMediaUploadNode(version, mediaCollectionSlug, mediaId)) continue
+          pushMatch(
+            makeUsageEntry({
+              config,
+              target: host,
+              type: 'collection',
+              id: versionDoc.parent,
+              title: documentTitle(
+                version,
+                collection.admin?.useAsTitle ?? 'id',
+                locale,
+                fallbackLocale
+              ),
+              name: host.label,
+              collectionSlug: host.collectionSlug,
+              collectionLabel: collectionLabel(config, host.collectionSlug),
+              fieldPath: host.fieldPath,
+              fieldLabel: host.fieldLabel,
+              referenceLayer: versionReferenceLayer(version, localeCodes),
+              versionId: versionDoc.id,
+            })
+          )
+          if (shouldStop()) return matches
+        }
+        hasNextVersionPage = foundVersions.hasNextPage === true
+        versionPage += 1
+      }
+    } else if (host.type === 'global' && globalConfig?.versions) {
+      let versionPage = 1
+      let hasNextVersionPage = true
+      let scannedVersions = 0
+      while (hasNextVersionPage) {
+        const foundVersions = await payload.findGlobalVersions({
+          slug: host.collectionSlug as GlobalSlug,
+          depth: 0,
+          limit: RICH_TEXT_PAGE_SIZE,
+          page: versionPage,
+          pagination: true,
+          locale: readLocales,
+          overrideAccess,
+          req,
+        })
+        scannedVersions += foundVersions.docs.length
+        if (scannedVersions > MAX_RICH_TEXT_SCAN_DOCS) {
+          throw new Error(
+            `Media usage rich text version scan exceeded ${MAX_RICH_TEXT_SCAN_DOCS} versions in ${host.collectionSlug}`
+          )
+        }
+        for (const versionDoc of foundVersions.docs) {
+          const version = versionDoc.version as TypeWithID & Record<string, unknown>
+          if (!containsMediaUploadNode(version, mediaCollectionSlug, mediaId)) continue
+          const globalTitle =
+            resolveAdminLabel(globalConfig.label, locale, fallbackLocale) || host.collectionSlug
+          pushMatch(
+            makeUsageEntry({
+              config,
+              target: host,
+              type: 'global',
+              id: host.collectionSlug,
+              title: globalTitle,
+              name: globalTitle,
+              collectionSlug: host.collectionSlug,
+              collectionLabel: globalTitle,
+              fieldPath: host.fieldPath,
+              fieldLabel: host.fieldLabel,
+              referenceLayer: versionReferenceLayer(version, localeCodes),
+              versionId: versionDoc.id,
+            })
+          )
+          if (shouldStop()) return matches
+        }
+        hasNextVersionPage = foundVersions.hasNextPage === true
+        versionPage += 1
       }
     }
   }

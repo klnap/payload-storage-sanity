@@ -25,12 +25,15 @@ describe('sanityAssetJsonGroup access', () => {
     expect(access.update({ req: { context: { skipCloudStorage: true } } })).toBe(false)
   })
 
-  test('allows update only for the plugin upstream write flag', () => {
+  test('allows updates only for plugin writes and Payload version restoration', () => {
     const access = sanityGroupAccess()
     const req = { context: { [SANITY_UPSTREAM_WRITE_CONTEXT_KEY]: true } }
 
     expect(access.update({ req })).toBe(true)
     expect(access.create({ req })).toBe(false)
+    expect(access.update({ req: { context: { isRestoringVersion: true } } })).toBe(true)
+    expect(access.create({ req: { context: { isRestoringVersion: true } } })).toBe(false)
+    expect(access.update({ req: { context: { isRestoringVersion: false } } })).toBe(false)
   })
 })
 

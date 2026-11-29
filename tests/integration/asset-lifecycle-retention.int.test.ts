@@ -43,6 +43,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     const databaseUrl = new URL(baseUrl as string)
     databaseUrl.pathname = `/${databaseName}`
     const fixture = createSanityFixture()
+    let failEditorialRestoreAfterChange = false
     const plugin = sanityStorage({
       projectId: 'demo',
       dataset: 'production',
@@ -68,7 +69,19 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
           slug: 'editorial',
           upload: { disableLocalStorage: true },
           versions: { drafts: true },
-          fields: [{ name: 'label', type: 'text' }],
+          hooks: {
+            afterChange: [
+              ({ req }) => {
+                if (failEditorialRestoreAfterChange && req.context.isRestoringVersion) {
+                  throw new Error('fixture restore afterChange failure')
+                }
+              },
+            ],
+          },
+          fields: [
+            { name: 'label', type: 'text' },
+            { name: 'relatedMedia', type: 'relationship', relationTo: 'media' },
+          ],
         },
       ],
       db: postgresAdapter({
@@ -212,10 +225,17 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     expect(await payload.count({ collection: 'media' })).toMatchObject({ totalDocs: 0 })
     expect(fixture.deleteAttempts).toEqual([])
 
+    const referencedMediaBytes = pngVariant(47)
+    const referencedMedia = await payload.create({
+      collection: 'media',
+      data: { label: 'historically referenced' },
+      file: uploadFile(referencedMediaBytes, 'historically-referenced.png'),
+    } as never)
     const editorial = await payload.create({
       collection: 'editorial',
-      data: { label: 'editorial' },
+      data: { label: 'editorial', relatedMedia: referencedMedia.id },
       file: uploadFile(png, 'editorial.png'),
+      draft: false,
     } as never)
     const poster = {
       asset: { _id: 'image-editorial-poster', url: 'https://cdn.sanity.io/poster.jpg' },
@@ -230,6 +250,27 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
         mediaMetadata: { mediaType: 'video', poster },
       },
       overrideAccess: true,
+      draft: false,
+    } as never)
+    const posterVersionResult = await payload.findVersions({
+      collection: 'editorial',
+      where: { 'version.relatedMedia': { equals: referencedMedia.id } },
+      limit: 100,
+      overrideAccess: true,
+    } as never)
+    const posterVersion = posterVersionResult.docs.find(
+      ({ version }) => version.mediaMetadata?.poster?.asset?._id === 'image-editorial-poster'
+    )
+    expect(posterVersion?.id).toBeTruthy()
+    const historicalSanityAssetId = posterVersion?.version?.sanity?.asset?._id
+    expect(historicalSanityAssetId).toBeTruthy()
+
+    await payload.update({
+      collection: 'editorial',
+      id: editorial.id,
+      data: { relatedMedia: null },
+      overrideAccess: true,
+      draft: false,
     } as never)
     const draft = await payload.update({
       collection: 'editorial',
@@ -261,5 +302,62 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
         ({ version }) => version?.mediaMetadata?.poster?.asset?._id === 'image-editorial-poster'
       )
     ).toBe(true)
+
+    await expect(
+      payload.delete({ collection: 'media', id: referencedMedia.id } as never)
+    ).rejects.toThrow()
+    expect(fixture.assets.has(createHash('sha1').update(referencedMediaBytes).digest('hex'))).toBe(
+      true
+    )
+    expect(fixture.deleteAttempts).toEqual([])
+
+    failEditorialRestoreAfterChange = true
+    await expect(
+      payload.restoreVersion({
+        collection: 'editorial',
+        id: posterVersion?.id,
+        overrideAccess: true,
+        draft: false,
+      } as never)
+    ).rejects.toThrow('fixture restore afterChange failure')
+    failEditorialRestoreAfterChange = false
+    await expect(
+      payload.findByID({
+        collection: 'editorial',
+        id: editorial.id,
+        depth: 0,
+        draft: false,
+      } as never)
+    ).resolves.toMatchObject({
+      relatedMedia: null,
+      mediaMetadata: { poster: { asset: { _id: 'image-editorial-poster' } } },
+      sanity: { asset: { _id: editorial.sanity?.asset?._id } },
+    })
+
+    await payload.restoreVersion({
+      collection: 'editorial',
+      id: posterVersion?.id,
+      overrideAccess: true,
+      draft: false,
+    } as never)
+    await expect(
+      payload.findByID({
+        collection: 'editorial',
+        id: editorial.id,
+        depth: 0,
+        draft: false,
+      } as never)
+    ).resolves.toMatchObject({
+      relatedMedia: referencedMedia.id,
+      sanity: { asset: { _id: historicalSanityAssetId } },
+      focalX: 42,
+      focalY: 58,
+      mediaMetadata: {
+        poster: {
+          asset: { _id: 'image-editorial-poster' },
+          timestamp: 3.25,
+        },
+      },
+    })
   }, 60_000)
 })

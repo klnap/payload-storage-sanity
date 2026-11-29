@@ -41,7 +41,9 @@ export function MediaUsageTableClient({
     (layer: MediaUsageEntry['referenceLayer']) =>
       layer === 'published'
         ? sanityStorageTranslate(st, SANITY_STORAGE_I18N_KEYS.usagePublished)
-        : sanityStorageTranslate(st, SANITY_STORAGE_I18N_KEYS.usageDraft),
+        : layer === 'draft'
+          ? sanityStorageTranslate(st, SANITY_STORAGE_I18N_KEYS.usageDraft)
+          : sanityStorageTranslate(st, SANITY_STORAGE_I18N_KEYS.usageHistorical),
     [st]
   )
 

@@ -115,6 +115,50 @@ describe('createSanityMediaPersistUpstreamBeforeChangeHook', () => {
     })
   })
 
+  test('keeps historical media fields unchanged during Payload version restoration', async () => {
+    const hook = createSanityMediaPersistUpstreamBeforeChangeHook('media')
+    const data = {
+      filename: 'historical.mp4',
+      focalX: null,
+      focalY: 22,
+      mediaMetadata: {
+        mediaType: 'video',
+        poster: { asset: { _id: 'image-historical-poster' }, timestamp: 2 },
+      },
+      sanity: { asset: { _id: 'file-historical-video' } },
+    }
+    const req = { context: { isRestoringVersion: true }, query: {} }
+
+    const result = await hook({
+      data,
+      operation: 'update',
+      originalDoc: {
+        id: 3,
+        filename: 'current.mp4',
+        focalX: 64,
+        focalY: 58,
+        mediaMetadata: {
+          mediaType: 'video',
+          poster: { asset: { _id: 'image-current-poster' }, timestamp: 5 },
+        },
+        sanity: { asset: { _id: 'file-current-video' } },
+      },
+      req,
+    } as never)
+
+    expect(result).toBe(data)
+    expect(req.context.skipCloudStorage).toBe(true)
+    expect(result).toMatchObject({
+      filename: 'historical.mp4',
+      focalX: null,
+      focalY: 22,
+      mediaMetadata: {
+        poster: { asset: { _id: 'image-historical-poster' }, timestamp: 2 },
+      },
+      sanity: { asset: { _id: 'file-historical-video' } },
+    })
+  })
+
   test('clears the old poster when uploaded bytes replace its source video', async () => {
     const hook = createSanityMediaPersistUpstreamBeforeChangeHook()
     const result = (await hook({

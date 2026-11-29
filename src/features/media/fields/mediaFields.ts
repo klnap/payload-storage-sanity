@@ -7,7 +7,8 @@ export const SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY = 'sanityPosterSourceAssetId
 
 /** Client REST/Local writes (`overrideAccess: false`) cannot set `sanity.asset`; the plugin's own writes can. */
 const isSanityUpstreamWrite = ({ req }: { req: PayloadRequest }): boolean =>
-  req.context?.[SANITY_UPSTREAM_WRITE_CONTEXT_KEY] === true
+  req.context?.[SANITY_UPSTREAM_WRITE_CONTEXT_KEY] === true ||
+  req.context?.isRestoringVersion === true
 
 /** Upstream Sanity asset document — only Sanity persistence key (`sanity.asset` JSON). */
 export const sanityAssetJsonGroup = (): Field => ({
