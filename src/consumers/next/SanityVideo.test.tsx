@@ -34,4 +34,42 @@ describe('SanityVideo', () => {
     expect(renderToStaticMarkup(<SanityVideo asset={asset} />)).toContain('object-fit:contain')
     expect(renderToStaticMarkup(<SanityVideo asset={{ ...asset, mediaType: 'image' }} />)).toBe('')
   })
+
+  test('rewrites trusted Sanity poster URLs to the configured CDN origin', () => {
+    const markup = renderToStaticMarkup(
+      <SanityVideo asset={asset} cdnBaseUrl='https://media.example.com' />
+    )
+    expect(markup).toContain(
+      'poster="https://media.example.com/images/project/dataset/poster-1200x800.jpg?auto=format"'
+    )
+  })
+
+  test('omits untrusted poster URLs', () => {
+    for (const url of [
+      'http://127.0.0.1/admin',
+      'https://example.com/images/project/dataset/poster.jpg',
+      'https://cdn.sanity.io/files/project/dataset/poster.jpg',
+      'https://attacker@cdn.sanity.io/images/project/dataset/poster.jpg',
+    ]) {
+      const unsafeAsset = {
+        ...asset,
+        poster: {
+          ...asset.poster,
+          asset: { ...asset.poster?.asset, url },
+        },
+      }
+      expect(renderToStaticMarkup(<SanityVideo asset={unsafeAsset} />)).not.toContain('poster=')
+    }
+  })
+
+  test('rejects loopback configured CDN origins', () => {
+    for (const cdnBaseUrl of [
+      'https://127.0.0.1',
+      'https://localhost',
+      'https://[::1]',
+      'http://127.0.0.1',
+    ]) {
+      expect(renderToStaticMarkup(<SanityVideo asset={asset} cdnBaseUrl={cdnBaseUrl} />)).toBe('')
+    }
+  })
 })

@@ -1,8 +1,7 @@
 import type { ComponentProps } from 'react'
-import { buildSanityImageUrl } from '@/consumers/buildSanityImageUrl'
 import type { MediaAsset } from '@/consumers/assets'
 import { focalObjectPosition } from '@/consumers/image/focalObjectPosition'
-import { buildSanityVideoUrl } from '@/consumers/video'
+import { buildSanityVideoPosterUrl, buildSanityVideoUrl } from '@/consumers/video'
 
 export type SanityVideoProps = Omit<ComponentProps<'video'>, 'src' | 'poster'> & {
   asset: MediaAsset | null | undefined
@@ -22,9 +21,7 @@ export function SanityVideo({
   const src = buildSanityVideoUrl(asset, cdnBaseUrl)
   if (!src || !asset) return null
 
-  const poster = asset.poster?.asset
-    ? (buildSanityImageUrl(asset.poster.asset, { cdnBaseUrl }) ?? undefined)
-    : undefined
+  const poster = buildSanityVideoPosterUrl(asset.poster?.asset, cdnBaseUrl) ?? undefined
 
   return (
     <video
