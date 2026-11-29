@@ -99,7 +99,7 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   await menu.click()
   await expect(menu).toHaveAttribute(
     'aria-label',
-    previousLabel === 'open menu' ? 'Close menu' : 'Open menu'
+    previousLabel === 'open menu' ? 'Close Menu' : 'Open Menu'
   )
   const frames = await page.evaluate(async () => {
     const results = document.querySelector('[aria-label="Media results"]')
