@@ -70,6 +70,7 @@ An explicitly enabled collection must have `upload` enabled. In `full` mode, an 
 | `folder` | media-type defaults | Exact path, `false`, or per-type folder overrides for new assets. |
 | `alt.enabled` | `true` | Add an alt field/group unless the collection already has `alt`. |
 | `alt.required` | `false` | Require non-empty text for each locale. |
+| `localizedFields` | `[]` | Add independent localized text groups for the Payload content locales. |
 | `populate.preset` | `'default'` | Normalize eligible populated relations or return full media documents. |
 | `populate.localPopulate` | `true` for default preset | Apply the default preset to Local API reads. |
 | `admin.gallery` | `true` | Replace Payload's list view with the plugin gallery unless the collection already has its own list view. Set `false` to keep the native table. |
@@ -81,6 +82,8 @@ An explicitly enabled collection must have `upload` enabled. In `full` mode, an 
 | `disablePayloadAccessControl` | `true` | Payload cloud-storage option; direct CDN URLs bypass Payload's file-delivery access-control proxy. |
 
 The plugin keeps native Payload upload settings such as crop, focal-point, MIME-type, and upload-limit options. It sets `upload.imageSizes` to `[]`: Payload does not generate derivative files for configured collections. Sanity's CDN supplies transformed image variants.
+
+Declare extra localized text fields per collection with `localizedFields`. Each entry requires a unique `name` and display `label`, and can set `required: true` to require a value in every configured Payload content locale. For example, `localizedFields: [{ name: 'caption', label: 'Caption' }, { name: 'credit', label: 'Credit' }]` creates groups shaped like `{ caption: { en: '…', pl: '…' } }`. This requires `localization.locales`; configured field names must not already exist in the collection or be plugin-managed names. These are Payload metadata fields and do not modify Sanity asset metadata. Each localized field, including the built-in localized alt field, occupies the full editor width and has a horizontal divider. Existing fields are never silently converted.
 
 Set `disablePayloadAccessControl: false` when generated file URLs must pass through Payload's delivery route. This does not make the underlying Sanity CDN URL private; any exposed direct CDN URL remains publicly accessible.
 

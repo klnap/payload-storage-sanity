@@ -30,6 +30,8 @@ generates the Payload import map and types before starting the app. Open
 Images, videos, audio, PDFs, and plain text are enabled. The Articles collection
 lets you try drafts, media references, and deletion protection. Uploads use
 Sanity's internal transport; the sample does not require a separate Worker.
+The Media collection includes localized Caption and Credit fields for English
+and Polish content locales; the admin interface remains English by default.
 
 To stop the app and database while keeping local database data, press `Ctrl+C`
 and run `docker compose down`. To also delete the sandbox database and its

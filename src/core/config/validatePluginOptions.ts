@@ -1,7 +1,7 @@
 import type { SanityStoragePluginOptions } from '@/core/config'
 import { isSanitySyncEnabled } from './isSanitySyncEnabled'
-import { resolveSanityStorageMode } from './resolveSanityStorageMode'
 import { validateSanityMediaFolderOption } from './mediaFolders'
+import { resolveSanityStorageMode } from './resolveSanityStorageMode'
 
 function assertValidWebhookMaxBodySizeBytes(value: unknown): void {
   if (value === undefined) return
@@ -62,6 +62,35 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
         throw new Error(
           `[@klnap/payload-storage-sanity] \`collections.${slug}.enabled\` must be a boolean.`
         )
+      }
+      if (collectionOptions.localizedFields !== undefined) {
+        if (!Array.isArray(collectionOptions.localizedFields)) {
+          throw new Error(
+            `[@klnap/payload-storage-sanity] \`collections.${slug}.localizedFields\` must be an array.`
+          )
+        }
+        const fieldNames = new Set<string>()
+        for (const [index, field] of collectionOptions.localizedFields.entries()) {
+          if (
+            field == null ||
+            typeof field !== 'object' ||
+            typeof field.name !== 'string' ||
+            !field.name.trim() ||
+            typeof field.label !== 'string' ||
+            !field.label.trim() ||
+            (field.required !== undefined && typeof field.required !== 'boolean')
+          ) {
+            throw new Error(
+              `[@klnap/payload-storage-sanity] \`collections.${slug}.localizedFields[${index}]\` must have a non-empty name and label, and an optional boolean required value.`
+            )
+          }
+          if (fieldNames.has(field.name)) {
+            throw new Error(
+              `[@klnap/payload-storage-sanity] \`collections.${slug}.localizedFields\` contains duplicate field name "${field.name}".`
+            )
+          }
+          fieldNames.add(field.name)
+        }
       }
       if (collectionOptions.folder !== undefined) {
         try {

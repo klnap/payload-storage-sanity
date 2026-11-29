@@ -17,6 +17,7 @@ export {
   getLocalizationLocales,
   type LocaleLike,
   localizedAltGroupField,
+  localizedTextField,
   plainAltTextField,
   resolveCollectionAltOptions,
 } from './localizedAltGroup'

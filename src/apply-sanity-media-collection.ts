@@ -23,6 +23,7 @@ import {
   finalizeSanityMediaCollectionFields,
   type LocaleLike,
   localizedAltGroupField,
+  localizedTextField,
   MEDIA_ASSET_UPLOAD_IMPORT,
   MEDIA_GALLERY_LIST_IMPORT,
   MEDIA_UPLOAD_BUSY_SHIELD_IMPORT,
@@ -210,6 +211,34 @@ export function applySanityStorageToMediaCollection(
           })
         )
       }
+    }
+
+    const localizedFields = collOptions === true ? [] : (collOptions.localizedFields ?? [])
+    if (localizedFields.length > 0 && localizationLocales.length === 0) {
+      throw new Error(
+        `payload-storage-sanity: collections.${slug}.localizedFields requires Payload localization with at least one locale`
+      )
+    }
+
+    const localizedNames = new Set<string>()
+    const reservedNames = new Set([
+      ...userFieldNames,
+      'alt',
+      'title',
+      'sanity',
+      'sync',
+      'mediaReferences',
+      'mediaMetadataInspector',
+      '_objectKey',
+    ])
+    for (const localizedField of localizedFields) {
+      if (reservedNames.has(localizedField.name) || localizedNames.has(localizedField.name)) {
+        throw new Error(
+          `payload-storage-sanity: collections.${slug}.localizedFields field "${localizedField.name}" conflicts with an existing or plugin-managed field`
+        )
+      }
+      localizedNames.add(localizedField.name)
+      altFields.push(localizedTextField(localizedField, localizationLocales))
     }
 
     // The asset title is on by default; a collection that defines its own `title` keeps it.

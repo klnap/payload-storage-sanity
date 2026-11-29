@@ -72,6 +72,7 @@ const strings = {
   fieldAltTextLabel: 'Alt text',
   fieldAssetTitleLabel: 'Title',
   fieldAltLocaleLabel: 'Alt — {{locale}}',
+  fieldLocalizedLocaleLabel: '{{field}} — {{locale}}',
   apiUnauthorized: 'Unauthorized',
   apiMissingMediaId: 'Missing media id',
   apiNotFound: 'Not found',

@@ -89,7 +89,8 @@ export function collectTopLevelFieldNames(fields: Field[]): string[] {
       continue
     }
 
-    if (field.type === 'row') {
+    if (field.type === 'row' && 'fields' in field && Array.isArray(field.fields)) {
+      names.push(...collectTopLevelFieldNames(field.fields))
       continue
     }
 

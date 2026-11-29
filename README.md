@@ -27,6 +27,7 @@ See [asset ownership and delivery](./docs/asset-lifecycle.md) for the full model
 - Native Payload storage for image, video, and file uploads, to Sanity.
 - A media gallery with justified, grid, and list layouts, plus a detail view with crop, focal point, and
   alt text.
+- Locale-aware alt text and configurable localized media fields such as captions and credits.
 - Deletion protection for media still used by Payload content, with a References tab.
 - Optional duplicate-upload protection and upload size limits.
 - Optional signed webhooks and batch reconciliation for changes made in Sanity.
@@ -48,7 +49,9 @@ Uploads use Payload's upload input. The gallery replaces the native media list w
 
 ![Media gallery with justified image tiles](./docs/assets/media-gallery.png)
 
-Choose the collections and folders to store in Sanity:
+Choose the collections and folders to store in Sanity. `localizedFields` creates
+one text input per configured Payload content locale, so the Payload config must
+also define `localization.locales`:
 
 ```ts
 sanityStorage({
@@ -56,7 +59,13 @@ sanityStorage({
   dataset: process.env.SANITY_DATASET!,
   token: process.env.SANITY_API_TOKEN!,
   collections: {
-    media: { folder: 'website/images' },
+    media: {
+      folder: 'website/images',
+      localizedFields: [
+        { name: 'caption', label: 'Caption' },
+        { name: 'credit', label: 'Credit' },
+      ],
+    },
   },
 })
 ```

@@ -19,8 +19,5 @@ export const Media: CollectionConfig = {
     focalPoint: true,
     mimeTypes: ['image/*', 'video/*', 'audio/*', 'application/pdf', 'text/plain'],
   },
-  fields: [
-    { name: 'caption', type: 'text' },
-    { name: 'credit', type: 'text' },
-  ],
+  fields: [],
 }

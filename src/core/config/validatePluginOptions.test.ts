@@ -29,6 +29,41 @@ describe('validateSanityStoragePluginOptions', () => {
     }
   })
 
+  test('validates localized text field definitions', () => {
+    const base = { projectId: 'p', dataset: 'd', token: 't' }
+    expect(() =>
+      validateSanityStoragePluginOptions({
+        ...base,
+        collections: {
+          media: {
+            localizedFields: [
+              { name: 'caption', label: 'Caption' },
+              { name: 'credit', label: 'Credit', required: true },
+            ],
+          },
+        },
+      })
+    ).not.toThrow()
+
+    for (const localizedFields of [
+      'caption',
+      [{ name: '', label: 'Caption' }],
+      [{ name: 'caption', label: '' }],
+      [{ name: 'caption', label: 'Caption', required: 'yes' }],
+      [
+        { name: 'caption', label: 'Caption' },
+        { name: 'caption', label: 'Caption 2' },
+      ],
+    ]) {
+      expect(() =>
+        validateSanityStoragePluginOptions({
+          ...base,
+          collections: { media: { localizedFields: localizedFields as never } },
+        })
+      ).toThrow(/localizedFields/)
+    }
+  })
+
   test('validates global and category folder settings', () => {
     const base = { projectId: 'p', dataset: 'd', token: 't' }
     expect(() =>

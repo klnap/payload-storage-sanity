@@ -1,5 +1,9 @@
 import type { Config, Field, GroupField, RowField } from 'payload'
-import type { SanityStorageAltOptions, SanityStorageCollectionOptions } from '@/core/config'
+import type {
+  SanityStorageAltOptions,
+  SanityStorageCollectionOptions,
+  SanityStorageLocalizedField,
+} from '@/core/config'
 import {
   SANITY_STORAGE_I18N_KEYS,
   type SanityStorageTranslateFn,
@@ -108,6 +112,35 @@ export function localizedAltGroupField(
       className: 'pss-media-alt-row',
     },
     fields: [localizedAltGroupInner(locales, options)],
+  }
+}
+
+/** Build one independent localized text group, with a full-width admin separator. */
+export function localizedTextField(
+  field: SanityStorageLocalizedField,
+  locales: LocaleLike[]
+): GroupField {
+  return {
+    name: field.name,
+    type: 'group',
+    label: field.label,
+    admin: {
+      className: 'pss-media-localized-field',
+    },
+    fields: locales.map((locale) => ({
+      name: locale.code,
+      type: 'text' as const,
+      label: ({ t }) =>
+        sanityStorageTranslate(
+          t as SanityStorageTranslateFn,
+          SANITY_STORAGE_I18N_KEYS.fieldLocalizedLocaleLabel,
+          {
+            field: field.label,
+            locale: locale.label ?? locale.code,
+          }
+        ),
+      required: field.required ?? false,
+    })),
   }
 }
 

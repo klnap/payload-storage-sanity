@@ -75,4 +75,63 @@ describe('applySanityStorageToMediaCollection', () => {
     expect(beforeChange).toContain(hostHook)
     expect(beforeChange.length).toBeGreaterThan(1)
   })
+
+  test('injects localized text groups using the configured Payload locales', () => {
+    const result = applySanityStorageToMediaCollection(
+      { slug: 'media', upload: true, fields: [] },
+      {
+        ...baseCtx,
+        collections: {
+          media: { localizedFields: [{ name: 'caption', label: 'Caption' }] },
+        },
+        localizationLocales: [
+          { code: 'en', label: 'English' },
+          { code: 'pl', label: 'Polish' },
+        ],
+      }
+    )
+
+    const tabs = result.fields?.find((field) => field.type === 'tabs')
+    if (tabs?.type !== 'tabs') throw new Error('Expected media tabs')
+    const caption = tabs.tabs[0]?.fields.find(
+      (field) => 'name' in field && field.name === 'caption'
+    )
+    expect(caption).toMatchObject({
+      name: 'caption',
+      type: 'group',
+      fields: [
+        { name: 'en', type: 'text' },
+        { name: 'pl', type: 'text' },
+      ],
+    })
+  })
+
+  test('requires Payload localization when localized fields are configured', () => {
+    expect(() =>
+      applySanityStorageToMediaCollection(
+        { slug: 'media', upload: true, fields: [] },
+        {
+          ...baseCtx,
+          collections: { media: { localizedFields: [{ name: 'caption', label: 'Caption' }] } },
+        }
+      )
+    ).toThrow(/localizedFields requires Payload localization/)
+  })
+
+  test('rejects localized fields that collide with existing fields', () => {
+    expect(() =>
+      applySanityStorageToMediaCollection(
+        {
+          slug: 'media',
+          upload: true,
+          fields: [{ type: 'row', fields: [{ name: 'caption', type: 'text' }] }],
+        },
+        {
+          ...baseCtx,
+          collections: { media: { localizedFields: [{ name: 'caption', label: 'Caption' }] } },
+          localizationLocales: [{ code: 'en', label: 'English' }],
+        }
+      )
+    ).toThrow(/localizedFields field "caption" conflicts/)
+  })
 })

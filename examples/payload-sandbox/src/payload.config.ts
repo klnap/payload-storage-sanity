@@ -26,6 +26,13 @@ export default buildConfig({
     pool: { connectionString: requiredEnv('DATABASE_URL') },
   }),
   editor: lexicalEditor(),
+  localization: {
+    locales: [
+      { code: 'en', label: 'English' },
+      { code: 'pl', label: 'Polish' },
+    ],
+    defaultLocale: 'en',
+  },
   plugins: [
     sanityStorage({
       projectId: requiredEnv('SANITY_PROJECT_ID'),
@@ -34,6 +41,10 @@ export default buildConfig({
       collections: {
         media: {
           disablePayloadAccessControl: false,
+          localizedFields: [
+            { name: 'caption', label: 'Caption' },
+            { name: 'credit', label: 'Credit' },
+          ],
         },
       },
       uploadMaxSize: { default: 100 * 1024 * 1024 },

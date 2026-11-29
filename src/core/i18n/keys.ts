@@ -66,6 +66,7 @@ export const SANITY_STORAGE_I18N_KEYS = {
   fieldAltTextLabel: `${ns}:fieldAltTextLabel`,
   fieldAssetTitleLabel: `${ns}:fieldAssetTitleLabel`,
   fieldAltLocaleLabel: `${ns}:fieldAltLocaleLabel`,
+  fieldLocalizedLocaleLabel: `${ns}:fieldLocalizedLocaleLabel`,
   apiUnauthorized: `${ns}:apiUnauthorized`,
   apiMissingMediaId: `${ns}:apiMissingMediaId`,
   apiNotFound: `${ns}:apiNotFound`,

@@ -1,9 +1,9 @@
 import type { ClientConfig } from '@sanity/client'
 import type { UploadCollectionSlug } from 'payload'
+import type { SanityMediaFolderOption, SanityMediaFolders } from './mediaFolders'
 import type { SanityStorageMode } from './storageMode'
 import type { SanitySyncAccessFn } from './syncAccess'
 import type { SanityStorageUploadMaxSizeInput } from './uploadMaxSizeTypes'
-import type { SanityMediaFolderOption, SanityMediaFolders } from './mediaFolders'
 
 export type SanityStorageSyncWebhookConfig = {
   secret: string
@@ -71,6 +71,16 @@ export type SanityStorageAltOptions = {
   required?: boolean
 }
 
+/** A Payload-owned text field with one subfield per configured content locale. */
+export type SanityStorageLocalizedField = {
+  /** Top-level field name. Values are stored as `{ [localeCode]: string }`. */
+  name: string
+  /** English label shown above the locale-specific inputs. */
+  label: string
+  /** Require a value for every configured locale. @default false */
+  required?: boolean
+}
+
 export type SanityStoragePopulateConfig = {
   /** @default 'default' */
   preset?: 'default' | 'full'
@@ -100,6 +110,8 @@ export type SanityStorageCollectionOptions = {
    * Defaults: `enabled: true`, `required: false` (including `collections.media: true` shorthand).
    */
   alt?: SanityStorageAltOptions
+  /** Additional localized text groups, generated from Payload `localization.locales`. */
+  localizedFields?: SanityStorageLocalizedField[]
   disableLocalStorage?: boolean
   prefix?: string
   disablePayloadAccessControl?: boolean

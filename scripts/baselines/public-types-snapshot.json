@@ -36,6 +36,11 @@
       "declaration": "SanityStorageCollectionOptions"
     },
     {
+      "name": "SanityStorageLocalizedField",
+      "kind": "type",
+      "declaration": "SanityStorageLocalizedField"
+    },
+    {
       "name": "SanityStorageMode",
       "kind": "type",
       "declaration": "SanityStorageMode"

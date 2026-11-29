@@ -5,6 +5,7 @@ import {
   collectionHasAltField,
   getLocalizationLocales,
   localizedAltGroupField,
+  localizedTextField,
   resolveCollectionAltOptions,
 } from '@/features/media/fields'
 import { enTestT } from '../../../../tests/helpers/enTestT.ts'
@@ -55,6 +56,31 @@ describe('localizedAltGroupField', () => {
   test('honors required option', () => {
     const field = altGroupFromRow(localizedAltGroupField([{ code: 'pl' }], { required: true }))
     expect(field.fields[0]).toMatchObject({ required: true })
+  })
+})
+
+describe('localizedTextField', () => {
+  test('creates a locale-keyed text group with explicit labels and validation', () => {
+    const field = localizedTextField({ name: 'caption', label: 'Caption', required: true }, [
+      { code: 'en', label: 'English' },
+      { code: 'pl', label: 'Polish' },
+    ])
+
+    expect(field).toMatchObject({
+      name: 'caption',
+      type: 'group',
+      label: 'Caption',
+      admin: { className: 'pss-media-localized-field' },
+      fields: [
+        { name: 'en', type: 'text', required: true },
+        { name: 'pl', type: 'text', required: true },
+      ],
+    })
+    const label = field.fields[0]?.label
+    expect(typeof label).toBe('function')
+    expect((label as (args: { t: typeof enTestT }) => string)({ t: enTestT })).toBe(
+      'Caption — English'
+    )
   })
 })
 
