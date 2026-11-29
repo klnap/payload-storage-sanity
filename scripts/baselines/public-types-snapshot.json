@@ -240,6 +240,11 @@
       "declaration": "type BuildSanityImageUrlOptions"
     },
     {
+      "name": "buildSanityVideoUrl",
+      "kind": "value",
+      "declaration": "buildSanityVideoUrl"
+    },
+    {
       "name": "MediaAsset",
       "kind": "type",
       "declaration": "MediaAsset"
@@ -335,6 +340,16 @@
       "name": "SanityImageProps",
       "kind": "type",
       "declaration": "type SanityImageProps"
+    },
+    {
+      "name": "SanityVideo",
+      "kind": "value",
+      "declaration": "SanityVideo"
+    },
+    {
+      "name": "SanityVideoProps",
+      "kind": "type",
+      "declaration": "type SanityVideoProps"
     }
   ],
   "./consumers/next/loader": [

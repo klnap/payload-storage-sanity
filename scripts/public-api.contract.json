@@ -70,10 +70,12 @@
   },
   "./consumers": {
     "default": false,
-    "runtime": ["buildSanityImageUrl"],
+    "runtime": ["buildSanityImageUrl", "buildSanityVideoUrl"],
     "types": [
       "BuildSanityImageUrlOptions",
       "MediaAsset",
+      "MediaPoster",
+      "MediaType",
       "SanityAssetReference",
       "SanityImageAssetMapping",
       "SanityImageAssetPath",
@@ -82,14 +84,23 @@
   },
   "./consumers/next": {
     "default": false,
-    "runtime": ["SanityImage", "createSanityImage", "createSanityImageLoader", "sanityImageLoader"],
+    "runtime": [
+      "SanityImage",
+      "SanityVideo",
+      "createSanityImage",
+      "createSanityImageLoader",
+      "sanityImageLoader"
+    ],
     "types": [
       "CreateSanityImageLoaderOptions",
       "CreateSanityImageOptions",
       "MediaAsset",
+      "MediaPoster",
+      "MediaType",
       "SanityImageAssetMapping",
       "SanityImageAssetPath",
-      "SanityImageProps"
+      "SanityImageProps",
+      "SanityVideoProps"
     ]
   },
   "./consumers/next/loader": {

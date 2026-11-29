@@ -9,3 +9,4 @@ export {
   buildSanityImageUrl,
   type SanityImageSource,
 } from './buildSanityImageUrl'
+export { buildSanityVideoUrl } from './video'
