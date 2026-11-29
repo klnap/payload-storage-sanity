@@ -39,6 +39,7 @@ import { resolveUploadMediaType } from './mediaType'
 import { type LocalPosterPreview, resolvePosterPreviewUrl } from './posterPreview'
 import { canBindPosterSource, isPosterSourceCurrent, type PendingPoster } from './posterSource'
 import { safeAssetHref } from './safe-asset-href'
+import { resolveSanityVideoUrl } from './videoUrl'
 import { VideoPosterSelector } from './VideoPosterSelector'
 
 type UploadConfig = Exclude<SanitizedCollectionConfig['upload'], undefined | boolean>
@@ -699,12 +700,7 @@ export function MediaAssetUpload({
   if (!collectionSlug) return null
 
   const mime = typeof data?.mimeType === 'string' ? data.mimeType.toLowerCase() : ''
-  const videoUrl =
-    typeof data?.url === 'string' &&
-    isSanityCompatibleHost(data.url, { cdnBaseUrl }) &&
-    /\/files\//.test(new URL(data.url).pathname)
-      ? data.url
-      : undefined
+  const videoUrl = resolveSanityVideoUrl(data?.url, cdnBaseUrl)
   const uploadMediaType = resolveUploadMediaType(selectedFile, data?.mediaMetadata?.mediaType)
   const isVideo = uploadMediaType === 'video'
   const isAudio = uploadMediaType === 'audio'
