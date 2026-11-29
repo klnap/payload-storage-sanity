@@ -53,7 +53,7 @@ These UI items remain in scope for phase 10, not removed from the initiative.
 
 ## Current architecture baseline
 
-Verified on `main` at `abb7f0e` (`v0.3.4`, after PR #42, PR #41, and PRs #22, #25–#40):
+Verified on `main` at `dd0d320` (`v0.3.4`, after PRs #22, #25–#44; release PR #45 proposes `0.4.0` and remains unmerged):
 
 - `sanityStorage()` selects Payload upload collections, composes Payload's
   cloud-storage plugin, constructs the Sanity adapter, and installs media
@@ -108,6 +108,14 @@ The browser transport is an opt-in path for supported admin uploads. REST,
 Local API, crop processing, and other server-side operations continue through
 the internal server-side path unless separately verified. No transport error
 falls back silently.
+
+The optional Sanity deletion webhook can remove Payload rows after confirming an
+asset is absent under a content-hash advisory lock. Internal uploads share that
+lock when this policy is active. Direct HTTP transports finish the remote upload
+before Payload finalization and therefore cannot be fenced by that transaction;
+configuration rejects `upload.transport` together with an active webhook and
+`sync.onDeleted: 'delete'`. External transports remain compatible with the
+default `mark` policy.
 
 Payload 3.94.1 exposes adapter `clientUploads` and signed receipts. Its cloud
 storage `afterChange` hook deliberately skips `handleUpload` when a file has

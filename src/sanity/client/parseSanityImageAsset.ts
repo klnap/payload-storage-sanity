@@ -5,7 +5,6 @@ import type {
   SanityAsset,
   SanityAssetMetadata,
   SanityFileAsset,
-  SanityFileAssetMetadata,
   SanityImageAsset,
 } from '@/sanity/assets'
 

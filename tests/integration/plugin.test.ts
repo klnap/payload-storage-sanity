@@ -145,6 +145,60 @@ describe('sanityStorage', () => {
     )
   })
 
+  test('rejects direct HTTP uploads with delete-on-webhook synchronization', () => {
+    expect(() =>
+      sanityStorage({
+        projectId: 'demo',
+        dataset: 'production',
+        token: 'token',
+        collections: { media: true },
+        upload: {
+          transport: {
+            endpoint: 'https://uploads.example.test/v1/upload',
+            maxSizeBytes: 50 * 1024 * 1024,
+            protocolVersion: 1,
+            secret: 'a test secret with at least thirty-two bytes',
+          },
+        },
+        sync: {
+          enabled: true,
+          webhook: { secret: 'webhook-test-secret' },
+          onDeleted: 'delete',
+        },
+      })({
+        secret: 'test',
+        serverURL: 'https://payload.example.test',
+        db: {} as Config['db'],
+        collections: [{ slug: 'media', upload: true, fields: [] }],
+      } as Config)
+    ).toThrow(/cannot be combined with `upload\.transport`/)
+  })
+
+  test('allows the delete policy when no webhook is configured', () => {
+    expect(() =>
+      sanityStorage({
+        projectId: 'demo',
+        dataset: 'production',
+        token: 'token',
+        collections: { media: true },
+        upload: {
+          transport: {
+            endpoint: 'https://uploads.example.test/v1/upload',
+            maxSizeBytes: 50 * 1024 * 1024,
+            protocolVersion: 1,
+            secret: 'a test secret with at least thirty-two bytes',
+          },
+        },
+        sync: { enabled: false, onDeleted: 'delete' },
+      })({
+        secret: 'test',
+        serverURL: 'https://payload.example.test',
+        db: {} as Config['db'],
+        collections: [{ slug: 'media', upload: true, fields: [] }],
+      } as Config)
+    ).not.toThrow()
+  })
+
   test('loads admin styles through a provider and preserves host providers', () => {
     const plugin = sanityStorage({
       projectId: 'demo',

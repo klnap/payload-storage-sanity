@@ -40,10 +40,16 @@ const failure = async (promise: Promise<unknown>): Promise<ScaffoldError> => {
   return error as ScaffoldError
 }
 
-const apiPage = (ids: string[], page: number, totalCount: number, perPage = 1) => ({
+const apiPage = (names: string[], page: number, totalCount: number, perPage = 100) => ({
   success: true,
-  result: ids.map((id) => ({ id })),
-  result_info: { page, per_page: perPage, count: ids.length, total_count: totalCount },
+  result: names.map((script_name, index) => ({ id: `tag-${page}-${index}`, script_name })),
+  result_info: {
+    page,
+    per_page: perPage,
+    count: names.length,
+    total_count: totalCount,
+    total_pages: Math.ceil(totalCount / perPage),
+  },
 })
 
 const guardFixture = async () => {
@@ -177,11 +183,11 @@ describe('Cloudflare project initialization', () => {
     expect(pkg.scripts['deploy:staging']).toContain('--env staging')
     const guard = await readFile(join(dir, 'scripts/predeploy.mjs'), 'utf8')
     expect(guard).toContain('["whoami"]')
-    expect(guard).toContain('"/workers/scripts"')
+    expect(guard).toContain('"/workers/scripts-search"')
     expect(guard).toContain('CLOUDFLARE_API_TOKEN')
     expect(guard).toContain('delete env.CLOUDFLARE_API_TOKEN')
     expect(guard).toContain('redirect: "error"')
-    expect(guard).toContain('per_page=1000')
+    expect(guard).toContain('per_page=100')
     expect(guard).toContain('The guard will not adopt, overwrite, rename, or deploy it.')
     expect(guard).toContain('bunx')
     expect(await readFile(join(dir, MANIFEST_FILE), 'utf8')).toContain('"effectiveNames"')
@@ -198,7 +204,7 @@ describe('Cloudflare project initialization', () => {
     expect(blocked.status).toBe(2)
     expect(blocked.stderr).toContain('will not adopt, overwrite, rename, or deploy')
     expect(await readFile(fixture.log, 'utf8')).toContain(
-      'https://api.cloudflare.com/client/v4/accounts/account-123/workers/scripts?page=1&per_page=1000'
+      'https://api.cloudflare.com/client/v4/accounts/account-123/workers/scripts-search?page=1&per_page=100'
     )
     expect(await readFile(fixture.log, 'utf8')).not.toContain('wrangler deploy')
   })
@@ -225,8 +231,12 @@ describe('Cloudflare project initialization', () => {
   test('generated pre-deploy guard paginates and fails closed on unknown names without a TTY', async () => {
     const fixture = await guardFixture()
     fixture.env.API_PAGES = JSON.stringify([
-      apiPage(['other-worker'], 1, 2),
-      apiPage(['another-worker'], 2, 2),
+      apiPage(
+        Array.from({ length: 100 }, (_, index) => `other-worker-${index}`),
+        1,
+        101
+      ),
+      apiPage(['another-worker'], 2, 101),
     ])
     const result = spawnSync('node', [fixture.guard], {
       cwd: fixture.directory,
@@ -235,7 +245,7 @@ describe('Cloudflare project initialization', () => {
     })
     expect(result.status).toBe(2)
     expect(result.stderr).toContain('Rerun interactively')
-    expect(await readFile(fixture.log, 'utf8')).toContain('page=2&per_page=1000')
+    expect(await readFile(fixture.log, 'utf8')).toContain('page=2&per_page=100')
     expect(await readFile(fixture.log, 'utf8')).not.toContain('wrangler deploy')
   })
 
@@ -291,6 +301,30 @@ describe('Cloudflare project initialization', () => {
     expect(missingTokenResult.status).toBe(1)
     expect(missingTokenResult.stderr).toContain('read-only Workers Scripts permission')
     expect(await readFile(missingToken.log, 'utf8')).not.toContain('API https://')
+  })
+
+  test('generated pre-deploy guard rejects inconsistent search pagination metadata', async () => {
+    const fixture = await guardFixture()
+    fixture.env.API_PAGES = JSON.stringify([
+      {
+        ...apiPage(['other-worker'], 1, 1),
+        result_info: {
+          page: 1,
+          per_page: 100,
+          count: 1,
+          total_count: 1,
+          total_pages: 2,
+        },
+      },
+    ])
+    const result = spawnSync('node', [fixture.guard], {
+      cwd: fixture.directory,
+      encoding: 'utf8',
+      env: fixture.env,
+    })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('Could not verify every Worker Script')
+    expect(await readFile(fixture.log, 'utf8')).not.toContain('wrangler deploy')
   })
 
   test('reuses an existing workers directory and coexists with other projects', async () => {

@@ -315,6 +315,33 @@ describe('createSanityAdapter', () => {
     })
   })
 
+  test('does not hash or lock ordinary uploads when delete-webhook serialization is disabled', async () => {
+    const upload = mock(async () => sampleUpload)
+    const client = mockClient({ assets: { upload }, fetch: mock(async () => sampleUpload) })
+    const adapter = createSanityAdapter({ client, ...sanityCreds })({ collection })
+
+    const req = mockPayloadReq({
+      transactionID: undefined,
+      payload: {
+        db: { packageName: '@payloadcms/db-postgres' },
+        find: mock(async () => ({ docs: [] })),
+      } as never,
+    })
+    await expect(
+      adapter.handleUpload({
+        data: {},
+        file: {
+          buffer: Buffer.from('abc'),
+          filename: 'photo.jpg',
+          mimeType: 'image/jpeg',
+          filesize: 3,
+        },
+        req,
+      } as never)
+    ).resolves.toBeDefined()
+    expect(upload).toHaveBeenCalledTimes(1)
+  })
+
   test('handleUpload takes the asset lock on its transaction before the Sanity upload', async () => {
     const log: string[] = []
     const tx = fakeTransaction(log)
@@ -324,7 +351,11 @@ describe('createSanityAdapter', () => {
     })
     const client = mockClient({ assets: { upload }, fetch: mock(async () => sampleUpload) })
 
-    const adapter = createSanityAdapter({ client, ...sanityCreds })({ collection })
+    const adapter = createSanityAdapter({
+      client,
+      ...sanityCreds,
+      serializeAssetDeletion: true,
+    })({ collection })
     await adapter.handleUpload({
       data: {},
       file: {

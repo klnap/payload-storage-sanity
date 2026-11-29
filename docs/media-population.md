@@ -34,9 +34,12 @@ reads remain full documents so Payload's admin editor retains its native fields 
 
 ## Response contract
 
-`MediaAsset` is the same flat contract for image and file assets. Images may include dimensions, aspect
-ratio, and LQIP; those image-specific metadata fields are optional. The response does not include a
-file-kind discriminator, filename, MIME type, byte size, or the persisted Sanity asset object.
+`MediaAsset` is one flat contract for images, videos, audio, and files. `mediaType` is optional for
+legacy records; it describes the Payload media category and does not guarantee browser playback.
+Images may include dimensions, aspect ratio, and LQIP. Video records may include duration and a
+`poster` containing the persisted Sanity image asset and selected source timestamp. The primary media
+asset is represented by `url`, not by exposing the full persisted Sanity asset document. The response
+does not include filename, MIME type, or byte size.
 
 The crop integration test asserts this populated response shape after changing the image to 2 × 2
 pixels. The asset URL has a content-derived filename, so the test checks its Sanity CDN host:
@@ -57,12 +60,20 @@ expect(populated.hero).toMatchObject({
 The response has these fields:
 
 ```ts
+import type { SanityImageAsset } from '@klnap/payload-storage-sanity/consumers'
+
 export type MediaAsset = {
   id: string | number
   url: string
+  mediaType?: 'image' | 'video' | 'audio' | 'file'
   width?: number
   height?: number
   aspectRatio?: number
+  duration?: number
+  poster?: {
+    asset: SanityImageAsset | null
+    timestamp: number | null
+  } | null
   focalX: number
   focalY: number
   alt: string | null
@@ -70,13 +81,18 @@ export type MediaAsset = {
 }
 ```
 
+`SanityImageAsset` is exported from `@klnap/payload-storage-sanity/consumers` for applications that
+need to inspect poster metadata. It is nested only in the optional poster field; the primary asset
+remains represented by the flat URL and available metadata.
+
 `id`, `url`, focal coordinates, and `alt` are present in normalized results. Missing focal values
 default to `50`. `alt` is resolved for the request locale and is `null` when no value exists for that
 locale; an explicitly empty translation remains empty. Image dimensions and aspect ratio are included
 when available. LQIP is included only when Sanity provides it.
 
 Files can be normalized when they have a URL, but image metadata may be absent. `SanityImage` renders
-supported Sanity image URLs; it does not render file assets as images.
+supported Sanity image URLs; it does not render file assets as images. `SanityVideo` accepts video
+media and uses the optional poster and the same root-level focal coordinates.
 
 ## Configuration
 
