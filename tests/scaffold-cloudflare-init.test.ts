@@ -167,7 +167,10 @@ describe('Cloudflare project initialization', () => {
       dependencies: Record<string, string>
       scripts: Record<string, string>
     }
-    expect(pkg.dependencies['@klnap/payload-storage-sanity']).toBe('0.3.4')
+    const packageJson = JSON.parse(
+      await readFile(resolve(import.meta.dir, '../package.json'), 'utf8')
+    ) as { version: string }
+    expect(pkg.dependencies['@klnap/payload-storage-sanity']).toBe(packageJson.version)
     expect(pkg.scripts.dev).toBe('wrangler dev --var ALLOW_LOCAL_HTTP:true')
     expect(await readFile(join(dir, '.gitignore'), 'utf8')).toContain('.dev.vars*')
     expect(pkg.scripts.deploy).toBe('node scripts/predeploy.mjs')
