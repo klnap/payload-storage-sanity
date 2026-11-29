@@ -7,19 +7,24 @@ document is deleted, the plugin checks supported relationships and embedded medi
 still used by an article, a landing page, or a global such as site settings is blocked until those
 references are removed.
 
-The guard checks:
+The guard checks supported references across:
 
-- Upload and relationship fields in supported structures, in collections and globals.
-- Uploads embedded in rich text.
-- Published and draft content. A reference from either layer blocks the delete.
+- Upload and relationship fields in collections and globals.
+- Supported rich-text media references.
+- Published documents, drafts, and historical versions. A reference from any of these blocks deletion.
 
 ## References tab
 
-The **References** tab in the media detail view lists where the asset is used. It applies the requesting
-user's access rights: editors see only documents they can read, and unreadable documents are not listed.
+The **References** tab in the media detail view lists where the asset is used, including drafts and
+historical versions. It applies the requesting user's access rights: editors see only documents they can
+read, and unreadable documents are not listed. Results identify the collection or global and provide a
+link to the corresponding document or version in Payload.
 
-The guard and the tab are separate. The guard decides whether a delete proceeds and checks the whole
-database. The tab is a read-only listing for the current user.
+The guard and the tab are separate. The guard checks supported references across the database and blocks
+deletion even when the deleter cannot read the referencing document. The tab is a bounded, paginated,
+read-only listing for the current user; it does not disclose records hidden by access control. If a
+reference scan cannot complete safely, the guard fails closed rather than treating an incomplete scan as
+proof that the media is unused.
 
 ## Turning the guard off
 
@@ -39,11 +44,11 @@ sanityStorage({
 
 The guard does not cover:
 
-- Historical document versions.
-- Arbitrary URL references in text or in external systems.
+- Arbitrary URLs or plain text that happen to contain a media URL or ID.
+- Rich-text node types the plugin does not recognize.
 - Direct SQL writes that bypass Payload hooks.
 - Sanity documents or other Sanity datasets.
-- Rich-text structures the plugin does not scan.
+- External systems outside this Payload database.
 
 ## Concurrency and errors
 

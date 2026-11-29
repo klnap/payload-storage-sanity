@@ -14,6 +14,10 @@ view keeps that view.
   show the image letterboxed inside it.
 - **Grid:** equal tiles with `object-fit: cover`.
 - **List:** Payload's native table.
+- **Media type:** a persistent icon labels images, video, audio, and files without relying on hover.
+- **Video tiles:** the confirmed poster is the default thumbnail. On hover-capable devices, a muted
+  native preview may play briefly after a delay. Only the active tile starts a preview; leaving the tile,
+  changing views, or unmounting stops it. Reduced-motion preferences disable hover playback.
 - **Other files:** file-type artwork with the filename visible.
 - **Selection and bulk actions:** Payload's row selection stays available. Selection drawers support it
   when Payload provides the callbacks.
@@ -36,12 +40,17 @@ The gallery appears in supported selection drawers, not in upload or create draw
 
 Opening a media document shows:
 
-- A larger preview. Images show a blur placeholder when one is available.
-- Dimensions and aspect ratio when available.
-- For other files, Payload's file card: icon, filename, URL, size, and MIME type.
+- A bounded, aspect-preserving preview with padding around it. Images show a blur placeholder when one
+  is available. Video uses native browser controls and displays the active poster when present.
+- Available dimensions and video duration. Missing Sanity metadata stays unavailable.
+- Audio uses native browser controls. Other files keep Payload's file card with icon, filename, URL,
+  size, and MIME type.
 - An **Asset** tab with the editable title and alt text, Payload's upload and replacement controls, and
   the Sanity asset details.
 - A **References** tab that lists where the asset is used. See [References](./references.md).
+
+Video does not show image crop controls. Its poster and video use the same root-level `focalX` and
+`focalY` values. Editing only the focal point updates Payload metadata; it does not upload new bytes.
 
 The plugin adds no separate Metadata tab. Sanity asset data stays in the hidden, read-only `sanity.asset`
 field.
@@ -57,8 +66,9 @@ handling stay in place. Set `admin.uploadBusyShield: false` to turn this off for
 The plugin does not use Sanity's non-destructive crop metadata. It applies Payload's crop to the image
 bytes, uploads the cropped result as a new Sanity asset, and points the existing media document at it.
 
-This is deliberate: the cropped version becomes the canonical image of that media document. CDN
-transformations cannot restore pixels removed by the crop.
+This is deliberate: the new cropped version becomes the active image of that media document. CDN
+transformations cannot restore pixels removed by the crop. The previous asset and previously exposed
+URLs can remain available, so this is not guaranteed secure redaction.
 
 Physical cropping needs Payload's `sharp` dependency:
 
@@ -80,6 +90,25 @@ and `focalY`, and changing it does not upload the image again.
 
 `SanityImage` applies the coordinates as CSS `object-position` with `object-fit: cover`.
 `buildSanityImageUrl()` does not read them. Use focal point to frame an image; use crop to remove pixels.
+Video and its poster share the same Payload root-level coordinates, and `SanityVideo` applies them in
+cover mode to both.
+
+## Video poster frame
+
+Open **Choose video poster frame** on a saved video, move the timeline, and wait for the decoded frame
+and timestamp to update. Seeking only previews the frame locally; it does not upload. **Save poster**
+uploads only the confirmed JPEG through the configured upload transport and updates the existing video's
+poster metadata. Canceling does not create a Sanity asset. If a new video has not been saved yet, save
+the video first, then open its poster editor.
+
+The editor reads frames from the local selected video or the Sanity video URL. Unsupported codecs,
+cross-origin canvas restrictions, and decoding failures are shown in the editor with a retry path. The
+source video must still match when the poster is finalized. Saving a poster does not submit unrelated,
+unsaved editorial fields or re-upload the video.
+
+Replaced technical posters remain in Sanity. The package cannot prove exclusive ownership against
+content-addressed deduplication and references outside Payload, so it does not automatically delete old
+poster assets. It never deletes ordinary images as poster cleanup.
 
 Crop and focal-point controls are on by default. Turn either off per collection through Payload's upload
 options:
