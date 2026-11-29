@@ -1,5 +1,5 @@
-import { postgresAdapter } from '@payloadcms/db-postgres'
 import { sanityStorage } from '@klnap/payload-storage-sanity'
+import { postgresAdapter } from '@payloadcms/db-postgres'
 import { buildConfig } from 'payload'
 import { createSanityFixture } from './sanityFixture'
 
