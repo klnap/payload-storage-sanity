@@ -109,6 +109,7 @@ jobs:
         working-directory: tests/admin-browser-fixture
         env:
           CI: true
+          DEBUG: pw:webserver
         run: bun run e2e
       - name: Upload gallery and detail screenshots
         if: always()
