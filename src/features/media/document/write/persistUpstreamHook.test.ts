@@ -130,6 +130,25 @@ describe('createSanityMediaPersistUpstreamBeforeChangeHook', () => {
     }
     const req = { context: { isRestoringVersion: true }, query: {} }
     markNativeMediaRestore(req as never)
+    const statements: string[] = []
+    req.payload = {
+      db: {
+        packageName: '@payloadcms/db-postgres',
+        sessions: {
+          'restore-tx': {
+            db: {
+              execute: async (query: string) => {
+                statements.push(query)
+                return query === 'show transaction_isolation'
+                  ? { rows: [{ transaction_isolation: 'read committed' }] }
+                  : { rows: [] }
+              },
+            },
+          },
+        },
+      },
+    } as never
+    req.transactionID = 'restore-tx'
 
     const result = await hook({
       data,
@@ -149,6 +168,9 @@ describe('createSanityMediaPersistUpstreamBeforeChangeHook', () => {
     } as never)
 
     expect(result).toBe(data)
+    expect(statements).toContain(
+      "select pg_advisory_xact_lock(hashtext('payload-storage-sanity:media-row:3'))"
+    )
     expect(req.context.skipCloudStorage).toBeUndefined()
     expect(result).toMatchObject({
       filename: 'historical.mp4',
@@ -159,6 +181,21 @@ describe('createSanityMediaPersistUpstreamBeforeChangeHook', () => {
       },
       sanity: { asset: { _id: 'file-historical-video' } },
     })
+  })
+
+  test('fails closed when restoring a video on an adapter without transaction-scoped locks', async () => {
+    const hook = createSanityMediaPersistUpstreamBeforeChangeHook('media')
+    const req = { context: {}, query: {}, payload: { db: { packageName: 'sqlite' } } }
+    markNativeMediaRestore(req as never)
+
+    await expect(
+      hook({
+        data: { mediaMetadata: { mediaType: 'video' } },
+        operation: 'update',
+        originalDoc: { id: 'video-1', mediaMetadata: { mediaType: 'video' } },
+        req,
+      } as never)
+    ).rejects.toThrow('Video version restoration requires a transaction-scoped media row lock.')
   })
 
   test('caller-supplied isRestoringVersion context does not bypass media field sanitization', async () => {

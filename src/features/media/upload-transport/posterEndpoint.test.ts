@@ -33,14 +33,16 @@ const posterAsset = {
   size: jpeg.byteLength,
   url: 'https://cdn.sanity.io/images/demo/production/poster.jpg',
 }
-const transportSecret = '0123456789abcdef0123456789abcdef'
+const transportSecret = '0123456789abcdef0123456789abcdef' //gitleaks:allow fixed fixture key
 
 async function makeExternalRequest({
   currentVideo = video,
   finalized = true,
+  failFinalizationOnce = false,
 }: {
   currentVideo?: typeof video
   finalized?: boolean
+  failFinalizationOnce?: boolean
 } = {}) {
   const issuedAt = Date.now() - 1_000
   const claims = {
@@ -89,8 +91,22 @@ async function makeExternalRequest({
   )
   const claim = { ...claims, kind: 'claim' }
   const finalization = { ...claims, assetId: posterAsset._id, kind: 'finalization' }
-  const update = mock(async () => ({}))
-  const create = mock(async () => ({}))
+  let storedVideo = currentVideo
+  let committedFinalization = finalized
+  let failCreate = failFinalizationOnce
+  let transactionSnapshot: typeof storedVideo | null = null
+  const update = mock(async ({ data }: { data: { mediaMetadata: typeof video.mediaMetadata } }) => {
+    storedVideo = { ...storedVideo, mediaMetadata: data.mediaMetadata }
+    return storedVideo
+  })
+  const create = mock(async () => {
+    if (failCreate) {
+      failCreate = false
+      throw new Error('simulated finalization ledger failure')
+    }
+    committedFinalization = true
+    return {}
+  })
   const requestBody = new TextEncoder().encode(
     JSON.stringify({
       sanityUpload: {
@@ -113,14 +129,28 @@ async function makeExternalRequest({
       'content-type': 'application/json',
     }),
     payload: {
+      db: {
+        packageName: '@payloadcms/db-postgres',
+        beginTransaction: mock(async () => {
+          transactionSnapshot = structuredClone(storedVideo)
+          return 'poster-tx'
+        }),
+        commitTransaction: mock(async () => {
+          transactionSnapshot = null
+        }),
+        rollbackTransaction: mock(async () => {
+          if (transactionSnapshot) storedVideo = transactionSnapshot
+          transactionSnapshot = null
+        }),
+      },
       collections: { media: { config: { access: {}, upload: { adapter: 'sanity' } } } },
       create,
-      find: async () => ({ docs: [currentVideo] }),
+      find: async () => ({ docs: [storedVideo] }),
       findByID: async ({ collection, id }: { collection: string; id: string }) => {
-        if (collection === 'media') return currentVideo
+        if (collection === 'media') return storedVideo
         if (collection !== SANITY_UPLOAD_SESSION_COLLECTION) return null
         if (id === claims.nonce) return claim
-        if (id === `${claims.nonce}${SANITY_UPLOAD_FINALIZATION_SUFFIX}` && finalized) {
+        if (id === `${claims.nonce}${SANITY_UPLOAD_FINALIZATION_SUFFIX}` && committedFinalization) {
           return finalization
         }
         return null
@@ -131,9 +161,7 @@ async function makeExternalRequest({
     user: { id: 'user-1', collection: 'users' },
   }
   const client = {
-    fetch: mock(async () => {
-      throw new Error('Replay must not fetch the asset.')
-    }),
+    fetch: mock(async () => posterAsset),
   } as unknown as SanityClient
   const endpoint = createSanityVideoPosterEndpoint({
     client,
@@ -149,7 +177,7 @@ async function makeExternalRequest({
       secret: transportSecret,
     },
   })
-  return { client, create, endpoint, req, update }
+  return { client, create, endpoint, req, requestBody, update }
 }
 
 function makeRequest(
@@ -335,6 +363,52 @@ describe('createSanityVideoPosterEndpoint', () => {
     expect(client.fetch).not.toHaveBeenCalled()
     expect(update).not.toHaveBeenCalled()
     expect(create).not.toHaveBeenCalled()
+  })
+
+  test('rolls back poster persistence when the replay ledger write fails, then permits retry', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = mock(
+      async () =>
+        new Response(jpeg, {
+          status: 206,
+          headers: { 'content-range': `bytes 0-3/${jpeg.byteLength}` },
+        })
+    ) as typeof fetch
+    const { client, create, endpoint, req, requestBody, update } = await makeExternalRequest({
+      finalized: false,
+      failFinalizationOnce: true,
+    })
+    const db = req.payload.db
+
+    try {
+      const failed = await (endpoint as Endpoint).handler(req as never)
+      expect(failed.status).toBe(500)
+      expect(db.rollbackTransaction).toHaveBeenCalledTimes(1)
+      expect(db.commitTransaction).not.toHaveBeenCalled()
+      const rolledBackVideo = (await req.payload.findByID({
+        collection: 'media',
+        id: 'video-1',
+      })) as typeof video
+      expect(rolledBackVideo.mediaMetadata).not.toHaveProperty('poster')
+
+      req.body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(requestBody)
+          controller.close()
+        },
+      })
+      const retried = await (endpoint as Endpoint).handler(req as never)
+      expect(retried.status).toBe(200)
+      expect(db.commitTransaction).toHaveBeenCalledTimes(1)
+      expect(update).toHaveBeenCalledTimes(2)
+      expect(create).toHaveBeenCalledTimes(2)
+      expect(client.fetch).toHaveBeenCalled()
+      expect(await req.payload.findByID({ collection: 'media', id: 'video-1' })).toMatchObject({
+        mediaMetadata: { poster: { asset: { _id: posterAsset._id }, timestamp: 4.25 } },
+      })
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 
   test('bounds JSON receipt parsing before reading oversized request bodies', async () => {
