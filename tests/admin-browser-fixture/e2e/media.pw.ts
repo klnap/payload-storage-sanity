@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 const admin = { email: 'admin@fixture.test', password: 'fixture-admin-password-1' }
@@ -77,6 +78,18 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   const menu = page.getByRole('button', { name: /^(open|close) menu$/i })
   await expect(menu).toBeVisible()
   const previousLabel = (await menu.getAttribute('aria-label'))?.toLowerCase()
+  const cdp = await page.context().newCDPSession(page)
+  const paintedFrames: Array<{ data: string; timestamp: number }> = []
+  cdp.on('Page.screencastFrame', (frame) => {
+    paintedFrames.push({ data: frame.data, timestamp: frame.metadata.timestamp ?? 0 })
+    void cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId })
+  })
+  await cdp.send('Page.startScreencast', {
+    everyNthFrame: 2,
+    format: 'png',
+    maxHeight: 900,
+    maxWidth: 1280,
+  })
   await menu.click()
   await expect(menu).toHaveAttribute(
     'aria-label',
@@ -106,8 +119,22 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
     }
     return samples
   })
+  await cdp.send('Page.stopScreencast')
+  await cdp.detach()
 
   expect(frames.length).toBeGreaterThan(10)
+  expect(paintedFrames.length).toBeGreaterThan(2)
+  const paintedFrameLinks = await Promise.all(
+    paintedFrames.map(async (frame, index) => {
+      const name = `sidebar-frame-${String(index).padStart(3, '0')}.png`
+      await writeFile(testInfo.outputPath(name), Buffer.from(frame.data, 'base64'))
+      return `<figure><img src="${name}" alt="Sidebar transition frame ${index + 1}"><figcaption>${frame.timestamp.toFixed(3)}s</figcaption></figure>`
+    })
+  )
+  await writeFile(
+    testInfo.outputPath('sidebar-filmstrip.html'),
+    `<!doctype html><meta charset="utf-8"><title>Sidebar transition filmstrip</title><style>body{font:14px sans-serif;margin:16px}main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}figure{margin:0}img{display:block;width:100%;height:auto}figcaption{padding:4px}</style><main>${paintedFrameLinks.join('')}</main>`
+  )
   const rowCounts = frames.map(({ rows }) => rows.length)
   let previousDirection = 0
   let directionChanges = 0
