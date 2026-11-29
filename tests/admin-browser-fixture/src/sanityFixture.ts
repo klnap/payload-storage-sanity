@@ -59,8 +59,8 @@ type ImageAsset = {
   _createdAt: string
   _updatedAt: string
   assetId: string
-  extension: 'png'
-  mimeType: 'image/png'
+  extension: 'png' | 'jpg'
+  mimeType: 'image/png' | 'image/jpeg'
   path: string
   sha1hash: string
   size: number
@@ -75,18 +75,38 @@ type ImageAsset = {
   }
 }
 
+type FileAsset = {
+  _id: string
+  _type: 'sanity.fileAsset'
+  _rev: string
+  _createdAt: string
+  _updatedAt: string
+  assetId: string
+  extension: string
+  mimeType: string
+  originalFilename: string
+  path: string
+  sha1hash: string
+  size: number
+  url: string
+  metadata: { duration: number }
+}
+
 export function createSanityFixture() {
   const assets = new Map<string, ImageAsset>()
-  const bytesByHash = new Map<string, Buffer>()
+  const files = new Map<string, FileAsset>()
+  const bytesByHash = new Map<string, { bytes: Buffer; contentType: string }>()
 
   const resolveFetch = () => async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
 
     if (url.hostname === 'cdn.sanity.io') {
       const hash = /([a-f0-9]{40})/.exec(url.pathname)?.[1]
-      const bytes = hash ? bytesByHash.get(hash) : undefined
-      return bytes
-        ? new Response(new Uint8Array(bytes), { headers: { 'content-type': 'image/png' } })
+      const stored = hash ? bytesByHash.get(hash) : undefined
+      return stored
+        ? new Response(new Uint8Array(stored.bytes), {
+            headers: { 'content-type': stored.contentType },
+          })
         : new Response(null, { status: 404 })
     }
 
@@ -95,18 +115,21 @@ export function createSanityFixture() {
       const body = init?.body ?? request?.body
       const bytes = body ? Buffer.from(await new Response(body).arrayBuffer()) : Buffer.alloc(0)
       const hash = createHash('sha1').update(bytes).digest('hex')
-      const width = bytes.length >= 24 ? bytes.readUInt32BE(16) : 1
-      const height = bytes.length >= 24 ? bytes.readUInt32BE(20) : 1
-      const filename = `${hash}-${width}x${height}.png`
+      const mimeType =
+        new Headers(init?.headers ?? request?.headers).get('Content-Type') ?? 'image/png'
+      const extension = mimeType === 'image/jpeg' ? 'jpg' : 'png'
+      const width = extension === 'png' && bytes.length >= 24 ? bytes.readUInt32BE(16) : 1
+      const height = extension === 'png' && bytes.length >= 24 ? bytes.readUInt32BE(20) : 1
+      const filename = `${hash}-${width}x${height}.${extension}`
       const asset = assets.get(hash) ?? {
-        _id: `image-${hash}-${width}x${height}-png`,
+        _id: `image-${hash}-${width}x${height}-${extension}`,
         _type: 'sanity.imageAsset' as const,
         _rev: 'fixture-rev-1',
         _createdAt: new Date(0).toISOString(),
         _updatedAt: new Date(0).toISOString(),
         assetId: hash.slice(0, 12),
-        extension: 'png' as const,
-        mimeType: 'image/png' as const,
+        extension: extension as 'png' | 'jpg',
+        mimeType: mimeType as 'image/png' | 'image/jpeg',
         path: `images/demo/production/${filename}`,
         sha1hash: hash,
         size: bytes.length,
@@ -121,7 +144,38 @@ export function createSanityFixture() {
         },
       }
       assets.set(hash, asset)
-      bytesByHash.set(hash, bytes)
+      bytesByHash.set(hash, { bytes, contentType: mimeType })
+      return Response.json({ document: asset })
+    }
+
+    if (url.pathname.includes('/assets/files/production')) {
+      const request = input instanceof Request ? input.clone() : undefined
+      const body = init?.body ?? request?.body
+      const bytes = body ? Buffer.from(await new Response(body).arrayBuffer()) : Buffer.alloc(0)
+      const hash = createHash('sha1').update(bytes).digest('hex')
+      const originalFilename = url.searchParams.get('filename') ?? 'fixture-video.mp4'
+      const extension = originalFilename.split('.').at(-1) ?? 'mp4'
+      const mimeType =
+        new Headers(init?.headers ?? request?.headers).get('Content-Type') ?? 'video/mp4'
+      const filename = `${hash}-${originalFilename}`
+      const asset = files.get(hash) ?? {
+        _id: `file-${hash}-${extension}`,
+        _type: 'sanity.fileAsset' as const,
+        _rev: 'fixture-rev-1',
+        _createdAt: new Date(0).toISOString(),
+        _updatedAt: new Date(0).toISOString(),
+        assetId: hash.slice(0, 12),
+        extension,
+        mimeType,
+        originalFilename,
+        path: `files/demo/production/${filename}`,
+        sha1hash: hash,
+        size: bytes.length,
+        url: `https://cdn.sanity.io/files/demo/production/${filename}`,
+        metadata: { duration: 5 },
+      }
+      files.set(hash, asset)
+      bytesByHash.set(hash, { bytes, contentType: mimeType })
       return Response.json({ document: asset })
     }
 
@@ -139,6 +193,6 @@ export function createSanityFixture() {
   return { assets, resolveFetch }
 }
 
-export function uploadFile(data: Buffer, name: string) {
-  return { data, mimetype: 'image/png', name, size: data.length }
+export function uploadFile(data: Buffer, name: string, mimetype = 'image/png') {
+  return { data, mimetype, name, size: data.length }
 }

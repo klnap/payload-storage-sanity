@@ -581,7 +581,6 @@ export function MediaAssetUpload({
     typeof File !== 'undefined' && fileValue instanceof File ? fileValue : undefined
   const localPreviewSrc = useLocalImagePreview(selectedFile)
   const localVideoPreviewSrc = useLocalVideoPreview(selectedFile)
-  const [posterModal, setPosterModal] = useState(false)
   const [pendingPoster, setPendingPoster] = useState<PendingPoster>()
   const [localPosterPreview, setLocalPosterPreview] = useState<LocalPosterPreview>()
   const [posterSaving, setPosterSaving] = useState(false)
@@ -796,7 +795,7 @@ export function MediaAssetUpload({
                   icon='edit'
                   iconStyle='none'
                   margin={false}
-                  onClick={() => setPosterModal(true)}
+                  onClick={() => openModal('sanity-video-poster')}
                   size='large'
                 />
               ) : null}
@@ -890,33 +889,31 @@ export function MediaAssetUpload({
           <audio className='w-full max-w-2xl' controls preload='metadata' src={url} />
         </div>
       ) : null}
-      {posterModal ? (
-        <Drawer Header={null} slug='sanity-video-poster'>
-          <VideoPosterSelector
-            duration={data?.mediaMetadata?.duration ?? undefined}
-            src={localVideoPreviewSrc ?? videoUrl ?? ''}
-            onCancel={() => setPosterModal(false)}
-            onConfirm={(blob, timestamp, frameSource) => {
-              const currentFrameSource = localVideoPreviewSrc ?? videoUrl
-              if (!currentFrameSource || frameSource !== currentFrameSource) return
-              setPendingPoster({
-                blob,
-                timestamp,
-                sourceUrl: frameSource,
-                sourceAssetId: selectedFile ? undefined : (currentVideoAssetId ?? undefined),
-                sourceFile: selectedFile,
-                sourceFileName: selectedFile?.name,
-                sourceFileSize: selectedFile?.size,
-                sourceFileLastModified: selectedFile?.lastModified,
-                priorAssetId: selectedFile ? (currentVideoAssetId ?? undefined) : undefined,
-                boundAssetId: selectedFile ? undefined : (currentVideoAssetId ?? undefined),
-              })
-              setPosterModal(false)
-              setPosterError('')
-            }}
-          />
-        </Drawer>
-      ) : null}
+      <Drawer Header={null} slug='sanity-video-poster'>
+        <VideoPosterSelector
+          duration={data?.mediaMetadata?.duration ?? undefined}
+          src={localVideoPreviewSrc ?? videoUrl ?? ''}
+          onCancel={() => closeModal('sanity-video-poster')}
+          onConfirm={(blob, timestamp, frameSource) => {
+            const currentFrameSource = localVideoPreviewSrc ?? videoUrl
+            if (!currentFrameSource || frameSource !== currentFrameSource) return
+            closeModal('sanity-video-poster')
+            setPendingPoster({
+              blob,
+              timestamp,
+              sourceUrl: frameSource,
+              sourceAssetId: selectedFile ? undefined : (currentVideoAssetId ?? undefined),
+              sourceFile: selectedFile,
+              sourceFileName: selectedFile?.name,
+              sourceFileSize: selectedFile?.size,
+              sourceFileLastModified: selectedFile?.lastModified,
+              priorAssetId: selectedFile ? (currentVideoAssetId ?? undefined) : undefined,
+              boundAssetId: selectedFile ? undefined : (currentVideoAssetId ?? undefined),
+            })
+            setPosterError('')
+          }}
+        />
+      </Drawer>
       {pendingPoster ? (
         <div className='mb-4 flex items-center gap-3'>
           <span>Poster frame selected at {pendingPoster.timestamp.toFixed(2)}s.</span>
