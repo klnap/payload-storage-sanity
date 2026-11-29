@@ -85,6 +85,8 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   const tiles = results.getByRole('link', { name: /^Edit / })
   await expect(tiles).toHaveCount(13)
   await expect(results.getByRole('img', { name: 'image media' })).toHaveCount(12)
+  await page.mouse.move(0, 0)
+  await expect(results.getByRole('img', { name: 'video media' })).toBeVisible()
 
   const bounds = await tiles.evaluateAll((nodes) =>
     nodes.map((node) => {
