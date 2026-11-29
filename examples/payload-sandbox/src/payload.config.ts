@@ -22,6 +22,10 @@ export default buildConfig({
     importMap: { baseDir: path.resolve(dirname) },
   },
   collections: [Users, Media, Articles],
+  // Next listens on 127.0.0.1, while the documented local URL uses localhost.
+  // Payload validates cookie-authenticated requests against its CSRF origins;
+  // allow both loopback hostnames so either local URL keeps the session intact.
+  csrf: ['http://127.0.0.1:3000'],
   db: postgresAdapter({
     pool: { connectionString: requiredEnv('DATABASE_URL') },
   }),
