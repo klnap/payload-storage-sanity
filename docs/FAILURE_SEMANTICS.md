@@ -6,7 +6,21 @@ This plugin coordinates Payload writes with Sanity Asset API requests. They are 
 
 The plugin calls Sanity's Content Lake Asset API through `@sanity/client` (`client.assets.upload('image', ...)` for images and `client.assets.upload('file', ...)` for other files). Payload stores the asset reference and media document. The asset upload can succeed before Payload persistence fails, leaving an unreferenced Sanity asset.
 
-Replacing a file uploads the replacement. Cropping also uploads new cropped bytes and replaces the Payload row's `sanity.asset` reference; the row no longer points to the uncropped asset. The old Sanity asset is retained, but may become unreferenced from Payload. Deleting a Payload media row deletes only the Payload row; this plugin does not call the Sanity asset-delete API. Failed, replaced, or cropped uploads can leave assets that no Payload media document references. Retain or clean them through an operator-managed process that accounts for shared assets and Sanity references.
+Replacing a file uploads the replacement. Cropping also uploads new cropped bytes and replaces the Payload row's `sanity.asset` reference; the row no longer points to the uncropped asset. The old Sanity asset is retained, but may become unreferenced from Payload. The active replacement contains only the cropped pixels, but old assets and exposed URLs may remain accessible, so physical crop is not guaranteed secure redaction. Deleting a Payload media row deletes only the Payload row; this plugin does not call the Sanity asset-delete API. Failed, replaced, or cropped uploads can leave assets that no Payload media document references. Retain or clean them through an operator-managed process that accounts for shared assets and Sanity references.
+
+## Video poster replacement
+
+A video media document owns one active poster, its source timestamp, and the shared root-level focal
+coordinates. Poster frame seeking and canvas capture are local browser operations; no bytes are sent
+until the editor confirms **Save poster**. Finalization revalidates the owning document and source video
+asset. A stale poster request fails if the video has changed. The poster update uses a Payload update,
+so drafts, versions, access control, and normal document persistence still apply. A failed document
+write does not replace the active poster metadata.
+
+The configured transport moves the confirmed poster bytes using the poster-specific v2 operation. The
+core plugin owns authorization, claims, asset validation, and persistence. Replaced or unreferenced
+technical posters are retained: Sanity can deduplicate assets and Payload cannot fence external Sanity
+references across the Payload transaction. There is no automatic remote asset deletion.
 
 Sanity asset IDs are content-addressed, not exclusive ownership claims. Upload deduplication is opt-in with `dedupeUploads: true` and applies to creates. It rejects a duplicate Payload media create by file SHA-1; it does not establish that the Sanity asset is unused elsewhere.
 
@@ -28,7 +42,9 @@ The plugin does not remove existing `sizes` data from media documents. Existing 
 - Direct SQL and external database writes bypass Payload hooks and the guard.
 - Internal operations with `req.context.skipCloudStorage` bypass the guard.
 
-This protects Payload media rows only. It does not inspect all Sanity documents, other datasets, or external systems, and it never deletes remote assets.
+This protects Payload media rows across supported current, draft, and historical references. It does not
+inspect arbitrary URLs, every Sanity document, other datasets, or external systems, and it never deletes
+remote assets.
 
 ## Asset access and URLs
 

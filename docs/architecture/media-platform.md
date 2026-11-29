@@ -53,7 +53,7 @@ These UI items remain in scope for phase 10, not removed from the initiative.
 
 ## Current architecture baseline
 
-Verified at `v0.3.4` (`36535cda`):
+Verified on `main` at `10b595f` (`v0.3.4`, after PRs #22 and #25–#32):
 
 - `sanityStorage()` selects Payload upload collections, composes Payload's
   cloud-storage plugin, constructs the Sanity adapter, and installs media
@@ -62,22 +62,27 @@ Verified at `v0.3.4` (`36535cda`):
   uploads through its file pipeline. It hydrates asset metadata, assigns an
   optional collection folder, maps the asset to the Payload document, and
   reports sync state (`src/features/media/storage-adapter/createAdapter.ts`).
-- The default collection folder is currently `Payload`. Folder paths use
+- The default logical hierarchy is rooted at `Payload/`. Folder paths use
   `media.folder` records and weak asset references. `createIfNotExists` and
   `setIfMissing` preserve existing folder identity and do not move shared,
   deduplicated assets (`src/sanity/folders/assignSanityAssetFolder.ts`).
 - Payload owns the media document. Replacing or deleting it does not delete
   the Sanity asset. Payload crop processing uploads cropped bytes as a new
   asset; focal-only edits update Payload metadata without re-uploading.
-- The package already provides justified, grid, and native list views,
-  image/file previews, references, deletion protection, normalization, and
-  Next.js image consumers. Browser-level tests are not present in the package.
-- Baseline `bun run check` passed on the commit above. Its expected integration
-  failure-injection logs did not fail the suite.
+- The package provides justified, grid, and native list views, image/file
+  previews, access-filtered references, deletion protection, normalization,
+  and Next.js image and native video consumers.
+- PR #32 added version-aware reference protection and native restoration of
+  video, poster, focal, and editorial fields. Historical reference scans are
+  bounded and fail closed.
+- The Enhanced Media Management UI remains in implementation PR #34. Its
+  source and browser fixture are not part of this `main` baseline yet.
+- Main CI and CodeQL passed on the merged implementation PRs. See the tracker
+  for checks executed on the UI branch and remaining browser limitations.
 
-The current default folder and image/file upload split are migration-relevant:
-the target defaults apply only to future uploads. Existing assets and explicit
-folder paths remain unchanged.
+Folder defaults and the image/file upload split are migration-relevant: folder
+assignments apply only to future uploads. Existing assets and explicit folder
+paths remain unchanged.
 
 ## Target architecture
 
@@ -293,8 +298,9 @@ sanityStorage({
 })
 ```
 
-This is the target configuration. Add `poster` overrides with the video
-workstream, when poster uploads pass their role into folder resolution.
+This configuration is implemented. Poster uploads pass their role through the
+same folder resolver as ordinary assets; posters remain owned by their video
+media document and are not separate Payload records.
 
 `folders: false` disables folder assignment globally. A collection
 `folder: false` disables assignment for that collection. A category value of
@@ -307,12 +313,12 @@ effective video path plus `/_posters`. If video assignment is disabled and no
 poster override exists, poster assignment is disabled.
 
 Folder creation is lazy, idempotent, project/dataset scoped, parent-aware, and
-safe under concurrent uploads. Use deterministic bounded IDs and atomic
-`createIfNotExists` mutations. Existing folder conflicts must be observable.
-Folder assignment failure is recoverable without re-uploading the binary.
-Sanity deduplicates identical bytes; a shared asset keeps its first folder
-assignment, so category configuration cannot move or independently organize
-shared assets.
+safe under concurrent uploads. Deterministic bounded IDs and atomic
+`createIfNotExists` mutations are implemented. Existing folder conflicts are
+observable. Folder assignment failure is recoverable without re-uploading the
+binary. Sanity deduplicates identical bytes; a shared asset keeps its first
+folder assignment, so category configuration cannot move or independently
+organize shared assets.
 
 ### Video posters and focal point
 

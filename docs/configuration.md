@@ -127,14 +127,18 @@ Set `disablePayloadAccessControl: false` when generated file URLs must pass thro
 
 ## Folders
 
-`folders` accepts `false` or per-type paths for `image`, `video`, `audio`, and `file`. Defaults are
-`Payload/images`, `Payload/videos`, `Payload/audio`, and `Payload/files`. There is no documents folder.
-Collection `folder` accepts `false`, one exact path for every category, or a per-type map.
+`folders` accepts `false` or paths for `image`, `video`, `audio`, `file`, and the technical `poster` role.
+Defaults are `Payload/images`, `Payload/videos`, `Payload/audio`, `Payload/files`, and
+`Payload/videos/_posters`. There is no documents category. Collection `folder` accepts `false`, one exact
+path for every category, or a per-type map.
 `folders: false` disables assignment even when a collection sets a path. Otherwise collection overrides
 win over global overrides and defaults; category values can also be `false`.
 
 The plugin creates missing `media.folder` documents and assigns new assets through `opt.media.folder`.
-It does not move existing assets when options change or reassign a shared asset.
+A string collection folder is used as that exact path for every category. Poster paths resolve from the
+collection poster override, global poster override, then the effective video folder plus `/_posters`. If
+video folder assignment is disabled and no poster override exists, poster assignment is disabled. The
+plugin does not move existing assets when options change or reassign a shared or deduplicated asset.
 
 These folders use the `sanity-plugin-media` model, not Sanity Media Library folders. Install `sanity-plugin-media >=6.1.0` only if users need to browse the hierarchy in Sanity Studio. Uploads and CDN delivery do not require Studio.
 

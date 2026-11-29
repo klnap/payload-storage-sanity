@@ -1,6 +1,8 @@
 # @klnap/payload-storage-sanity
 
-Store Payload CMS uploads in Sanity, and browse them in a media gallery inside Payload's Admin.
+Store Payload CMS media in Sanity while Payload keeps ownership of media documents, permissions,
+relationships, drafts, versions, and editorial metadata. Sanity stores the binary assets and serves them
+through its CDN. Sanity Studio is not required.
 
 ```ts
 import { sanityStorage } from '@klnap/payload-storage-sanity'
@@ -14,26 +16,16 @@ plugins: [
 ]
 ```
 
-## Why?
+## Storage architecture
 
 Payload manages content, relationships, and media records. Sanity stores the files and delivers them
 through its CDN, including image transformations. This plugin connects the two: Payload stays the media
 workspace, and Sanity stores and serves the assets. Sanity Studio is not required.
 
-See [asset ownership and delivery](./docs/asset-lifecycle.md) for the full model.
+See [asset ownership and delivery](./docs/asset-lifecycle.md) for the full model, CDN access behavior,
+and cross-system lifecycle limits.
 
-## Features
-
-- Native Payload storage for image, video, and file uploads, to Sanity.
-- A media gallery with justified, grid, and list layouts, plus a detail view with crop, focal point, and
-  alt text.
-- Deletion protection for media still used by Payload content, with a References tab.
-- Optional duplicate-upload protection and upload size limits.
-- Optional signed webhooks and batch reconciliation for changes made in Sanity.
-- Optional Cloudflare Worker uploads that bypass the app server for browser bytes.
-- Next.js `SanityImage` and framework-independent image URLs for rendering.
-
-## Installation
+## Installation and configuration
 
 ```bash
 bun add @klnap/payload-storage-sanity
@@ -43,45 +35,86 @@ bun add @klnap/payload-storage-sanity
 npm install @klnap/payload-storage-sanity
 ```
 
-## Usage
-
-Uploads use Payload's upload input. The gallery replaces the native media list where it applies:
-
-![Media gallery with justified image tiles](./docs/assets/media-gallery.png)
-
-Choose the collections and folders to store in Sanity:
-
 ```ts
-sanityStorage({
-  projectId: process.env.SANITY_PROJECT_ID!,
-  dataset: process.env.SANITY_DATASET!,
-  token: process.env.SANITY_API_TOKEN!,
-  collections: {
-    media: { folder: 'website/images' },
-  },
-})
+import { sanityStorage } from '@klnap/payload-storage-sanity'
+
+plugins: [
+  sanityStorage({
+    projectId: process.env.SANITY_PROJECT_ID!,
+    dataset: process.env.SANITY_DATASET!,
+    token: process.env.SANITY_API_TOKEN!,
+  }),
+]
 ```
+
+Uploads use the internal Sanity transport by default. The complete options, upload limits, folder
+precedence, and database requirements are in [configuration](./docs/configuration.md).
+
+## Optional upload transports
+
+For supported browser uploads, you can configure a signed HTTP transport. The core plugin retains
+authorization and finalization; the transport moves bytes to Sanity. Use the optional
+[Cloudflare Worker](./docs/cloudflare-upload-transport.md) or implement the provider-agnostic
+[versioned HTTP protocol](./docs/configuration.md#http-upload-transport). Cloudflare is optional and is
+not storage or a CDN replacement.
+
+The Cloudflare initializer writes to `workers/payload-sanity-storage/` by default. It reuses an existing
+`workers` directory, refuses unrelated non-empty target directories, preserves customized files on
+repeated runs, and checks for Worker-name collisions.
+
+## Enhanced Media Management
+
+The Payload admin gallery keeps justified, grid, and native list layouts, view preferences, selection,
+bulk actions, filtering, pagination, and Payload permissions. Visual image and video tiles remain
+full-bleed and show a persistent media-type indicator. Other files keep file artwork and filenames.
+
+The individual media view covers images, video, audio, and files while keeping Payload's Asset and
+References workflows. See [Media admin UI](./docs/media-admin.md) for gallery, preview, crop, focal-point,
+and poster frame workflows.
+
+Images and video posters use one normalized focal point. Image crop uploads physically cropped bytes as
+a new Sanity asset and changes the active Payload reference. The old asset and any previously exposed URL
+may remain accessible; physical cropping is not guaranteed secure redaction.
+
+## Editorial lifecycle and references
+
+Payload remains responsible for drafts, versions, relationships, access control, and finalization.
+Deletion protection checks supported Payload references—including historical versions—before deleting a
+media document. The References view shows usages the current editor is allowed to read. This helps prevent
+breaking content and avoids disclosing restricted documents. See [References](./docs/references.md) and
+[failure semantics](./docs/FAILURE_SEMANTICS.md).
 
 ## Consumers
 
-Render a media document in Next.js:
+Consumers are an additional package capability. `MediaAsset` is the canonical populated media type.
+`SanityImage` and `SanityVideo` accept it directly; validation stays inside the components.
+
+Render an image or native video in Next.js:
 
 ```tsx
-import { SanityImage, type MediaAsset } from '@klnap/payload-storage-sanity/consumers/next'
+import {
+  SanityImage,
+  SanityVideo,
+  type MediaAsset,
+} from '@klnap/payload-storage-sanity/consumers/next'
 
-export function ArticleCover({ image }: { image: MediaAsset }) {
-  return <SanityImage asset={image} sizes='(max-width: 768px) 100vw, 50vw' />
+export function Hero({ media }: { media: MediaAsset }) {
+  return <SanityVideo asset={media} objectFit='cover' autoPlay muted loop playsInline />
 }
 ```
 
-Guides:
+`SanityVideo` plays the original Sanity file URL in the browser and uses the active poster when
+available. Sanity file assets do not provide adaptive streaming or guaranteed browser playback. See
+[Consumers](./docs/consumers.md) for custom CDN configuration and framework-independent URL helpers.
+
+## Detailed guides
 
 - [Storage](./docs/storage.md): collections, folders, deduplication, and size limits.
 - [Media admin UI](./docs/media-admin.md): gallery, detail view, crop, focal point, and alt text.
 - [References](./docs/references.md): the deletion guard and the References tab.
 - [Consumers](./docs/consumers.md): Next.js, custom CDN origins, and image URLs outside Next.js.
 - [Media population](./docs/media-population.md): what populated relationships return.
-- [Cloudflare upload transport](./docs/cloudflare-upload-transport.md): initialize and safely deploy the optional Worker.
+- [Cloudflare upload transport](./docs/cloudflare-upload-transport.md): initialize and safely configure the optional Worker.
 
 ## Configuration
 
