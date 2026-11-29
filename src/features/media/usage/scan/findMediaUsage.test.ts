@@ -249,8 +249,44 @@ describe('findMediaUsage', () => {
         title: 'Audit-only post',
         referenceLayer: 'version',
         versionId: 'version-8',
+        adminPath: '/admin/collections/posts/102?version=version-8',
       })
     )
+  })
+
+  test('fails closed when a relationship version scan exceeds its bound', async () => {
+    const versionedConfig = {
+      ...config,
+      collections: config.collections.map((collection) =>
+        collection.slug === 'posts' ? { ...collection, versions: true } : collection
+      ),
+    } as SanitizedConfig
+    const pages: number[] = []
+    const payload = {
+      find: async () => ({ docs: [], hasNextPage: false }),
+      findGlobal: async () => null,
+      findVersions: async ({ page }: { page: number }) => {
+        pages.push(page)
+        return {
+          docs: Array.from({ length: 200 }, (_, index) => ({
+            id: `version-${page}-${index}`,
+            parent: 'same-post',
+            version: { cover: 10 },
+          })),
+          hasNextPage: true,
+        }
+      },
+    } as unknown as Payload
+
+    await expect(
+      findMediaUsage({
+        config: versionedConfig,
+        mediaCollectionSlug: 'media',
+        mediaId: 10,
+        payload,
+      })
+    ).rejects.toThrow('Media usage version scan exceeded 5000 versions in posts')
+    expect(pages).toEqual(Array.from({ length: 26 }, (_, index) => index + 1))
   })
 
   test('finds references retained only in historical global versions', async () => {

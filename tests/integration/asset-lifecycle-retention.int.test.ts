@@ -262,6 +262,8 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       ({ version }) => version.mediaMetadata?.poster?.asset?._id === 'image-editorial-poster'
     )
     expect(posterVersion?.id).toBeTruthy()
+    const historicalSanityAssetId = posterVersion?.version?.sanity?.asset?._id
+    expect(historicalSanityAssetId).toBeTruthy()
 
     await payload.update({
       collection: 'editorial',
@@ -329,6 +331,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     ).resolves.toMatchObject({
       relatedMedia: null,
       mediaMetadata: { poster: { asset: { _id: 'image-editorial-poster' } } },
+      sanity: { asset: { _id: editorial.sanity?.asset?._id } },
     })
 
     await payload.restoreVersion({
@@ -346,6 +349,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       } as never)
     ).resolves.toMatchObject({
       relatedMedia: referencedMedia.id,
+      sanity: { asset: { _id: historicalSanityAssetId } },
       focalX: 42,
       focalY: 58,
       mediaMetadata: {

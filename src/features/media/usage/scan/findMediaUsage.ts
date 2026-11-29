@@ -57,6 +57,8 @@ const MAX_USAGE_RESULTS = 10_000
 // Rich text is scanned by walking documents. A host larger than this fails the scan (the delete is refused).
 const RICH_TEXT_PAGE_SIZE = 200
 const MAX_RICH_TEXT_SCAN_DOCS = 5_000
+const VERSION_PAGE_SIZE = 200
+const MAX_VERSION_SCAN_DOCS = 5_000
 /**
  * True when a rich text JSON value (or any nested value) holds an `upload` node or a link to the media
  * document. Unknown or pathologically deep structures count as a reference, so the delete guard fails closed.
@@ -208,6 +210,7 @@ function makeUsageEntry(
       config,
       target,
       documentId: rest.id,
+      versionId,
     }),
   }
 }
@@ -367,11 +370,12 @@ export async function findMediaUsage(args: FindMediaUsageArgs): Promise<MediaUsa
     if (target.type === 'collection' && collectionConfig?.versions) {
       let page = 1
       let hasNextPage = true
+      let scannedVersions = 0
       while (hasNextPage) {
         const found = await payload.findVersions({
           collection: target.collectionSlug as CollectionSlug,
           depth: 0,
-          limit: limitPerField,
+          limit: VERSION_PAGE_SIZE,
           page,
           pagination: true,
           locale: readLocales,
@@ -385,6 +389,13 @@ export async function findMediaUsage(args: FindMediaUsageArgs): Promise<MediaUsa
             mediaCollectionSlug
           ),
         })
+
+        scannedVersions += found.docs.length
+        if (scannedVersions > MAX_VERSION_SCAN_DOCS) {
+          throw new Error(
+            `Media usage version scan exceeded ${MAX_VERSION_SCAN_DOCS} versions in ${target.collectionSlug}`
+          )
+        }
 
         for (const versionDoc of found.docs) {
           const version = versionDoc.version as TypeWithID & Record<string, unknown>
@@ -418,11 +429,12 @@ export async function findMediaUsage(args: FindMediaUsageArgs): Promise<MediaUsa
     } else if (target.type === 'global' && globalConfig?.versions) {
       let page = 1
       let hasNextPage = true
+      let scannedVersions = 0
       while (hasNextPage) {
         const found = await payload.findGlobalVersions({
           slug: target.collectionSlug as GlobalSlug,
           depth: 0,
-          limit: limitPerField,
+          limit: VERSION_PAGE_SIZE,
           page,
           pagination: true,
           locale: readLocales,
@@ -436,6 +448,13 @@ export async function findMediaUsage(args: FindMediaUsageArgs): Promise<MediaUsa
             mediaCollectionSlug
           ),
         })
+
+        scannedVersions += found.docs.length
+        if (scannedVersions > MAX_VERSION_SCAN_DOCS) {
+          throw new Error(
+            `Media usage version scan exceeded ${MAX_VERSION_SCAN_DOCS} versions in ${target.collectionSlug}`
+          )
+        }
 
         for (const versionDoc of found.docs) {
           const version = versionDoc.version as TypeWithID & Record<string, unknown>
