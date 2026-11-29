@@ -93,6 +93,13 @@ Custom HTTP transports implement this protocol; they do not provide Payload brow
 
 The transport's `maxSizeBytes` is a hard transfer ceiling. Payload also applies configured media-type limits when issuing tickets and rechecks Sanity's actual asset size before finalization. Transport failures never fall back silently to the internal upload. No release or publication is implied by enabling this option.
 
+Direct HTTP uploads cannot be transaction-locked against a separate Sanity deletion webhook because
+the transport creates the remote asset before Payload finalization. For this reason,
+`upload.transport` cannot be combined with `sync.onDeleted: 'delete'` when a webhook is configured.
+Use the default `onDeleted: 'mark'` policy, or keep the internal upload transport when Payload-row
+deletion on Sanity asset deletion is required. Internal uploads take a content-hash advisory lock
+only when this delete webhook behavior is active.
+
 ## Collection selection
 
 Omit `collections` to discover all upload collections that have no existing storage adapter. Automatic discovery skips collections that already use another adapter.

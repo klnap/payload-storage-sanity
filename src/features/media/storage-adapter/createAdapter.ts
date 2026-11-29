@@ -39,6 +39,7 @@ export type CreateSanityAdapterArgs = {
   dataset: string
   token?: string
   dedupeUploads?: boolean
+  serializeAssetDeletion?: boolean
   transport?: UploadTransport
 }
 
@@ -81,6 +82,7 @@ export function createSanityAdapter({
   dataset,
   token,
   dedupeUploads = false,
+  serializeAssetDeletion = false,
   transport,
 }: CreateSanityAdapterArgs): Adapter {
   const credentials = { projectId, dataset, token }
@@ -116,8 +118,11 @@ export function createSanityAdapter({
           filename: slugifiedName,
         }
 
-        // Serialize uploads with Sanity deletion webhooks for the same content hash.
-        await lockSanityAssetHash(req, await hashUploadBytes(uploadFile))
+        // When delete webhooks are enabled, serialize matching internal uploads and deletion.
+        // Ordinary uploads avoid a second full-file read and a database transaction lock.
+        if (serializeAssetDeletion) {
+          await lockSanityAssetHash(req, await hashUploadBytes(uploadFile))
+        }
 
         const body = resolveSanityUploadBody(uploadFile)
         const classification = classifyMedia({

@@ -171,6 +171,16 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
     const firstCollectionSlug = configuredMediaSlugs.values().next().value
     const resolvedSync = resolveSanitySyncConfig(sync, firstCollectionSlug)
 
+    if (
+      uploadTransport &&
+      resolvedSync.webhook?.collectionSlug &&
+      resolvedSync.onDeleted === 'delete'
+    ) {
+      throw new Error(
+        'payload-storage-sanity: `sync.onDeleted: "delete"` cannot be combined with `upload.transport`; direct HTTP uploads cannot be serialized with Sanity asset deletion. Use `onDeleted: "mark"` or the internal upload transport.'
+      )
+    }
+
     if (configuredMediaSlugs.size === 0 && !resolvedSync.enabled) {
       return incomingConfig
     }
@@ -207,6 +217,9 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
                   dataset,
                   token,
                   dedupeUploads,
+                  serializeAssetDeletion:
+                    resolvedSync.webhook?.collectionSlug != null &&
+                    resolvedSync.onDeleted === 'delete',
                   transport: uploadTransport,
                 })
               : null,

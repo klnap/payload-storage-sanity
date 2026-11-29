@@ -399,7 +399,7 @@ export async function handleCloudflareUpload(
   }
   const assetId = trustedAsset(asset, claims, kind)
   if (!assetId) {
-    await cancelRequest()
+    await reader.cancel().catch(() => undefined)
     return jsonError('Sanity returned an untrusted asset response.', 502)
   }
 

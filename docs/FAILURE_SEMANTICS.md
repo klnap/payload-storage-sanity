@@ -75,6 +75,12 @@ Webhook payloads must carry the configured Sanity `projectId` and `dataset` (for
 
 Webhook handlers are safe to repeat because Sanity may retry delivery. `onDeleted: 'mark'` (default) marks media unavailable, and the row stops returning its URLs. `onDeleted: 'delete'` removes matching Payload media rows, subject to the reference guard. Neither policy deletes Sanity assets.
 
+`onDeleted: 'delete'` is rejected when a webhook and direct `upload.transport` are both enabled. An
+external transport creates its Sanity asset before Payload begins finalization, so the Payload
+transaction cannot serialize that remote write against the webhook's hash lock. Use `onDeleted:
+'mark'` with an external transport, or use internal uploads if delete-on-webhook semantics are
+required. Internal uploads are hash-locked only for that configured deletion policy.
+
 Reconcile checks batches of media rows and reports duplicate assets for operator action; it does not automatically delete duplicate Payload rows or remote assets. Reconcile is protected by `sync.access`, which defaults to the admin auth collection.
 
 ## Failures and recovery
