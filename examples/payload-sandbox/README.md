@@ -33,25 +33,11 @@ bun run dev
 
 Open <http://localhost:3000/admin>, create the first user, then upload media.
 Images, videos, audio, PDFs, and plain text are enabled. The Articles collection
-lets you try drafts, media references, and deletion protection. Local uploads
-use Sanity's internal transport by default.
+lets you try drafts, media references, and deletion protection. Uploads use
+Sanity's internal transport; the sample does not require a separate Worker.
 
 To stop the database while keeping its data, run `docker compose down`. To
 delete the sandbox database and its test data, run `docker compose down -v`.
-
-## Optional Cloudflare transport
-
-Initialize a Worker from the sandbox directory with the package CLI:
-
-```sh
-bunx payload-storage-sanity init cloudflare
-```
-
-Follow [the Cloudflare transport guide](../../docs/cloudflare-upload-transport.md)
-to configure the Worker with the same disposable Sanity project and a separate
-transport secret. Set `SANITY_UPLOAD_WORKER_URL` and `SANITY_UPLOAD_SECRET` in
-`.env.local`, restart Payload, and the admin upload transport will use the
-Worker. Leave both variables empty to use the internal transport.
 
 ## Safety and scope
 
