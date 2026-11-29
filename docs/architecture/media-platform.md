@@ -20,7 +20,7 @@ Minimal UI integration needed to validate an upload transport is in scope.
 9. Backend security review and integration verification.
 10. Enhanced Media Management UI, including gallery, media details, video
     previews and player, poster selection, and focal-point editing.
-11. Final browser verification, documentation, and release readiness.
+11. Documentation and release readiness.
 
 Do not let gallery layout, sidebar animation, preview spacing, media type icons,
 hover previews, or individual media views block storage architecture work.
@@ -53,7 +53,7 @@ These UI items remain in scope for phase 10, not removed from the initiative.
 
 ## Current architecture baseline
 
-Verified on `main` at `10b595f` (`v0.3.4`, after PRs #22 and #25–#32):
+Verified on `main` at `4d595e4` (`v0.3.4`, after PRs #22 and #25–#40):
 
 - `sanityStorage()` selects Payload upload collections, composes Payload's
   cloud-storage plugin, constructs the Sanity adapter, and installs media
@@ -75,10 +75,11 @@ Verified on `main` at `10b595f` (`v0.3.4`, after PRs #22 and #25–#32):
 - PR #32 added version-aware reference protection and native restoration of
   video, poster, focal, and editorial fields. Historical reference scans are
   bounded and fail closed.
-- The Enhanced Media Management UI remains in implementation PR #34. Its
-  source and browser fixture are not part of this `main` baseline yet.
-- Main CI and CodeQL passed on the merged implementation PRs. See the tracker
-  for checks executed on the UI branch and remaining browser limitations.
+- The Enhanced Media Management UI, including gallery layouts, media detail,
+  video previews, and poster selection, is present on `main` (PRs #34–#40).
+- UI testing is intentionally excluded by project policy. Do not add UI/browser
+  verification as a completion or release-readiness gate. CI retains business,
+  integration, package, Worker, security, and CodeQL checks.
 
 Folder defaults and the image/file upload split are migration-relevant: folder
 assignments apply only to future uploads. Existing assets and explicit folder
@@ -448,9 +449,9 @@ The tracker is authoritative for status and evidence. Completion requires:
 - Technical posters stay out of Payload selection surfaces; optional Sanity
   tag exclusion filters only proven-exclusive posters. Cleanup deletes only
   proven-exclusive obsolete posters; uncertain cases retain assets.
-- Gallery/detail behavior is verified in a real Payload browser fixture for
-  geometry, resizing, light/dark mode, selection, keyboard access, and video
-  interactions.
+- Admin UI features are implemented in source. UI rendering, visual behavior,
+  layout, themes, and interactions are intentionally not tested by project
+  policy and are not release-readiness blockers.
 - Crop, references, access control, drafts, versions, custom CDN, normalization,
   and existing consumer exports pass regression tests.
 - Packed consumers install from the actual tarball, including Worker and
