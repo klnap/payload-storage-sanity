@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
 const admin = { email: 'admin@fixture.test', password: 'fixture-admin-password-1' }
 
@@ -187,7 +187,7 @@ test('media detail keeps its preview inside the main content bounds', async ({
 }, testInfo) => {
   await signIn(page)
   await openMedia(page)
-  await page.getByRole('link', { name: /Edit fixture-1\.png/i }).click()
+  await page.getByRole('link', { name: 'Edit 1', exact: true }).click()
   await expect(page.getByRole('heading', { name: /fixture-1\.png/i })).toBeVisible()
 
   const image = page.locator('main img').first()

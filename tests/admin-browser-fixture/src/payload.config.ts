@@ -30,7 +30,10 @@ export default buildConfig(
       {
         slug: 'media',
         upload: { disableLocalStorage: true },
-        admin: { useAsTitle: 'filename' },
+        admin: {
+          useAsTitle: 'filename',
+          pagination: { defaultLimit: 25, limits: [10, 25, 50] },
+        },
         access: { read: () => true },
         fields: [{ name: 'caption', type: 'text' }],
       },
