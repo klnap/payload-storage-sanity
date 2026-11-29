@@ -15,6 +15,6 @@ export default defineConfig({
   },
   use: {
     baseURL: process.env.FIXTURE_URL ?? 'http://localhost:3100',
-    trace: 'retain-on-failure',
+    trace: 'on',
   },
 })

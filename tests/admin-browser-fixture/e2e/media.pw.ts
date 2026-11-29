@@ -73,9 +73,15 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   await expect(tiles).toHaveCount(12)
   await page.screenshot({ path: testInfo.outputPath('media-gallery.png'), fullPage: true })
 
+  await page.setViewportSize({ width: 740, height: 900 })
   const menu = page.getByRole('button', { name: /^(open|close) menu$/i })
   await expect(menu).toBeVisible()
+  const previousLabel = (await menu.getAttribute('aria-label'))?.toLowerCase()
   await menu.click()
+  await expect(menu).toHaveAttribute(
+    'aria-label',
+    previousLabel === 'open menu' ? 'Close menu' : 'Open menu'
+  )
   const frames = await page.evaluate(async () => {
     const results = document.querySelector('[aria-label="Media results"]')
     if (!results) throw new Error('Media results are missing')
