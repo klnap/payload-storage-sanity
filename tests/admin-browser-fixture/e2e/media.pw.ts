@@ -373,8 +373,17 @@ test('audio and file details show filenames and type artwork', async ({ page }) 
   }
 })
 
-test('poster seeking and cancellation do not upload before explicit save', async ({ page }) => {
+test('poster selection defers upload until save and retries a failed save', async ({ page }) => {
   const posterRequests: string[] = []
+  let failFirstPosterWrite = true
+  await page.route('**/api/media/*/poster', async (route) => {
+    if (route.request().method() === 'POST' && failFirstPosterWrite) {
+      failFirstPosterWrite = false
+      await route.fulfill({ status: 500, body: 'fixture poster failure' })
+      return
+    }
+    await route.continue()
+  })
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.endsWith('/poster')) posterRequests.push(request.url())
   })
@@ -418,6 +427,20 @@ test('poster seeking and cancellation do not upload before explicit save', async
   await expect(savePoster).toBeVisible()
   expect(posterRequests).toHaveLength(0)
 
+  const failedPosterResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith('/poster') && response.request().method() === 'POST'
+  )
+  await savePoster.click()
+  const failedResponse = await failedPosterResponse
+  expect(failedResponse.status()).toBe(500)
+  await expect(page.locator('span[role="alert"]')).toHaveText('Poster save failed (500).')
+  await expect(savePoster).toBeVisible()
+  await expect(
+    page.getByText(`Poster frame selected at ${selectedTime.toFixed(2)}s.`)
+  ).toBeVisible()
+  expect(posterRequests).toHaveLength(1)
+
   const posterResponse = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname.endsWith('/poster') && response.request().method() === 'POST'
@@ -428,6 +451,6 @@ test('poster seeking and cancellation do not upload before explicit save', async
   expect(response.ok(), `poster endpoint returned ${response.status()}: ${responseBody}`).toBe(true)
   const requestHeaders = await response.request().allHeaders()
   expect(Number(requestHeaders['x-sanity-poster-timestamp'])).toBeLessThanOrEqual(5)
-  expect(posterRequests).toHaveLength(1)
+  expect(posterRequests).toHaveLength(2)
   await expect(page.getByRole('button', { name: 'Save poster' })).toHaveCount(0)
 })
