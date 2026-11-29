@@ -1,14 +1,15 @@
 import type { Field, PayloadRequest } from 'payload'
 import type { MediaType } from '@/core/config'
+import {
+  isNativeMediaRestore,
+  isTrustedUpstreamWrite,
+} from '@/features/media/internalRequestMarkers'
 
-/** Set on `req.context` by plugin-owned writes that must set `sanity.asset` with `overrideAccess: false`. */
-export const SANITY_UPSTREAM_WRITE_CONTEXT_KEY = 'sanityUpstreamWrite' as const
 export const SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY = 'sanityPosterSourceAssetId' as const
 
 /** Client REST/Local writes (`overrideAccess: false`) cannot set `sanity.asset`; the plugin's own writes can. */
 const isSanityUpstreamWrite = ({ req }: { req: PayloadRequest }): boolean =>
-  req.context?.[SANITY_UPSTREAM_WRITE_CONTEXT_KEY] === true ||
-  req.context?.isRestoringVersion === true
+  isTrustedUpstreamWrite(req) || isNativeMediaRestore(req)
 
 /** Upstream Sanity asset document — only Sanity persistence key (`sanity.asset` JSON). */
 export const sanityAssetJsonGroup = (): Field => ({

@@ -7,6 +7,7 @@ import {
   mergeSanityGroupOnUpdate,
 } from '@/features/media/document'
 import { SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY } from '@/features/media/fields'
+import { isNativeMediaRestore } from '@/features/media/internalRequestMarkers'
 import { lockMediaRow } from '@/features/media/lifecycle/asset-lock/mediaRowLock'
 import {
   isCloudStorageUpstreamMetadataUpdate,
@@ -25,8 +26,7 @@ export function createSanityMediaPersistUpstreamBeforeChangeHook(
       return data
     }
 
-    if (req.context?.isRestoringVersion) {
-      req.context.skipCloudStorage = true
+    if (isNativeMediaRestore(req)) {
       return data
     }
 

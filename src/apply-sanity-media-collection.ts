@@ -13,6 +13,10 @@ import {
 } from '@/core/config'
 import { SANITY_ADMIN_THUMBNAIL_WIDTH, sanityAdminThumbnail } from '@/features/media/cdn'
 import {
+  clearNativeMediaRestoreAfterOperation,
+  markNativeMediaRestoreBeforeOperation,
+} from '@/features/media/internalRequestMarkers'
+import {
   createSanityMediaAfterReadHook,
   createSanityMediaBeforeChangeHook,
   createSanityMediaEnsureCropSourceUrlBeforeOperationHook,
@@ -328,6 +332,7 @@ export function applySanityStorageToMediaCollection(
       hooks: {
         ...nextCollection.hooks,
         beforeOperation: [
+          markNativeMediaRestoreBeforeOperation,
           createSanityMediaBulkDeleteBeforeOperationHook(),
           createSanityMediaEnsureCropSourceUrlBeforeOperationHook({ cdnBaseUrl }),
           ...(nextCollection.hooks?.beforeOperation ?? []),
@@ -340,6 +345,10 @@ export function applySanityStorageToMediaCollection(
           createSanityMediaBeforeChangeHook({ localizedAltGroup }),
           ...(nextCollection.hooks?.beforeChange ?? []),
           createSanityMediaPersistUpstreamBeforeChangeHook(slug),
+        ],
+        afterOperation: [
+          ...(nextCollection.hooks?.afterOperation ?? []),
+          clearNativeMediaRestoreAfterOperation,
         ],
       },
     }

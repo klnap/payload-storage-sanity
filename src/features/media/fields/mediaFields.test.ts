@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
-  SANITY_UPSTREAM_WRITE_CONTEXT_KEY,
   sanityAssetJsonGroup,
   sanityMediaMetadataGroup,
   sanityMediaSyncFields,
 } from '@/features/media/fields/mediaFields'
+import {
+  markNativeMediaRestore,
+  withTrustedUpstreamWrite,
+} from '@/features/media/internalRequestMarkers'
 
 type AccessFn = (args: { req: { context?: Record<string, unknown> } }) => boolean
 
@@ -23,45 +26,53 @@ describe('sanityAssetJsonGroup access', () => {
     expect(access.create({ req: { context: {} } })).toBe(false)
     expect(access.update({ req: { context: {} } })).toBe(false)
     expect(access.update({ req: { context: { skipCloudStorage: true } } })).toBe(false)
+    expect(access.update({ req: { context: { sanityUpstreamWrite: true } } })).toBe(false)
   })
 
-  test('allows updates only for plugin writes and Payload version restoration', () => {
+  test('allows updates only during plugin writes and native Payload version restoration', async () => {
     const access = sanityGroupAccess()
-    const req = { context: { [SANITY_UPSTREAM_WRITE_CONTEXT_KEY]: true } }
+    const req = { context: { sanityUpstreamWrite: true } }
 
-    expect(access.update({ req })).toBe(true)
+    await withTrustedUpstreamWrite(req as never, async () => {
+      expect(access.update({ req })).toBe(true)
+    })
     expect(access.create({ req })).toBe(false)
-    expect(access.update({ req: { context: { isRestoringVersion: true } } })).toBe(true)
-    expect(access.create({ req: { context: { isRestoringVersion: true } } })).toBe(false)
+    const restoreReq = { context: { isRestoringVersion: true } }
+    expect(access.update({ req: restoreReq })).toBe(false)
+    markNativeMediaRestore(restoreReq as never)
+    expect(access.update({ req: restoreReq })).toBe(true)
+    expect(access.create({ req: restoreReq })).toBe(false)
     expect(access.update({ req: { context: { isRestoringVersion: false } } })).toBe(false)
   })
 })
 
 describe('sanityMediaSyncFields access', () => {
-  test('client update with sync.status is stripped; only the upstream write flag may set it', () => {
+  test('client update with sync.status is stripped; only a trusted plugin write may set it', async () => {
     const field = sanityMediaSyncFields() as unknown as {
       access: { create: AccessFn; update: AccessFn }
     }
 
     expect(field.access.create({ req: { context: {} } })).toBe(false)
     expect(field.access.update({ req: { context: {} } })).toBe(false)
-    expect(
-      field.access.update({ req: { context: { [SANITY_UPSTREAM_WRITE_CONTEXT_KEY]: true } } })
-    ).toBe(true)
+    const req = { context: { sanityUpstreamWrite: true } }
+    await withTrustedUpstreamWrite(req as never, async () => {
+      expect(field.access.update({ req })).toBe(true)
+    })
   })
 })
 
 describe('sanityMediaMetadataGroup access', () => {
-  test('denies client writes and permits plugin writes', () => {
+  test('denies client writes and permits plugin writes', async () => {
     const field = sanityMediaMetadataGroup() as unknown as {
       access: { create: AccessFn; update: AccessFn }
     }
 
     expect(field.access.create({ req: { context: {} } })).toBe(false)
     expect(field.access.update({ req: { context: {} } })).toBe(false)
-    expect(
-      field.access.update({ req: { context: { [SANITY_UPSTREAM_WRITE_CONTEXT_KEY]: true } } })
-    ).toBe(true)
+    const req = { context: { sanityUpstreamWrite: true } }
+    await withTrustedUpstreamWrite(req as never, async () => {
+      expect(field.access.update({ req })).toBe(true)
+    })
   })
 
   test('stores a poster image and source timestamp under the video metadata group', () => {
