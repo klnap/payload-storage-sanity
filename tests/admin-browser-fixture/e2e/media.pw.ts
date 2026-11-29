@@ -28,9 +28,7 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('gallery layouts expose all seeded media with non-overlapping measurable tiles', async ({
-  page,
-}) => {
+test('gallery layouts stay measurable through sidebar animation', async ({ page }, testInfo) => {
   await signIn(page)
   await openMedia(page)
 
@@ -71,9 +69,89 @@ test('gallery layouts expose all seeded media with non-overlapping measurable ti
   await expect(tiles.first()).toBeVisible()
   await layout.getByRole('button', { name: 'List' }).click()
   await expect(page.locator('tbody tr')).toHaveCount(12)
+  await layout.getByRole('button', { name: 'Justified' }).click()
+  await expect(tiles).toHaveCount(12)
+  await page.screenshot({ path: testInfo.outputPath('media-gallery.png'), fullPage: true })
+
+  const menu = page.getByRole('button', { name: /^(open|close) menu$/i })
+  await expect(menu).toBeVisible()
+  await menu.click()
+  const frames = await page.evaluate(async () => {
+    const results = document.querySelector('[aria-label="Media results"]')
+    if (!results) throw new Error('Media results are missing')
+    const samples: Array<{
+      rows: number[]
+      results: { left: number; right: number }
+      tiles: Array<{ left: number; right: number; top: number; bottom: number }>
+    }> = []
+    const start = performance.now()
+    while (performance.now() - start < 800) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      const resultsRect = results.getBoundingClientRect()
+      const rows = Array.from(results.children).flatMap((row) => {
+        const list = row.querySelector(':scope > ul')
+        return list ? [Array.from(list.children).length] : []
+      })
+      const tiles = Array.from(results.querySelectorAll('a[aria-label^="Edit "]')).map((tile) => {
+        const rect = tile.getBoundingClientRect()
+        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
+      })
+      samples.push({ rows, results: { left: resultsRect.left, right: resultsRect.right }, tiles })
+    }
+    return samples
+  })
+
+  expect(frames.length).toBeGreaterThan(10)
+  const rowCounts = frames.map(({ rows }) => rows.length)
+  let previousDirection = 0
+  let directionChanges = 0
+  for (let index = 1; index < rowCounts.length; index += 1) {
+    const direction = Math.sign(rowCounts[index]! - rowCounts[index - 1]!)
+    if (direction && previousDirection && direction !== previousDirection) directionChanges += 1
+    if (direction) previousDirection = direction
+  }
+  expect(
+    directionChanges,
+    'row composition should not oscillate during one sidebar transition'
+  ).toBeLessThanOrEqual(1)
+
+  let largestStep = 0
+  for (let frameIndex = 0; frameIndex < frames.length; frameIndex += 1) {
+    const frame = frames[frameIndex]!
+    expect(frame.tiles).toHaveLength(12)
+    for (let index = 0; index < frame.tiles.length; index += 1) {
+      const tile = frame.tiles[index]!
+      expect(tile.left).toBeGreaterThanOrEqual(frame.results.left - 1)
+      expect(tile.right).toBeLessThanOrEqual(frame.results.right + 1)
+      for (let other = index + 1; other < frame.tiles.length; other += 1) {
+        const next = frame.tiles[other]!
+        const overlaps =
+          tile.left < next.right &&
+          tile.right > next.left &&
+          tile.top < next.bottom &&
+          tile.bottom > next.top
+        expect(overlaps, `painted frame ${frameIndex}: tiles ${index} and ${other} overlap`).toBe(
+          false
+        )
+      }
+      if (frameIndex > 0) {
+        const prior = frames[frameIndex - 1]!.tiles[index]!
+        largestStep = Math.max(
+          largestStep,
+          Math.abs(tile.left - prior.left),
+          Math.abs(tile.top - prior.top),
+          Math.abs(tile.right - prior.right),
+          Math.abs(tile.bottom - prior.bottom)
+        )
+      }
+    }
+  }
+  expect(largestStep, 'tiles should not make a large painted-frame jump').toBeLessThan(500)
 })
 
-test('media detail keeps its preview inside the main content bounds', async ({ page }) => {
+test('media detail keeps its preview inside the main content bounds', async ({
+  page,
+}, testInfo) => {
   await signIn(page)
   await openMedia(page)
   await page.getByRole('link', { name: /Edit fixture-1\.png/i }).click()
@@ -91,4 +169,5 @@ test('media detail keeps its preview inside the main content bounds', async ({ p
   expect(geometry).not.toBeNull()
   expect(geometry!.left).toBeGreaterThan(geometry!.mainLeft)
   expect(geometry!.right).toBeLessThan(geometry!.mainRight)
+  await page.screenshot({ path: testInfo.outputPath('media-detail.png'), fullPage: true })
 })
