@@ -46,10 +46,9 @@ flowchart TD
 
 ## Integration status
 
-PR #22, PRs #25–#42 are merged; security remediation PR #43 has passing
-required checks and awaits protected-branch integration. The last recorded package release gate
+PR #22, PRs #25–#43 are merged. The last recorded package release gate
 passed with repository-pinned Bun 1.4.5. UI testing is intentionally excluded
 by project policy and is not a completion or release-readiness gate. The package
 test command skips `.test.tsx` component suites; the dedicated UI browser CI job
-and its fixture are also removed. Keep release
-PR #24 open and unpublished.
+and its fixture are also removed. Release PR #24 is closed and unpublished;
+no release was merged or published as part of this audit.
