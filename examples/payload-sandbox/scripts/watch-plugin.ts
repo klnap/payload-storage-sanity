@@ -1,7 +1,9 @@
 import { watch } from 'node:fs'
 import { resolve } from 'node:path'
+import { syncPluginDist } from './sync-plugin-dist'
 
-const repositoryRoot = resolve(import.meta.dir, '../../..')
+const sandboxDir = resolve(import.meta.dir, '..')
+const repositoryRoot = resolve(sandboxDir, '../..')
 const source = resolve(repositoryRoot, 'src')
 let rebuildTimer: ReturnType<typeof setTimeout> | undefined
 let building = false
@@ -26,6 +28,8 @@ async function rebuild() {
     const exitCode = await child.exited
     if (exitCode !== 0) {
       process.stderr.write(`[sandbox] Plugin rebuild failed (exit code ${exitCode}).\n`)
+    } else {
+      await syncPluginDist(repositoryRoot, sandboxDir)
     }
   } while (rebuildRequested)
   building = false

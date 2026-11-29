@@ -14,7 +14,7 @@
     "setup": "bun run generate:importmap && bun run generate:types"
   },
   "dependencies": {
-    "@klnap/payload-storage-sanity": "link:../..",
+    "@klnap/payload-storage-sanity": "file:../..",
     "@payloadcms/db-postgres": "3.94.1",
     "@payloadcms/next": "3.94.1",
     "@payloadcms/richtext-lexical": "3.94.1",

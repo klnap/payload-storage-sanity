@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
+import { syncPluginDist } from './sync-plugin-dist'
 
-const sandboxDir = import.meta.dir.replaceAll('\\', '/')
+const sandboxDir = resolve(import.meta.dir, '..')
 const repositoryRoot = resolve(sandboxDir, '../..')
 
 async function run(label: string, command: string[], cwd: string) {
@@ -20,6 +21,7 @@ async function run(label: string, command: string[], cwd: string) {
 
 try {
   await run('Build the local plugin package', ['bun', 'run', 'build'], repositoryRoot)
+  await syncPluginDist(repositoryRoot, sandboxDir)
   await run(
     'Start PostgreSQL in Docker and wait until it is healthy',
     ['docker', 'compose', 'up', '-d', '--wait', '--wait-timeout', '90', 'postgres'],
