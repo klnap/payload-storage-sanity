@@ -53,7 +53,7 @@ These UI items remain in scope for phase 10, not removed from the initiative.
 
 ## Current architecture baseline
 
-Verified on `main` at `dd0d320` (`v0.3.4`, after PRs #22, #25–#44; release PR #45 proposes `0.4.0` and remains unmerged):
+Verified on `main` at `65f1ca6` (`v0.3.4`, after PR #46 and PRs #22, #25–#44; release PR #45 proposes `0.4.0` and remains unmerged):
 
 - `sanityStorage()` selects Payload upload collections, composes Payload's
   cloud-storage plugin, constructs the Sanity adapter, and installs media
@@ -77,6 +77,9 @@ Verified on `main` at `dd0d320` (`v0.3.4`, after PRs #22, #25–#44; release PR 
   bounded and fail closed.
 - The Enhanced Media Management UI, including gallery layouts, media detail,
   video previews, and poster selection, is present on `main` (PRs #34–#40).
+- The Cloudflare initializer uses the paginated Workers Scripts search API;
+  external direct uploads cannot be combined with delete-on-webhook sync,
+  and ordinary internal uploads avoid the deletion-only hash-lock pass (PR #46).
 - Caller-supplied request context is not trusted for version-restore field
   writes or reference-protection bypasses; request-local plugin markers authorize
   only the corresponding internal operations.
