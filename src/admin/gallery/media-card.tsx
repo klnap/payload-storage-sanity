@@ -1,7 +1,7 @@
 import { Button } from '@base-ui/react/button'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { CheckboxInput, Link } from '@payloadcms/ui'
-import { useId, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { tv } from 'tailwind-variants/lite'
 import { FileTypeIcon } from '../file-type/FileTypeIcon'
 import { justifiedRatio, maxTileWidth, type TileSize, targetHeight, tileRatio } from './justified'
@@ -137,25 +137,142 @@ type Props = {
   onActivate?: () => void
   selection?: { checked: boolean; disabled: boolean; toggle: () => void }
   size?: TileSize
+  previewing?: boolean
+  onPreviewEnter?: () => void
+  onPreviewLeave?: () => void
 }
 
-export function MediaCard({ media, href, layout, onActivate, selection, size }: Props) {
+export function MediaCard({
+  media,
+  href,
+  layout,
+  onActivate,
+  selection,
+  size,
+  previewing,
+  onPreviewEnter,
+  onPreviewLeave,
+}: Props) {
   const checkboxLabelId = useId()
+  const [hoverPreviewAllowed, setHoverPreviewAllowed] = useState(false)
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const [previewFinished, setPreviewFinished] = useState(false)
+  const stopTimer = useRef<number | undefined>(undefined)
+  const previewVideo = useRef<HTMLVideoElement>(null)
+  const pendingSeekPlay = useRef<{ video: HTMLVideoElement; listener: () => void } | undefined>(
+    undefined
+  )
+  const clearPreview = useCallback(() => {
+    if (stopTimer.current !== undefined) window.clearTimeout(stopTimer.current)
+    stopTimer.current = undefined
+    const pending = pendingSeekPlay.current
+    if (pending) {
+      pending.video.removeEventListener('seeked', pending.listener)
+      pendingSeekPlay.current = undefined
+    }
+    previewVideo.current?.pause()
+    previewVideo.current = null
+  }, [])
+  useEffect(() => {
+    const hover = window.matchMedia('(hover: hover) and (pointer: fine)')
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setHoverPreviewAllowed(hover.matches && !reduced.matches)
+    update()
+    hover.addEventListener('change', update)
+    reduced.addEventListener('change', update)
+    return () => {
+      clearPreview()
+      hover.removeEventListener('change', update)
+      reduced.removeEventListener('change', update)
+    }
+  }, [clearPreview])
+  useLayoutEffect(() => {
+    if (!previewing) clearPreview()
+    if (previewing) setPreviewFinished(false)
+    return clearPreview
+  }, [clearPreview, previewing])
   const styles = card({ layout, selected: selection?.checked, disabled: selection?.disabled })
   const ratio = layout === 'justified' ? justifiedRatio(media.ratio) : tileRatio(media.ratio)
   // Files are identified without hover, so their filename is always visible.
   const name = media.format ? `${media.label}, ${media.format}` : media.label
+  const stopPreview = () => {
+    clearPreview()
+    onPreviewLeave?.()
+  }
   const content = (
     <>
       <Preview
         extension={media.extension}
         family={media.family}
-        fit={layout === 'grid' ? 'cover' : 'contain'}
+        fit='cover'
         key={media.thumbnail}
         kind={media.kind}
         lqip={media.lqip}
-        src={media.thumbnail}
+        src={media.kind === 'video' ? media.poster : media.thumbnail}
       />
+      {media.kind === 'video' &&
+      previewing &&
+      !previewFinished &&
+      hoverPreviewAllowed &&
+      !previewFailed &&
+      media.videoUrl ? (
+        <video
+          aria-hidden='true'
+          className='kmg:absolute kmg:inset-0 kmg:z-[1] kmg:size-full kmg:object-cover'
+          key={media.videoUrl}
+          muted
+          onError={() => setPreviewFailed(true)}
+          onLoadedMetadata={(event) => {
+            const video = event.currentTarget
+            if (video.getAttribute('src') !== media.videoUrl) return
+            previewVideo.current = video
+            const play = () => {
+              if (
+                !video.isConnected ||
+                previewVideo.current !== video ||
+                !previewing ||
+                video.getAttribute('src') !== media.videoUrl
+              )
+                return
+              if (pendingSeekPlay.current?.video === video) pendingSeekPlay.current = undefined
+              void video.play().catch(() => setPreviewFailed(true))
+              stopTimer.current = window.setTimeout(() => {
+                clearPreview()
+                setPreviewFinished(true)
+              }, 2200)
+            }
+            if (media.posterTimestamp && Number.isFinite(video.duration)) {
+              try {
+                const seek = Math.min(media.posterTimestamp, Math.max(0, video.duration - 0.1))
+                if (seek > 0.05) {
+                  const listener = () => {
+                    video.removeEventListener('seeked', listener)
+                    if (pendingSeekPlay.current?.video === video) {
+                      pendingSeekPlay.current = undefined
+                    }
+                    play()
+                  }
+                  pendingSeekPlay.current = { video, listener }
+                  video.addEventListener('seeked', listener, { once: true })
+                  video.currentTime = seek
+                } else play()
+              } catch {}
+            } else play()
+          }}
+          playsInline
+          poster={media.poster}
+          preload='metadata'
+          src={media.videoUrl}
+        />
+      ) : null}
+      <span
+        aria-label={`${media.kind} media`}
+        className='kmg:pointer-events-none kmg:absolute kmg:right-2 kmg:top-2 kmg:z-10 kmg:grid kmg:size-7 kmg:place-items-center kmg:rounded-full kmg:bg-black/75 kmg:text-white kmg:shadow'
+        role='img'
+        title={media.kind}
+      >
+        <FileTypeIcon family={media.family} extension={media.extension} className='kmg:size-4' />
+      </span>
       {media.kind !== 'image' && <FileFooter className={styles.footer()} label={media.label} />}
     </>
   )
@@ -165,6 +282,8 @@ export function MediaCard({ media, href, layout, onActivate, selection, size }: 
       className={styles.tile({
         class: layout === 'justified' && !size ? 'kmg:max-w-[85%]' : undefined,
       })}
+      onPointerEnter={hoverPreviewAllowed ? onPreviewEnter : undefined}
+      onPointerLeave={stopPreview}
       style={
         layout === 'justified'
           ? (size ?? { width: Math.min(maxTileWidth, targetHeight * ratio), aspectRatio: ratio })

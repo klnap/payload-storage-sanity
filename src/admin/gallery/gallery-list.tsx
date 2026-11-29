@@ -17,7 +17,7 @@ import { formatAdminURL } from 'payload/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { tv } from 'tailwind-variants/lite'
 import { GalleryControls, type GalleryView, isGalleryView } from './gallery-controls'
-import { justify } from './justified'
+import { justifyRows, type TileSize } from './justified'
 import { presentMedia } from './media'
 import { type GalleryLayout, MediaCard } from './media-card'
 
@@ -25,7 +25,7 @@ const results = tv({
   base: 'kmg:m-0 kmg:w-full kmg:list-none kmg:p-0',
   variants: {
     layout: {
-      justified: 'kmg:flex kmg:flex-wrap kmg:items-start kmg:gap-[4px]',
+      justified: 'kmg:flex kmg:flex-col kmg:gap-[4px]',
       grid: 'kmg:grid kmg:grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] kmg:gap-[4px]',
     },
   },
@@ -97,8 +97,10 @@ function GalleryResults({
   collectionSlug,
   enableRowSelections,
   layout,
+  cdnBaseUrl,
 }: Pick<ListViewClientProps, 'collectionSlug' | 'enableRowSelections'> & {
   layout: GalleryLayout
+  cdnBaseUrl?: string
 }) {
   const { data, collectionSlug: querySlug } = useListQuery()
   const { config } = useConfig()
@@ -113,10 +115,10 @@ function GalleryResults({
       (docs ?? []).flatMap((doc) => {
         const { id } = doc
         return typeof id === 'string' || typeof id === 'number'
-          ? [{ id, doc, media: presentMedia(doc, code) }]
+          ? [{ id, doc, media: presentMedia(doc, code, cdnBaseUrl) }]
           : []
       }),
-    [docs, code]
+    [docs, code, cdnBaseUrl]
   )
 
   const [width, setWidth] = useState(0)
@@ -128,16 +130,32 @@ function GalleryResults({
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  const sizes = useMemo(
+  const rows = useMemo(
     () =>
       layout === 'justified'
-        ? justify(
+        ? justifyRows(
             items.map(({ media }) => media.ratio),
             width
           )
         : [],
     [items, layout, width]
   )
+  const rowItems = useMemo(() => {
+    let next = 0
+    return rows.map((row) => row.map((size) => ({ item: items[next++], size })))
+  }, [items, rows])
+  const [activePreviewId, setActivePreviewId] = useState<string>()
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const previousLayout = useRef(layout)
+
+  useEffect(() => () => clearTimeout(previewTimer.current), [])
+  useEffect(() => {
+    if (previousLayout.current === layout) return
+    previousLayout.current = layout
+    clearTimeout(previewTimer.current)
+    previewTimer.current = undefined
+    setActivePreviewId(undefined)
+  }, [layout])
 
   if (!data || !isGalleryQueryReady(querySlug, collectionSlug))
     return (
@@ -146,59 +164,88 @@ function GalleryResults({
       </div>
     )
 
+  const renderCard = (item: (typeof items)[number], size?: TileSize) => {
+    const { id, doc, media } = item
+    const editor: unknown = doc._userEditing
+    const locked =
+      doc._isLocked === true &&
+      !!editor &&
+      typeof editor === 'object' &&
+      'id' in editor &&
+      editor.id !== user?.id
+    const href = isInDrawer
+      ? undefined
+      : formatAdminURL({
+          adminRoute: config.routes.admin,
+          path: `/collections/${collectionSlug}/${encodeURIComponent(String(id))}`,
+        })
+
+    return (
+      <MediaCard
+        href={href}
+        key={id}
+        layout={layout}
+        media={media}
+        onActivate={
+          isInDrawer && onSelect
+            ? () => onSelect({ collectionSlug, doc, docID: String(id) })
+            : undefined
+        }
+        onPreviewEnter={
+          media.kind === 'video' && media.videoUrl
+            ? () => {
+                clearTimeout(previewTimer.current)
+                previewTimer.current = setTimeout(() => setActivePreviewId(String(id)), 350)
+              }
+            : undefined
+        }
+        onPreviewLeave={() => {
+          clearTimeout(previewTimer.current)
+          previewTimer.current = undefined
+          setActivePreviewId(undefined)
+        }}
+        previewing={activePreviewId === String(id)}
+        selection={
+          canSelectMany
+            ? {
+                checked: selected.get(id) === true,
+                disabled: locked,
+                toggle: () => setSelection(id),
+              }
+            : undefined
+        }
+        size={size}
+      />
+    )
+  }
+
   return (
     <ul
       aria-label='Media results'
       className={results({ layout })}
       ref={layout === 'justified' ? observe : undefined}
     >
-      {items.map(({ id, doc, media }, index) => {
-        const editor: unknown = doc._userEditing
-        const locked =
-          doc._isLocked === true &&
-          !!editor &&
-          typeof editor === 'object' &&
-          'id' in editor &&
-          editor.id !== user?.id
-        const href = isInDrawer
-          ? undefined
-          : formatAdminURL({
-              adminRoute: config.routes.admin,
-              path: `/collections/${collectionSlug}/${encodeURIComponent(String(id))}`,
-            })
-
-        return (
-          <MediaCard
-            href={href}
-            key={id}
-            layout={layout}
-            media={media}
-            onActivate={
-              isInDrawer && onSelect
-                ? () => onSelect({ collectionSlug, doc, docID: String(id) })
-                : undefined
-            }
-            selection={
-              canSelectMany
-                ? {
-                    checked: selected.get(id) === true,
-                    disabled: locked,
-                    toggle: () => setSelection(id),
-                  }
-                : undefined
-            }
-            size={sizes[index]}
-          />
-        )
-      })}
+      {layout === 'justified'
+        ? rowItems.map((row, index) => (
+            <li className='kmg:m-0 kmg:list-none kmg:p-0' key={index} role='none'>
+              <ul
+                className='kmg:m-0 kmg:flex kmg:flex-nowrap kmg:items-start kmg:gap-[4px] kmg:list-none kmg:p-0'
+                role='none'
+              >
+                {row.map(({ item, size }) => renderCard(item, size))}
+              </ul>
+            </li>
+          ))
+        : items.map((item) => renderCard(item))}
     </ul>
   )
 }
 
 export function GalleryList({
   hasCustomDocumentLinks,
+  cdnBaseUrl,
   ...props
-}: ListViewClientProps & { hasCustomDocumentLinks?: boolean }) {
+}: ListViewClientProps & { hasCustomDocumentLinks?: boolean; cdnBaseUrl?: string }) {
   const { isGroupingBy } = useListQuery()
   const { isInDrawer } = useListDrawerContext()
   const enabled =
@@ -246,6 +293,7 @@ export function GalleryList({
             collectionSlug={props.collectionSlug}
             enableRowSelections={props.enableRowSelections}
             layout={view}
+            cdnBaseUrl={cdnBaseUrl}
           />
         )
       }
