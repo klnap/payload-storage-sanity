@@ -31,7 +31,9 @@ The command builds the local plugin, starts PostgreSQL in Docker Desktop and
 waits for it to become healthy, generates the Payload import map and types, then
 starts Payload/Next.js on the host. Docker runs only PostgreSQL; the local app
 connects through `127.0.0.1:5433`. Open <http://localhost:3000/admin>, create
-the first user, then upload media.
+the first user, then upload media. The sandbox links the plugin checkout
+directly and watches `src`; saving package source or style changes rebuilds the
+package so Next.js can refresh the running preview.
 Images, videos, audio, PDFs, and plain text are enabled. The Articles collection
 lets you try drafts, media references, and deletion protection. Uploads use
 Sanity's internal transport; the sample does not require a separate Worker.

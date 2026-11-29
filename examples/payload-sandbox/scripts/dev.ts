@@ -26,7 +26,25 @@ try {
     sandboxDir
   )
   await run('Generate the Payload import map and types', ['bun', 'run', 'setup'], sandboxDir)
-  await run('Start Payload locally', ['bun', 'run', 'dev:local'], sandboxDir)
+  process.stdout.write('\n[sandbox] Start the live plugin watcher and Payload locally\n')
+  const watcher = Bun.spawn(['bun', 'scripts/watch-plugin.ts'], {
+    cwd: sandboxDir,
+    stdin: 'inherit',
+    stdout: 'inherit',
+    stderr: 'inherit',
+  })
+  const app = Bun.spawn(['bun', 'run', 'dev:local'], {
+    cwd: sandboxDir,
+    stdin: 'inherit',
+    stdout: 'inherit',
+    stderr: 'inherit',
+  })
+  const exitCode = await app.exited
+  watcher.kill()
+  await watcher.exited
+  if (exitCode !== 0) {
+    throw new Error(`Payload dev server failed with exit code ${exitCode}`)
+  }
 } catch (error) {
   process.stderr.write(`\n[sandbox] ${error instanceof Error ? error.message : String(error)}\n`)
   process.exitCode = 1
