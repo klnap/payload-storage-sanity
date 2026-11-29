@@ -1,7 +1,7 @@
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { sanityStorage } from '@klnap/payload-storage-sanity'
 import { buildConfig } from 'payload'
-import { createSanityFixture } from './sanityFixture.js'
+import { createSanityFixture } from './sanityFixture'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL must point to a disposable PostgreSQL database.')
