@@ -83,10 +83,12 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
 
   const results = page.getByRole('list', { name: 'Media results' })
   const tiles = results.getByRole('link', { name: /^Edit / })
-  await expect(tiles).toHaveCount(13)
+  await expect(tiles).toHaveCount(15)
   await expect(results.getByRole('img', { name: 'image media' })).toHaveCount(12)
   await page.mouse.move(0, 0)
   await expect(results.getByRole('img', { name: 'video media' })).toBeVisible()
+  await expect(results.getByRole('img', { name: 'audio media' })).toBeVisible()
+  await expect(results.getByRole('img', { name: 'file media' })).toBeVisible()
 
   const bounds = await tiles.evaluateAll((nodes) =>
     nodes.map((node) => {
@@ -119,9 +121,9 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   await layout.getByRole('button', { name: 'Justified' }).click()
   await expect(tiles.first()).toBeVisible()
   await layout.getByRole('button', { name: 'List' }).click()
-  await expect(page.locator('tbody tr')).toHaveCount(13)
+  await expect(page.locator('tbody tr')).toHaveCount(15)
   await layout.getByRole('button', { name: 'Justified' }).click()
-  await expect(tiles).toHaveCount(13)
+  await expect(tiles).toHaveCount(15)
   await page.screenshot({ path: testInfo.outputPath('media-gallery.png'), fullPage: true })
 
   await page.setViewportSize({ width: 1024, height: 900 })
@@ -248,7 +250,7 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   for (let frameIndex = 0; frameIndex < visibleFrames.length; frameIndex += 1) {
     const frame = visibleFrames[frameIndex]!
     expect(frame.tiles, `painted frame ${frameIndex} should keep all tiles mounted`).toHaveLength(
-      13
+      15
     )
     for (let index = 0; index < frame.tiles.length; index += 1) {
       const tile = frame.tiles[index]!
@@ -310,6 +312,26 @@ test('media detail keeps its preview inside the main content bounds', async ({
   expect(geometry!.left).toBeGreaterThan(geometry!.mainLeft)
   expect(geometry!.right).toBeLessThan(geometry!.mainRight)
   await page.screenshot({ path: testInfo.outputPath('media-detail.png'), fullPage: true })
+})
+
+test('audio and file details show filenames and type artwork', async ({ page }) => {
+  await signIn(page)
+  await openMedia(page)
+
+  for (const { filename, linkName } of [
+    { filename: 'fixture-audio.mp3', linkName: /^Edit fixture-audio\.mp3/ },
+    { filename: 'fixture-guide.pdf', linkName: /^Edit fixture-guide\.pdf/ },
+  ]) {
+    await page
+      .getByRole('list', { name: 'Media results' })
+      .getByRole('link', { name: linkName })
+      .click()
+    await expect(page.getByRole('heading').first()).toBeVisible()
+    await expect(page.locator('main').getByText(filename, { exact: true })).toBeVisible()
+    await expect(page.locator('main svg[aria-hidden="true"]').first()).toBeVisible()
+    await page.goto('/admin/collections/media')
+    await expect(page.getByRole('list', { name: 'Media results' })).toBeVisible()
+  }
 })
 
 test('poster seeking and cancellation do not upload before explicit save', async ({ page }) => {
