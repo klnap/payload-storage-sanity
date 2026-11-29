@@ -180,7 +180,21 @@ Browser playback and Sanity image transformation support are separate classifica
 | `onDeleted` | `'mark'` | Mark media unavailable or delete the Payload row after a Sanity deletion event. |
 | `access` | admin auth collection | Authorize reconcile requests. |
 
-The webhook verifies an HMAC over the raw request body. Sanity may retry webhooks; handlers must remain idempotent. Sync never deletes remote assets.
+The webhook verifies an HMAC over the raw request body and requires the payload to identify the exact configured project and dataset. Configure a Sanity GROQ-powered webhook projection with this legacy-compatible shape (the `ids` arrays can contain the single changed ID for each document event):
+
+```groq
+{
+  "projectId": sanity::projectId(),
+  "dataset": sanity::dataset(),
+  "ids": {
+    "created": select(before() == null && after() != null => [_id], []),
+    "deleted": select(before() != null && after() == null => [_id], []),
+    "updated": select(before() != null && after() != null => [_id], [])
+  }
+}
+```
+
+Do not use a wildcard-dataset webhook for multiple projects or datasets with this endpoint. Sanity may retry webhooks; handlers must remain idempotent. Sync never deletes remote assets.
 
 ## Public package entries
 

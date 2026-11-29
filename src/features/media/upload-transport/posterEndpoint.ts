@@ -417,15 +417,31 @@ async function persistExternalPoster(
   }
   const folderPath = resolveSanityMediaFolder('poster', options.folder, options.folders)
   if (folderPath !== false) await assignSanityAssetFolder(options.client, asset._id, folderPath)
-  await persistPoster({
-    asset,
-    collectionSlug: options.collectionSlug,
-    documentId,
-    req,
-    sourceAssetId: posterTicket.sourceAssetId,
-    timestamp: posterTicket.posterTimestamp,
-  })
+  const db = req.payload.db
+  const ownsTransaction = req.transactionID == null
+  let transactionID: string | number | null = null
+  if (ownsTransaction) {
+    if (typeof db.beginTransaction !== 'function') {
+      return jsonError('Poster finalization requires a Payload transaction.', 503)
+    }
+    transactionID = await db.beginTransaction()
+    if (transactionID == null) {
+      return jsonError('Poster finalization requires a Payload transaction.', 503)
+    }
+    req.transactionID = transactionID
+  }
+
   try {
+    // The media update and durable replay result are one Payload commit. If either fails, neither
+    // becomes visible; retries can safely reuse the same verified transfer receipt.
+    await persistPoster({
+      asset,
+      collectionSlug: options.collectionSlug,
+      documentId,
+      req,
+      sourceAssetId: posterTicket.sourceAssetId,
+      timestamp: posterTicket.posterTimestamp,
+    })
     await req.payload.create({
       collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
       data: {
@@ -454,7 +470,18 @@ async function persistExternalPoster(
       overrideAccess: true,
       req,
     })
-  } catch {
+    if (ownsTransaction && transactionID != null) {
+      await db.commitTransaction(transactionID)
+      delete req.transactionID
+    }
+  } catch (error) {
+    if (ownsTransaction && transactionID != null) {
+      await db.rollbackTransaction(transactionID).catch(() => undefined)
+      delete req.transactionID
+    }
+
+    // A concurrent request may have committed the same receipt while this transaction waited
+    // on its unique finalization key. Read only after rolling back the failed transaction.
     const raced = await req.payload
       .findByID({
         collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
@@ -465,15 +492,12 @@ async function persistExternalPoster(
       })
       .catch(() => null)
     if (
-      !raced ||
-      !posterFinalizationMatches(
-        raced as Record<string, unknown>,
-        ticket as PosterClaims,
-        asset._id
-      )
+      raced &&
+      posterFinalizationMatches(raced as Record<string, unknown>, posterTicket, asset._id)
     ) {
-      throw new Error('Poster finalization could not be persisted.')
+      return Response.json({ status: 'finalized', assetId: asset._id })
     }
+    throw error
   }
   return Response.json({ status: 'finalized', assetId: asset._id })
 }
@@ -501,7 +525,7 @@ export function createSanityVideoPosterEndpoint(options: PosterEndpointOptions):
             }
             return jsonError('Invalid poster finalization request.', 400)
           }
-          return persistExternalPoster(req, options, documentId, context)
+          return await persistExternalPoster(req, options, documentId, context)
         }
 
         if (options.transport) {

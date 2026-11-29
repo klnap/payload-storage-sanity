@@ -49,7 +49,7 @@ Consumers apply transformations; Payload stores no resized files.
 Payload rows and Sanity assets can diverge when someone changes or deletes an asset in Sanity. Optional
 sync repairs this:
 
-- A signed webhook at `/api/sanity-storage/webhook` processes Sanity events. Sanity may retry them, so handlers are safe to repeat.
+- A signed webhook at `/api/sanity-storage/webhook` processes Sanity events. Its GROQ projection must include `projectId: sanity::projectId()`, `dataset: sanity::dataset()`, and the changed asset IDs; events without an exact project and dataset match are ignored. Sanity may retry them, so handlers are safe to repeat.
 - A batch reconcile endpoint at `/api/sanity-storage/reconcile` checks rows in batches against Sanity and
   reports duplicates. By default it writes sync status and the `sanity.asset` data it reads back. A request
   with `dryRun: true` only reports. Neither mode deletes a Sanity asset.

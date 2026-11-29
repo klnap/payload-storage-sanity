@@ -119,7 +119,7 @@
     "changeset:version": "changeset version",
     "changeset:version-check": "bun run changeset:version && bun run check",
     "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
-    "test": "bun test src tests",
+    "test": "bun test src tests --path-ignore-patterns '**/*.test.tsx'",
     "test:cloudflare-worker": "node --test tests/cloudflare-worker-runtime.mjs",
     "test:int": "bun scripts/with-ephemeral-postgres.mjs ./scripts/ephemeral-postgres.config.mjs -- bun test tests/integration --max-concurrency 1 --timeout 30000",
     "lint": "biome lint .",

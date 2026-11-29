@@ -1,9 +1,10 @@
 import type { SanityClient } from '@sanity/client'
-import type { JsonValue } from '@/core/contracts'
 import type { FetchSanityAssetResult, SanityAssetFetchCache } from '@/features/asset-sync'
+import { classifyMedia } from '@/core/config'
+import type { JsonValue } from '@/core/contracts'
 import { mapSanityUploadToMedia } from '@/features/media/storage-adapter/mappers'
-import type { SanityImageAsset } from '@/sanity/assets'
-import { parseSanityImageAsset } from '@/sanity/client'
+import type { SanityAsset } from '@/sanity/assets'
+import { parseSanityAsset } from '@/sanity/client'
 
 type SanityHttpError = Error & {
   statusCode?: number
@@ -27,11 +28,16 @@ async function fetchSanityAssetSafeOnce(
 
   try {
     const document = await client.getDocument(id)
-
-    // SAFETY: getDocument returns a JSON-serializable document or undefined
-    const parsed = parseSanityImageAsset(document as JsonValue)
-    if (!parsed) {
+    if (document == null) {
       return { status: 'missing', message: 'Sanity asset not found' }
+    }
+
+    const parsed = parseSanityAsset(document as JsonValue)
+    if (!parsed) {
+      return { status: 'error', message: 'Sanity returned an invalid asset document' }
+    }
+    if (parsed._id !== id) {
+      return { status: 'error', message: 'Sanity returned a different asset than requested' }
     }
 
     return {
@@ -78,8 +84,16 @@ export async function fetchSanityAssetSafe(
 }
 
 export function mediaPatchFromSanityAsset(
-  asset: SanityImageAsset
+  asset: SanityAsset
 ): ReturnType<typeof mapSanityUploadToMedia> {
+  const mediaType =
+    asset._type === 'sanity.imageAsset'
+      ? 'image'
+      : classifyMedia({
+          filename:
+            asset.originalFilename || (asset.extension ? `asset.${asset.extension}` : asset._id),
+          mimeType: asset.mimeType || undefined,
+        }).mediaType
   return mapSanityUploadToMedia(
     asset,
     {
@@ -88,6 +102,6 @@ export function mediaPatchFromSanityAsset(
     },
     {},
     undefined,
-    'image'
+    mediaType
   )
 }

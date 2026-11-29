@@ -27,6 +27,16 @@ export function createSanityMediaPersistUpstreamBeforeChangeHook(
     }
 
     if (isNativeMediaRestore(req)) {
+      const previous = originalDoc as SanityMediaDocument | undefined
+      const restoringVideo =
+        previous?.mediaMetadata?.mediaType === 'video' ||
+        (data as SanityMediaDocument).mediaMetadata?.mediaType === 'video'
+      if (restoringVideo) {
+        const id = previous?.id ?? (data as SanityMediaDocument).id
+        if (id == null || !(await lockMediaRow(req, id))) {
+          throw new Error('Video version restoration requires a transaction-scoped media row lock.')
+        }
+      }
       return data
     }
 

@@ -42,8 +42,8 @@ export function collectWebhookAssetIds(payload: SanityWebhookPayload): WebhookAs
   }
 }
 
-export function isImageAssetId(id: string): boolean {
-  return id.startsWith('image-')
+export function isSanityAssetId(id: string): boolean {
+  return id.startsWith('image-') || id.startsWith('file-')
 }
 
 export function webhookMatchesProject({
@@ -55,7 +55,5 @@ export function webhookMatchesProject({
   projectId: string
   dataset: string
 }): boolean {
-  if (body.projectId != null && body.projectId !== projectId) return false
-  if (body.dataset != null && body.dataset !== dataset) return false
-  return true
+  return body.projectId === projectId && body.dataset === dataset
 }
