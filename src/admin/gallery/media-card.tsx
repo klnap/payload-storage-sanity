@@ -123,6 +123,8 @@ function Preview({
         </>
       ) : kind === 'image' ? (
         <span className={styles.message()}>Preview unavailable</span>
+      ) : kind === 'video' ? (
+        <span className={styles.message()}>Video poster unavailable</span>
       ) : (
         <FileArtwork extension={extension} family={family} />
       )}
@@ -155,16 +157,13 @@ export function MediaCard({
 }: Props) {
   const checkboxLabelId = useId()
   const [hoverPreviewAllowed, setHoverPreviewAllowed] = useState(false)
-  const [previewFailed, setPreviewFailed] = useState(false)
-  const [previewFinished, setPreviewFinished] = useState(false)
-  const stopTimer = useRef<number | undefined>(undefined)
+  const [failedPreviewUrl, setFailedPreviewUrl] = useState<string>()
+  const previewFailed = Boolean(media.videoUrl && failedPreviewUrl === media.videoUrl)
   const previewVideo = useRef<HTMLVideoElement>(null)
   const pendingSeekPlay = useRef<{ video: HTMLVideoElement; listener: () => void } | undefined>(
     undefined
   )
   const clearPreview = useCallback(() => {
-    if (stopTimer.current !== undefined) window.clearTimeout(stopTimer.current)
-    stopTimer.current = undefined
     const pending = pendingSeekPlay.current
     if (pending) {
       pending.video.removeEventListener('seeked', pending.listener)
@@ -188,7 +187,6 @@ export function MediaCard({
   }, [clearPreview])
   useLayoutEffect(() => {
     if (!previewing) clearPreview()
-    if (previewing) setPreviewFinished(false)
     return clearPreview
   }, [clearPreview, previewing])
   const styles = card({ layout, selected: selection?.checked, disabled: selection?.disabled })
@@ -205,14 +203,13 @@ export function MediaCard({
         extension={media.extension}
         family={media.family}
         fit='cover'
-        key={media.thumbnail}
+        key={media.kind === 'video' ? media.poster : media.thumbnail}
         kind={media.kind}
         lqip={media.lqip}
         src={media.kind === 'video' ? media.poster : media.thumbnail}
       />
       {media.kind === 'video' &&
       previewing &&
-      !previewFinished &&
       hoverPreviewAllowed &&
       !previewFailed &&
       media.videoUrl ? (
@@ -220,8 +217,9 @@ export function MediaCard({
           aria-hidden='true'
           className='kmg:absolute kmg:inset-0 kmg:z-[1] kmg:size-full kmg:object-cover'
           key={media.videoUrl}
+          loop
           muted
-          onError={() => setPreviewFailed(true)}
+          onError={() => setFailedPreviewUrl(media.videoUrl)}
           onLoadedMetadata={(event) => {
             const video = event.currentTarget
             if (video.getAttribute('src') !== media.videoUrl) return
@@ -235,11 +233,11 @@ export function MediaCard({
               )
                 return
               if (pendingSeekPlay.current?.video === video) pendingSeekPlay.current = undefined
-              void video.play().catch(() => setPreviewFailed(true))
-              stopTimer.current = window.setTimeout(() => {
-                clearPreview()
-                setPreviewFinished(true)
-              }, 2200)
+              void video.play().catch(() => {
+                if (video.isConnected && previewVideo.current === video && previewing) {
+                  setFailedPreviewUrl(media.videoUrl)
+                }
+              })
             }
             if (media.posterTimestamp && Number.isFinite(video.duration)) {
               try {
@@ -265,15 +263,22 @@ export function MediaCard({
           src={media.videoUrl}
         />
       ) : null}
-      <span
-        aria-label={`${media.kind} media`}
-        className='kmg:pointer-events-none kmg:absolute kmg:right-2 kmg:top-2 kmg:z-10 kmg:grid kmg:size-7 kmg:place-items-center kmg:rounded-full kmg:bg-black/75 kmg:text-white kmg:shadow'
-        role='img'
-        title={media.kind}
-      >
-        <FileTypeIcon family={media.family} extension={media.extension} className='kmg:size-4' />
-      </span>
-      {media.kind !== 'image' && <FileFooter className={styles.footer()} label={media.label} />}
+      {media.kind === 'video' ? (
+        <span
+          aria-hidden='true'
+          className='kmg:pointer-events-none kmg:absolute kmg:inset-0 kmg:z-[2] kmg:grid kmg:place-items-center kmg:opacity-100 kmg:transition-opacity kmg:group-hover/card:opacity-0'
+        >
+          <svg
+            className='kmg:size-12 kmg:rounded-full kmg:bg-black/65 kmg:p-3 kmg:text-white kmg:shadow'
+            fill='currentColor'
+            viewBox='0 0 24 24'
+          >
+            <path d='M8 5.5v13l10-6.5z' />
+          </svg>
+        </span>
+      ) : media.kind !== 'image' ? (
+        <FileFooter className={styles.footer()} label={media.label} />
+      ) : null}
     </>
   )
 
