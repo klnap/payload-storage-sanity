@@ -1,6 +1,6 @@
 import { getPayload } from 'payload'
 import config from '../src/payload.config.js'
-import { png, uploadFile } from '../src/sanityFixture.js'
+import { createPng, uploadFile } from '../src/sanityFixture.js'
 
 const payload = await getPayload({ config })
 const email = 'admin@fixture.test'
@@ -18,11 +18,9 @@ if (!existingUser.docs.length) {
 const count = await payload.count({ collection: 'media', overrideAccess: true })
 if (count.totalDocs === 0) {
   for (let index = 0; index < 12; index += 1) {
-    const bytes = Buffer.from(png)
     const width = [320, 640, 900, 480, 720, 1024][index % 6]!
     const height = [240, 360, 240, 720, 960, 200][index % 6]!
-    bytes.writeUInt32BE(width, 16)
-    bytes.writeUInt32BE(height, 20)
+    const bytes = createPng(width, height, index + 1)
     await payload.create({
       collection: 'media',
       data: { caption: `Fixture image ${String(index + 1).padStart(2, '0')}` },

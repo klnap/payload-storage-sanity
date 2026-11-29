@@ -1,8 +1,56 @@
 import { createHash } from 'node:crypto'
+import { deflateSync } from 'node:zlib'
 
-const pngBytes =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
-export const png = Buffer.from(pngBytes, 'base64')
+const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+  let crc = value
+  for (let bit = 0; bit < 8; bit += 1) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1
+  return crc >>> 0
+})
+
+function pngChunk(type: string, data: Buffer) {
+  const name = Buffer.from(type)
+  const chunk = Buffer.allocUnsafe(data.length + 12)
+  chunk.writeUInt32BE(data.length, 0)
+  name.copy(chunk, 4)
+  data.copy(chunk, 8)
+  let crc = 0xffffffff
+  for (const byte of Buffer.concat([name, data])) crc = crcTable[(crc ^ byte) & 0xff]! ^ (crc >>> 8)
+  chunk.writeUInt32BE((crc ^ 0xffffffff) >>> 0, data.length + 8)
+  return chunk
+}
+
+export function createPng(width: number, height: number, seed: number) {
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header[8] = 8
+  header[9] = 2
+
+  const stride = width * 3 + 1
+  const pixels = Buffer.allocUnsafe(stride * height)
+  const red = 48 + ((seed * 47) % 160)
+  const green = 48 + ((seed * 79) % 160)
+  const blue = 48 + ((seed * 113) % 160)
+  for (let y = 0; y < height; y += 1) {
+    const row = y * stride
+    pixels[row] = 0
+    for (let x = 0; x < width; x += 1) {
+      const offset = row + 1 + x * 3
+      const stripe = Math.floor((x + y) / 32) % 2 ? 12 : 0
+      pixels[offset] = Math.min(255, red + stripe)
+      pixels[offset + 1] = Math.min(255, green + stripe)
+      pixels[offset + 2] = Math.min(255, blue + stripe)
+    }
+  }
+
+  return Buffer.concat([
+    signature,
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(pixels)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ])
+}
 
 type ImageAsset = {
   _id: string

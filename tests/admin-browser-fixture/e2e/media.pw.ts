@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
+import { createPng } from '../src/sanityFixture'
 
 const admin = { email: 'admin@fixture.test', password: 'fixture-admin-password-1' }
 
@@ -21,11 +22,16 @@ test.beforeEach(async ({ page }) => {
   // Sanity CDN bytes are synthetic in this fixture. The Payload app still uses the
   // package's mock Sanity API for uploads and metadata persistence.
   await page.route('https://cdn.sanity.io/**', async (route) => {
-    const pixel = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
-      'base64'
-    )
-    await route.fulfill({ status: 200, contentType: 'image/png', body: pixel })
+    const url = new URL(route.request().url())
+    const dimensions = /-(\d+)x(\d+)\.png$/.exec(url.pathname)
+    const width = Number(dimensions?.[1] ?? 320)
+    const height = Number(dimensions?.[2] ?? 240)
+    const seed = [...url.pathname].reduce((value, character) => value + character.charCodeAt(0), 0)
+    await route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: createPng(width, height, seed),
+    })
   })
 })
 
@@ -75,7 +81,7 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   await page.screenshot({ path: testInfo.outputPath('media-gallery.png'), fullPage: true })
 
   await page.setViewportSize({ width: 740, height: 900 })
-  const menu = page.getByRole('button', { name: /^(open|close) menu$/i })
+  const menu = page.getByRole('banner').first().getByRole('button', { name: /menu$/i })
   await expect(menu).toBeVisible()
   const previousLabel = (await menu.getAttribute('aria-label'))?.toLowerCase()
   const cdp = await page.context().newCDPSession(page)
