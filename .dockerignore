@@ -1,0 +1,16 @@
+.git
+.github
+**/node_modules
+**/.next
+**/coverage
+**/graphify-out
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.template
+*.tsbuildinfo
+*.log
+*.tgz
+dist
+examples/payload-sandbox/src/payload-types.ts
+examples/payload-sandbox/src/app/(payload)/admin/importMap.js

@@ -8,41 +8,39 @@ fixture and does not run browser tests.
 
 ## Start it
 
-Requirements: Bun 1.4.5, Node.js supported by Payload, Docker, and a disposable
-Sanity project/dataset with an API token that can upload assets.
+Requirements: Docker Desktop and a disposable Sanity project/dataset with an
+API token that can upload assets. Bun and Node.js run inside the container.
 
-From the package repository root, build the local package first so its `dist`
-exports exist:
+From this directory, create a local environment file:
 
 ```sh
-bun install --frozen-lockfile
-bun run build
-cd examples/payload-sandbox
 cp .env.example .env.local
 ```
 
 Edit `.env.local` with the test Sanity project's project ID, dataset, and write
-token. Then start PostgreSQL and Payload:
+token. Start both PostgreSQL and Payload with Docker Desktop:
 
 ```sh
-docker compose up -d --wait
-bun install
-bun run setup
-bun run dev
+docker compose up --build
 ```
 
-Open <http://localhost:3000/admin>, create the first user, then upload media.
+The first start builds the package and sandbox image, starts PostgreSQL, then
+generates the Payload import map and types before starting the app. Open
+<http://localhost:3000/admin>, create the first user, then upload media.
 Images, videos, audio, PDFs, and plain text are enabled. The Articles collection
 lets you try drafts, media references, and deletion protection. Uploads use
 Sanity's internal transport; the sample does not require a separate Worker.
 
-To stop the database while keeping its data, run `docker compose down`. To
-delete the sandbox database and its test data, run `docker compose down -v`.
+To stop the app and database while keeping local database data, press `Ctrl+C`
+and run `docker compose down`. To also delete the sandbox database and its
+test data, run `docker compose down -v`.
 
 ## Safety and scope
 
 - Keep this application bound to localhost and use only disposable Sanity data.
 - The example environment file contains placeholders, not credentials.
+- `.env.local` is ignored by Git and excluded from the Docker build context; it
+  is passed to the local app container at runtime.
 - Sanity assets created during manual use remain in Sanity; this plugin does
   not automatically remove them.
 - Do not expose this sample as a public or production application.
