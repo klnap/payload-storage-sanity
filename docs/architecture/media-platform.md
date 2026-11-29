@@ -53,7 +53,7 @@ These UI items remain in scope for phase 10, not removed from the initiative.
 
 ## Current architecture baseline
 
-Verified at `v0.3.4` (`36535cda`):
+Verified on `main` at `v0.3.4` (`a84ea03`, after PRs #22 and #25–#30):
 
 - `sanityStorage()` selects Payload upload collections, composes Payload's
   cloud-storage plugin, constructs the Sanity adapter, and installs media

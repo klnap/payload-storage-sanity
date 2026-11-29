@@ -1,25 +1,24 @@
 # Media platform implementation tracker
 
 Statuses: `pending`, `in progress`, `verified`, `limited`, `blocked`,
-`deferred`.
-Evidence must identify an executed command, assertion, artifact, or external
-record. The architecture specification is
+`deferred`. Evidence records commands, assertions, artifacts, or external
+records. The architecture specification is
 [media-platform.md](./media-platform.md).
 
 | Workstream | Dependencies | Status | Acceptance criteria | Verification evidence | Open risks / blocking decisions |
 | --- | --- | --- | --- | --- | --- |
-| Baseline and release path | None | verified | Record commit, clean tree, baseline checks, registry/release controls and package size. | `36535cda`; clean `main`; `bun run check` exit 0; npm `0.3.4`/`latest`; baseline tarball 144,430 bytes (197,806 unpacked, 16 files); no pending Changesets/open PRs at baseline; `verify` and CodeQL thresholds are required by the main ruleset; Release workflow creates a Changesets version PR and publishes only in its publish mode. | Gallery geometry is browser-tested in an isolated worktree; broader visual and interaction checks remain deferred. No release PR merge or npm publication is authorized. |
-| `feat/media-classification-folders` | Baseline | verified | One classifier; four categories; full folder precedence/disabling matrix; race-safe, project-scoped folder assignment. | PR [#22](https://github.com/klnap/payload-storage-sanity/pull/22) merged as `bdebe74`; full `bun run check` passed; independent review found no material issue. Poster-folder configuration stays out until poster roles are wired. | Verify Sanity folder schema/revisions and metadata preservation in later integration checks. |
-| `refactor/upload-lifecycle` | Classification/folders | in progress | Extract one transport-independent finalization path; keep internal uploads as default; preserve Payload hooks, metadata, folder assignment, dedupe, and failure behavior. | PR [#25](https://github.com/klnap/payload-storage-sanity/pull/25) is open at `54f63d8`; `bun run check` passed: 604 unit tests, 108 integration tests, build, packed API/type/dependency checks; focused adapter tests passed (19/19); independent review found no material issues after replacing the Cloud Storage `File` type with `UploadFileMeta`. | GitHub checks are pending; verify transaction/session claims, retries, drafts, versions, REST, Local API, and failure semantics in the transport workstreams. |
-| `feat/upload-transports` | Upload lifecycle | pending | Internal transport remains default; define the public transport interface; support opt-in Cloudflare and independently authored custom transports with operation-bound tickets and receipts. | Not run. | Replay prevention and finalization require database-enforced uniqueness and a Payload transaction. |
-| `feat/cloudflare-worker-cli` | Upload transports | pending | Stream bounded bytes to the fixed Sanity target; verify signed tickets and return signed receipts; provide non-destructive CLI scaffold and packed Worker build. | Not run. | Live Cloudflare/Sanity verification requires disposable credentials and explicit deployment authorization. |
-| `feat/video-media-model` | Classification/folders; upload lifecycle | pending | Add video media type and metadata without inferring playback support from MIME alone. | Not run. | Verify Sanity metadata and Payload field persistence. |
-| `feat/video-poster-lifecycle` | Video media model; upload lifecycle | pending | Persist poster ownership within the video document; use confirmed frames and shared focal coordinates; clean up only proven-exclusive obsolete assets. | Not run. | Retain assets when cross-system references or deletion safety cannot be proven. |
-| `feat/media-editorial-lifecycle` | Poster lifecycle | pending | Preserve draft/version behavior, references, and crop semantics through media replacement and poster updates. | Not run. | Verify Payload transactions and version snapshots under failure and retry. |
-| `feat/video-consumers` | Video media model; editorial lifecycle | pending | Expose canonical `MediaAsset` and framework-safe image/video consumers through the public API. | Not run. | Verify existing mappings, supported Next.js versions, and packed consumers. |
-| Security review and integration verification | Upload transports; Worker; poster lifecycle; editorial lifecycle; consumers | pending | Independently review authorization, tickets, replay, SSRF, paths, tenant isolation, cleanup, and secrets; run backend integration tests. | Baseline: five historical CodeQL alerts are fixed; no open alerts. Main ruleset requires CodeQL with `high_or_higher` security-alert and `errors` code-scanning thresholds. Private vulnerability reporting, secret scanning, push protection, and SHA-pinned Actions are enabled. | Dependency-update automation remains unconfirmed; recheck after implementation. |
-| `feat/enhanced-media-management-ui` | Backend workstreams verified | deferred | Build gallery, stable sidebar behavior, media detail views, type indicators, video previews/player, poster timeline/frame selection, and focal-point editing without regressing existing admin behavior. | The isolated gallery fixture reported no overlap or viewport overflow under sidebar toggles and resizing; no layout-source fix was justified. Existing gallery worktree changes remain uncommitted and are preserved. | Defer all visual/UI optimization until phases 1–9 are complete. |
-| Final browser verification, documentation, and release readiness | Enhanced UI; all backend workstreams | pending | Verify browser workflows and packed consumers; update docs only for shipped behavior; preserve `0.x` release controls. | No final browser or packed-consumer evidence exists for this initiative. | No release PR merge or npm publication is authorized. |
+| Baseline and release path | None | verified | Record current main, registry/release controls, and package state. | Main `a84ea038`; npm `0.3.4`/`latest`; release PR #24 remains open. Ruleset requires `verify`, linear history, and CodeQL thresholds (`high_or_higher` security alerts; `errors` code-scanning). | No release PR merge, publication, or production deployment is authorized. |
+| `feat/media-classification-folders` | Baseline | verified | One classifier; four categories; folder precedence/disabling; race-safe project-scoped folder assignment. | PR [#22](https://github.com/klnap/payload-storage-sanity/pull/22) merged as `bdebe74`; required checks passed. | Real Sanity folder schema/revision behavior remains unverified. |
+| `refactor/upload-lifecycle` | Classification/folders | verified | One transport-independent finalization path; internal upload remains default; preserve hooks, metadata, folders, dedupe, and failure behavior. | PR [#25](https://github.com/klnap/payload-storage-sanity/pull/25) merged as `90dd1d2`; required checks passed. | Real Sanity failure timing remains mocked locally. |
+| `feat/upload-transports` | Upload lifecycle | verified | Versioned protocol; default internal transport; operation-bound tickets and receipts; custom transports supported. | PR [#26](https://github.com/klnap/payload-storage-sanity/pull/26) merged as `66e6595`; required checks passed. | Live external transport verification needs disposable credentials. |
+| `feat/cloudflare-worker-cli` | Upload transports | verified | Bounded transfer to fixed Sanity target; signed tickets/receipts; non-destructive scaffold and packed Worker build. | PR [#27](https://github.com/klnap/payload-storage-sanity/pull/27) merged as `3f446f0`; required checks passed. | Live Cloudflare/Sanity verification not run; no deployment performed. |
+| `feat/video-media-model` | Classification/folders; upload lifecycle | verified | Persist media classification and available technical metadata. | PR [#28](https://github.com/klnap/payload-storage-sanity/pull/28) merged as `c715ef6`; required checks passed. | Metadata availability varies by asset and Sanity response. |
+| `feat/video-poster-lifecycle` | Video media model; upload lifecycle | verified with retention limit | One video document owns one active poster and shared focal coordinates; bound upload lifecycle. | PR [#29](https://github.com/klnap/payload-storage-sanity/pull/29) merged as `ebd90fc`; PR [#30](https://github.com/klnap/payload-storage-sanity/pull/30) fixed scaffold version checks and merged as `a84ea03`; required checks passed. | Obsolete posters are retained. Cross-system exclusivity and reference-race safety are not established, so automatic deletion remains absent. |
+| `feat/media-editorial-lifecycle` | Poster lifecycle | in progress | Preserve drafts, versions, references, and media fields during restore; protect historical references. | PR [#32](https://github.com/klnap/payload-storage-sanity/pull/32) updated to `64faa8e`; focused tests and full package unit suite pass locally. Review defects in restore field access, historical labels, version links, and unbounded relationship-version scans now have regression coverage. | CI is running for `64faa8e`. PostgreSQL test cannot run locally: Docker is unreachable and no disposable database URL is configured. |
+| `feat/video-consumers` | Video model; editorial lifecycle | in progress | Expose canonical `MediaAsset` and native video consumer through the public API. | PR [#31](https://github.com/klnap/payload-storage-sanity/pull/31) at `f93a35f`; required CI and CodeQL checks passed; focused video consumer tests pass locally. | Combined packed verification after editorial integration remains pending. Context7 lookup was unavailable due monthly quota. |
+| Security review and integration verification | Upload transports; Worker; poster lifecycle; editorial lifecycle; consumers | in progress | Review authorization, tickets, replay, SSRF, tenant isolation, retention, and secrets; run backend integration tests. | Independent review found three PR #32 defects; focused regression tests now cover them. Full package unit suite: 703 passed, 32 skipped. Merged main CodeQL checks passed. | Updated PR CodeQL/CI and PostgreSQL integration are pending. Live Cloudflare/Sanity verification was not run; production credentials were not used. |
+| `feat/enhanced-media-management-ui` | Backend review and fixes | in progress | Build gallery, stable sidebar behavior, media details, type indicators, video previews, poster timeline, and shared focal editing. | Branch `feat/enhanced-media-management-ui` started from `a84ea03`. Historical branch `fix/gallery-row-containers` remains at `7af3637`; its worktree is missing and no painted-frame trace survives. | Real Payload browser traces must verify intermediate frames; geometry-only tests do not establish animation stability. |
+| Final browser verification, documentation, and release readiness | Enhanced UI; all backend workstreams | pending | Verify browser workflows and packed consumers; align docs with shipped behavior; preserve `0.x` controls. | Not run. | Release PR #24 remains open; no npm publication or production deployment. |
 
 ## Dependency graph
 
@@ -45,21 +44,9 @@ flowchart TD
   admin --> final[Final browser verification, docs, and release readiness]
 ```
 
-## Branch plan
+## Integration status
 
-Merge each focused feature branch before starting branches that depend on it.
-Start branches from the updated `origin/main`; preserve the existing isolated
-gallery worktree and resume it only in the enhanced-UI phase. Do not publish or
-merge a release PR as part of implementation.
-
-1. `feat/media-classification-folders` merged as PR #22.
-2. PR #25 contains `refactor/upload-lifecycle`; merge after required checks pass.
-3. Implement and PR `feat/upload-transports`, then `feat/cloudflare-worker-cli`.
-4. Implement and PR `feat/video-media-model`, then
-   `feat/video-poster-lifecycle` and `feat/media-editorial-lifecycle`.
-5. Implement and PR `feat/video-consumers`.
-6. Complete independent backend security and integration verification.
-7. Resume `fix/admin-gallery-layout` and deliver
-   `feat/enhanced-media-management-ui`.
-8. Run final browser, documentation, packed-consumer, and release-readiness
-   checks without publishing.
+PRs #22 and #25–#30 are merged. PRs #31 and #32 are the remaining approved
+backend feature PRs; #32 must land before #31. The enhanced UI branch started
+from current main while those checks run. Update it from main after both PRs
+merge, then verify the combined code. Keep release PR #24 open and unpublished.
