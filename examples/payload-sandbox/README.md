@@ -11,38 +11,36 @@ fixture and does not run browser tests.
 Requirements: Bun 1.4.5, Node.js supported by Payload, Docker Desktop, and a
 disposable Sanity project/dataset with an API token that can upload assets.
 
-From the package repository root, build the package and create a local
-environment file:
+Install dependencies once and create a local environment file:
 
 ```sh
 bun install --frozen-lockfile
-bun run build
 cd examples/payload-sandbox
+bun install
 cp .env.example .env.local
 ```
 
 Edit `.env.local` with the test Sanity project's project ID, dataset, and write
-token. Start PostgreSQL in Docker Desktop, then run Payload locally:
+token. Then start the whole sandbox with one command:
 
 ```sh
-docker compose up -d postgres
-bun install
-bun run setup
 bun run dev
 ```
 
-Docker runs only PostgreSQL. Payload runs on the host and connects to it through
-`127.0.0.1:5433`. The setup command generates the Payload import map and types.
-Open <http://localhost:3000/admin>, create the first user, then upload media.
+The command builds the local plugin, starts PostgreSQL in Docker Desktop and
+waits for it to become healthy, generates the Payload import map and types, then
+starts Payload/Next.js on the host. Docker runs only PostgreSQL; the local app
+connects through `127.0.0.1:5433`. Open <http://localhost:3000/admin>, create
+the first user, then upload media.
 Images, videos, audio, PDFs, and plain text are enabled. The Articles collection
 lets you try drafts, media references, and deletion protection. Uploads use
 Sanity's internal transport; the sample does not require a separate Worker.
 The Media collection includes localized Caption and Credit fields for English
 and Polish content locales; the admin interface remains English by default.
 
-Stop Payload with `Ctrl+C`. To stop PostgreSQL while keeping its data, run
-`docker compose down`. To also delete the sandbox database and its test data,
-run `docker compose down -v`.
+Press `Ctrl+C` to stop Payload/Next.js. PostgreSQL stays running so its data is
+preserved. To stop PostgreSQL while keeping its data, run `docker compose down`.
+To also delete the sandbox database and its test data, run `docker compose down -v`.
 
 ## Safety and scope
 
