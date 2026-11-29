@@ -261,9 +261,13 @@ export function VideoPosterSelector({
             )
           )
             return
-          const seconds = Number.isFinite(event.currentTarget.duration)
+          const mediaDuration = Number.isFinite(event.currentTarget.duration)
             ? event.currentTarget.duration
             : length
+          const seconds =
+            typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+              ? Math.min(duration, mediaDuration)
+              : mediaDuration
           setLength(seconds)
           void seek(0, seconds)
         }}

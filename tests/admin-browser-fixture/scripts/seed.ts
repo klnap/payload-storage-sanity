@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { getPayload } from 'payload'
 import config from '../src/payload.config.js'
 import { createPng, uploadFile } from '../src/sanityFixture.js'
@@ -29,5 +30,21 @@ if (count.totalDocs === 0) {
     } as never)
   }
 }
-console.log(JSON.stringify({ user: email, mediaCount: count.totalDocs || 12 }))
+const existingVideo = await payload.find({
+  collection: 'media',
+  where: { caption: { equals: 'Fixture video' } },
+  limit: 1,
+  overrideAccess: true,
+})
+if (!existingVideo.docs.length) {
+  const videoBytes = await readFile(new URL('../assets/flower.mp4', import.meta.url))
+  await payload.create({
+    collection: 'media',
+    data: { caption: 'Fixture video' },
+    file: uploadFile(videoBytes, 'fixture-video.mp4', 'video/mp4'),
+    overrideAccess: true,
+  } as never)
+}
+const mediaCount = await payload.count({ collection: 'media', overrideAccess: true })
+console.log(JSON.stringify({ user: email, mediaCount: mediaCount.totalDocs }))
 await payload.destroy()

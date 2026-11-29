@@ -1,8 +1,9 @@
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
 import { createPng } from '../src/sanityFixture'
 
 const admin = { email: 'admin@fixture.test', password: 'fixture-admin-password-1' }
+const playableVideo = await readFile(new URL('../assets/flower.mp4', import.meta.url))
 
 type TileRect = {
   left: number
@@ -37,6 +38,33 @@ test.beforeEach(async ({ page }) => {
   // package's mock Sanity API for uploads and metadata persistence.
   await page.route('https://cdn.sanity.io/**', async (route) => {
     const url = new URL(route.request().url())
+    if (url.pathname.includes('/files/')) {
+      const range = route.request().headers().range
+      const match = /^bytes=(\d+)-(\d*)$/.exec(range ?? '')
+      if (match) {
+        const start = Number(match[1])
+        const end = Math.min(Number(match[2] || playableVideo.length - 1), playableVideo.length - 1)
+        await route.fulfill({
+          status: 206,
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Accept-Ranges': 'bytes',
+            'Content-Length': String(end - start + 1),
+            'Content-Range': `bytes ${start}-${end}/${playableVideo.length}`,
+          },
+          contentType: 'video/mp4',
+          body: playableVideo.subarray(start, end + 1),
+        })
+        return
+      }
+      await route.fulfill({
+        status: 200,
+        headers: { 'Access-Control-Allow-Origin': '*', 'Accept-Ranges': 'bytes' },
+        contentType: 'video/mp4',
+        body: playableVideo,
+      })
+      return
+    }
     const dimensions = /-(\d+)x(\d+)\.png$/.exec(url.pathname)
     const width = Number(dimensions?.[1] ?? 320)
     const height = Number(dimensions?.[2] ?? 240)
@@ -55,7 +83,7 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
 
   const results = page.getByRole('list', { name: 'Media results' })
   const tiles = results.getByRole('link', { name: /^Edit / })
-  await expect(tiles).toHaveCount(12)
+  await expect(tiles).toHaveCount(13)
   await expect(results.getByRole('img', { name: 'image media' })).toHaveCount(12)
 
   const bounds = await tiles.evaluateAll((nodes) =>
@@ -89,9 +117,9 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   await layout.getByRole('button', { name: 'Justified' }).click()
   await expect(tiles.first()).toBeVisible()
   await layout.getByRole('button', { name: 'List' }).click()
-  await expect(page.locator('tbody tr')).toHaveCount(12)
+  await expect(page.locator('tbody tr')).toHaveCount(13)
   await layout.getByRole('button', { name: 'Justified' }).click()
-  await expect(tiles).toHaveCount(12)
+  await expect(tiles).toHaveCount(13)
   await page.screenshot({ path: testInfo.outputPath('media-gallery.png'), fullPage: true })
 
   await page.setViewportSize({ width: 1024, height: 900 })
@@ -218,7 +246,7 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   for (let frameIndex = 0; frameIndex < visibleFrames.length; frameIndex += 1) {
     const frame = visibleFrames[frameIndex]!
     expect(frame.tiles, `painted frame ${frameIndex} should keep all tiles mounted`).toHaveLength(
-      12
+      13
     )
     for (let index = 0; index < frame.tiles.length; index += 1) {
       const tile = frame.tiles[index]!
@@ -280,4 +308,63 @@ test('media detail keeps its preview inside the main content bounds', async ({
   expect(geometry!.left).toBeGreaterThan(geometry!.mainLeft)
   expect(geometry!.right).toBeLessThan(geometry!.mainRight)
   await page.screenshot({ path: testInfo.outputPath('media-detail.png'), fullPage: true })
+})
+
+test('poster seeking and cancellation do not upload before explicit save', async ({ page }) => {
+  const posterRequests: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/poster')) posterRequests.push(request.url())
+  })
+
+  await signIn(page)
+  await openMedia(page)
+  await page.getByRole('link', { name: /^Edit fixture-video\.mp4/ }).click()
+  await expect(page.locator('main video').first()).toBeVisible()
+
+  const openSelector = page.getByRole('button', { name: 'Choose video poster frame' })
+  const openAndSeek = async (seconds: number) => {
+    await openSelector.click()
+    const selector = page.getByRole('region', { name: 'Choose video poster frame' })
+    const slider = selector.getByRole('slider', { name: 'Frame time' })
+    await expect(slider).toBeEnabled()
+    const useFrame = selector.getByRole('button', { name: 'Use this frame' })
+    await expect(useFrame).toBeEnabled()
+    await slider.press(seconds < 1 ? 'ArrowRight' : 'End')
+    await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0)
+    await expect(useFrame).toBeEnabled()
+    const selectedTime = Number(await slider.inputValue())
+    expect(selectedTime).toBeGreaterThan(0)
+    expect(selectedTime).toBeLessThanOrEqual(5)
+    await expect(selector.getByText(`Frame time: ${selectedTime.toFixed(2)} seconds`)).toBeVisible()
+    return { selector, selectedTime }
+  }
+
+  const { selector: cancelledSelector } = await openAndSeek(0.05)
+  await expect.poll(() => posterRequests.length).toBe(0)
+  await cancelledSelector.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('region', { name: 'Choose video poster frame' })).toHaveCount(0)
+  await expect(page.getByText(/Poster frame selected at/)).toHaveCount(0)
+  expect(posterRequests).toHaveLength(0)
+
+  const { selector: selectedSelector, selectedTime } = await openAndSeek(2.5)
+  await selectedSelector.getByRole('button', { name: 'Use this frame' }).click()
+  await expect(
+    page.getByText(`Poster frame selected at ${selectedTime.toFixed(2)}s.`)
+  ).toBeVisible()
+  const savePoster = page.getByRole('button', { name: 'Save poster' })
+  await expect(savePoster).toBeVisible()
+  expect(posterRequests).toHaveLength(0)
+
+  const posterResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith('/poster') && response.request().method() === 'POST'
+  )
+  await savePoster.click()
+  const response = await posterResponse
+  const responseBody = await response.text()
+  expect(response.ok(), `poster endpoint returned ${response.status()}: ${responseBody}`).toBe(true)
+  const requestHeaders = await response.request().allHeaders()
+  expect(Number(requestHeaders['x-sanity-poster-timestamp'])).toBeLessThanOrEqual(5)
+  expect(posterRequests).toHaveLength(1)
+  await expect(page.getByRole('button', { name: 'Save poster' })).toHaveCount(0)
 })
