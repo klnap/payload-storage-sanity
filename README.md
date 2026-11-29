@@ -75,6 +75,7 @@ export function ArticleCover({ image }: { image: MediaAsset }) {
 
 Guides:
 
+- [Manual Payload sandbox](https://github.com/klnap/payload-storage-sanity/tree/main/examples/payload-sandbox): run the plugin in a local Payload app with PostgreSQL and a disposable Sanity dataset.
 - [Storage](./docs/storage.md): collections, folders, deduplication, and size limits.
 - [Media admin UI](./docs/media-admin.md): gallery, detail view, crop, focal point, and alt text.
 - [References](./docs/references.md): the deletion guard and the References tab.

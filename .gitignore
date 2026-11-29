@@ -20,3 +20,5 @@ blob-report/
 dist.lock
 dist.stage/
 .DS_Store
+examples/payload-sandbox/src/payload-types.ts
+examples/payload-sandbox/src/app/(payload)/admin/importMap.js
