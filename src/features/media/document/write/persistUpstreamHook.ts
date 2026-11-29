@@ -1,19 +1,19 @@
-import { ValidationError, type CollectionBeforeChangeHook, type PayloadRequest } from 'payload'
+import { type CollectionBeforeChangeHook, type PayloadRequest, ValidationError } from 'payload'
 import { isUnsetSyncStatus, readMediaSync } from '@/features/asset-sync'
 import type { SanityMediaDocument, SanityPersistedAssetGroup } from '@/features/media/document'
-import { getSanityAssetId } from '@/sanity/assets'
-import { lockMediaRow } from '@/features/media/lifecycle/asset-lock/mediaRowLock'
-import { SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY } from '@/features/media/fields'
 import {
   clearStaleCloudStorageUploadContext,
   hasIncomingUploadSizes,
   mergeSanityGroupOnUpdate,
 } from '@/features/media/document'
+import { SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY } from '@/features/media/fields'
+import { lockMediaRow } from '@/features/media/lifecycle/asset-lock/mediaRowLock'
 import {
   isCloudStorageUpstreamMetadataUpdate,
   isFocalOnlyUploadEdits,
   uploadEditsRequireBytesReuploadFromRequest,
 } from '@/features/media/lifecycle/update'
+import { getSanityAssetId } from '@/sanity/assets'
 
 export const SANITY_MEDIA_REPROCESS_CONTEXT_KEY = 'sanityMediaReprocessed' as const
 
@@ -22,6 +22,11 @@ export function createSanityMediaPersistUpstreamBeforeChangeHook(
 ): CollectionBeforeChangeHook {
   return async ({ data, operation, originalDoc, req }) => {
     if (!data || operation !== 'update') {
+      return data
+    }
+
+    if (req.context?.isRestoringVersion) {
+      req.context.skipCloudStorage = true
       return data
     }
 

@@ -1,7 +1,7 @@
 export type MediaUsageType = 'collection' | 'global'
 
-/** Whether the reference was found on a published or draft snapshot (live read or version row). */
-export type MediaUsageReferenceLayer = 'published' | 'draft'
+/** Whether the reference was found on a published, draft, or historical snapshot. */
+export type MediaUsageReferenceLayer = 'published' | 'draft' | 'version'
 
 export type MediaUsageEntry = {
   type: MediaUsageType
@@ -13,7 +13,7 @@ export type MediaUsageEntry = {
   fieldPath: string
   fieldLabel: string
   referenceLayer: MediaUsageReferenceLayer
-  /** When set, `adminPath` opens that version in the admin (published vs draft query param). */
+  /** ID of the historical version containing the reference. */
   versionId?: number | string
   adminPath: string
 }
