@@ -15,7 +15,7 @@ const reveal =
 
 const card = tv({
   slots: {
-    tile: 'kmg:group/card kmg:relative kmg:box-border kmg:shrink-0',
+    tile: 'kmg:group/card kmg:relative kmg:box-border kmg:min-w-0',
     action:
       'kmg:relative kmg:block kmg:size-full kmg:cursor-pointer kmg:overflow-hidden kmg:border-0 kmg:bg-transparent kmg:p-0 kmg:text-inherit kmg:no-underline kmg:focus-visible:outline-2 kmg:focus-visible:-outline-offset-2 kmg:focus-visible:outline-(--theme-elevation-700)',
     tooltip:
@@ -286,7 +286,10 @@ export function MediaCard({
       onPointerLeave={stopPreview}
       style={
         layout === 'justified'
-          ? (size ?? { width: Math.min(maxTileWidth, targetHeight * ratio), aspectRatio: ratio })
+          ? {
+              width: size?.width ?? Math.min(maxTileWidth, targetHeight * ratio),
+              aspectRatio: ratio,
+            }
           : undefined
       }
     >

@@ -243,7 +243,7 @@ function GalleryResults({
         ? rowItems.map((row, index) => (
             <li className='kmg:m-0 kmg:list-none kmg:p-0' key={index} role='none'>
               <ul
-                className='kmg:m-0 kmg:flex kmg:flex-nowrap kmg:items-start kmg:gap-[4px] kmg:list-none kmg:p-0'
+                className='kmg:m-0 kmg:flex kmg:w-full kmg:min-w-0 kmg:flex-nowrap kmg:items-start kmg:gap-[4px] kmg:list-none kmg:p-0'
                 role='none'
               >
                 {row.map(({ item, size }) => renderCard(item, size))}
