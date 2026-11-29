@@ -41,7 +41,9 @@ The gallery appears in supported selection drawers, not in upload or create draw
 Opening a media document shows:
 
 - A bounded, aspect-preserving preview with padding around it. Images show a blur placeholder when one
-  is available. Video uses native browser controls and displays the active poster when present.
+  is available. Video uses native browser controls and displays the active poster when present. Set
+  `admin.videoPlayer: 'next-video'` to use `next-video/player` with the YouTube theme from `player.style`;
+  install both optional packages in the Payload application to enable it.
 - Available dimensions and video duration. Missing Sanity metadata stays unavailable.
 - Audio uses native browser controls. Other files keep Payload's file card with icon, filename, URL,
   size, and MIME type.
@@ -49,7 +51,8 @@ Opening a media document shows:
   the Sanity asset details.
 - A **References** tab that lists where the asset is used. See [References](./references.md).
 
-Video does not show image crop controls. Its poster and video use the same root-level `focalX` and
+Video does not show image crop controls. Poster selection, save confirmation, and its shared focal point
+are kept together in the poster editor drawer. The poster and video use the same root-level `focalX` and
 `focalY` values. Editing only the focal point updates Payload metadata; it does not upload new bytes.
 
 The plugin adds no separate Metadata tab. Sanity asset data stays in the hidden, read-only `sanity.asset`

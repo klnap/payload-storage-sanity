@@ -28,6 +28,20 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
     throw new Error('[@klnap/payload-storage-sanity] `dataset` is required on sanityStorage().')
   }
 
+  const validateAdmin = (admin: { videoPlayer?: string } | undefined, path: string) => {
+    if (
+      admin?.videoPlayer !== undefined &&
+      admin.videoPlayer !== 'native' &&
+      admin.videoPlayer !== 'next-video'
+    ) {
+      throw new Error(
+        `[@klnap/payload-storage-sanity] \`${path}.videoPlayer\` must be "native" or "next-video".`
+      )
+    }
+  }
+
+  validateAdmin(options.admin, 'admin')
+
   if (options.collections !== undefined) {
     if (
       options.collections == null ||
@@ -55,6 +69,7 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
           `[@klnap/payload-storage-sanity] \`collections.${slug}\` must be a boolean or a collection options object.`
         )
       }
+      validateAdmin(collectionOptions.admin, `collections.${slug}.admin`)
       if (
         collectionOptions.enabled !== undefined &&
         typeof collectionOptions.enabled !== 'boolean'

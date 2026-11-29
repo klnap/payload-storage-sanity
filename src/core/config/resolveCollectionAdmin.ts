@@ -9,5 +9,6 @@ export function resolveCollectionAdmin(
   return {
     uploadBusyShield: collAdmin?.uploadBusyShield ?? pluginAdmin?.uploadBusyShield ?? true,
     gallery: collAdmin?.gallery ?? pluginAdmin?.gallery ?? true,
+    videoPlayer: collAdmin?.videoPlayer ?? pluginAdmin?.videoPlayer ?? 'native',
   }
 }

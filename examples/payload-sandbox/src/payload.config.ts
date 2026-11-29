@@ -47,6 +47,7 @@ export default buildConfig({
           ],
         },
       },
+      admin: { videoPlayer: 'next-video' },
       uploadMaxSize: { default: 100 * 1024 * 1024 },
     }),
   ],

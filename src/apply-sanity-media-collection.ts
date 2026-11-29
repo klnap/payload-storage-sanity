@@ -35,6 +35,7 @@ import {
   localizedAltGroupField,
   localizedTextField,
   MEDIA_ASSET_UPLOAD_IMPORT,
+  MEDIA_ASSET_UPLOAD_NEXT_VIDEO_IMPORT,
   MEDIA_GALLERY_LIST_IMPORT,
   MEDIA_UPLOAD_BUSY_SHIELD_IMPORT,
   plainAltTextField,
@@ -339,7 +340,10 @@ export function applySanityStorageToMediaCollection(
           edit: {
             ...existingEditComponents,
             Upload: existingEditComponents?.Upload ?? {
-              path: MEDIA_ASSET_UPLOAD_IMPORT,
+              path:
+                collectionAdmin.videoPlayer === 'next-video'
+                  ? MEDIA_ASSET_UPLOAD_NEXT_VIDEO_IMPORT
+                  : MEDIA_ASSET_UPLOAD_IMPORT,
               clientProps: { ...(cdnBaseUrl ? { cdnBaseUrl } : {}), titleInput },
             },
             ...(uploadBusyShieldControls

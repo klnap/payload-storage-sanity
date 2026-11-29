@@ -14,6 +14,7 @@ const contractPath = join(dirname(fileURLToPath(import.meta.url)), 'public-api.c
 const SUBPATH_TO_DIST = {
   '.': 'dist/index.js',
   './admin': 'dist/admin/public.js',
+  './admin/video': 'dist/admin/video.js',
   './client': 'dist/sanity/client/public.js',
   './folders': 'dist/sanity/folders/public.js',
   './upload-protocol': 'dist/upload-protocol.js',
@@ -55,11 +56,14 @@ const packageSubpaths = Object.keys(packageJson.exports).filter(
 errors.push(...diffSets('package exports', expectedSubpaths, packageSubpaths))
 errors.push(...diffSets('public API contract entries', expectedSubpaths, Object.keys(contract)))
 
-const adminExports = new Set(contract['./admin']?.runtime ?? [])
 for (const path of sourceFiles(join(root, 'src'))) {
   const source = readFileSync(path, 'utf8')
-  for (const [, name] of source.matchAll(/@klnap\/payload-storage-sanity\/admin#([\w$]+)/g)) {
-    if (!adminExports.has(name)) {
+  for (const [, subpath, name] of source.matchAll(
+    /@klnap\/payload-storage-sanity(\/admin(?:\/video)?)#([\w$]+)/g
+  )) {
+    const exportContract =
+      subpath === '/admin/video' ? contract['./admin/video'] : contract['./admin']
+    if (!(exportContract?.runtime ?? []).includes(name)) {
       errors.push(
         `admin import path ${name}: referenced in ${path.slice(root.length + 1)} but missing from ./admin exports`
       )

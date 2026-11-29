@@ -29,6 +29,10 @@
       "types": "./dist/admin/public.d.ts",
       "import": "./dist/admin/public.js"
     },
+    "./admin/video": {
+      "types": "./dist/admin/video.d.ts",
+      "import": "./dist/admin/video.js"
+    },
     "./client": {
       "types": "./dist/sanity/client/public.d.ts",
       "import": "./dist/sanity/client/public.js"
@@ -68,6 +72,12 @@
   },
   "peerDependenciesMeta": {
     "next": {
+      "optional": true
+    },
+    "next-video": {
+      "optional": true
+    },
+    "player.style": {
       "optional": true
     }
   },
@@ -139,6 +149,8 @@
     "@payloadcms/ui": ">=3.94.1 <4",
     "@sanity/client": ">=6 <9",
     "next": ">=16.4.5 <17",
+    "next-video": ">=2.8.0 <3",
+    "player.style": ">=0.3.0 <1",
     "payload": ">=3.94.1 <4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -163,9 +175,11 @@
     "dependency-cruiser": "18.8.0",
     "happy-dom": "21.0.4",
     "knip": "6.48.0",
+    "next-video": "2.8.3",
     "npm": "12.2.3",
     "payload": "3.94.1",
     "pg": "8.23.1",
+    "player.style": "0.3.5",
     "publint": "0.3.25",
     "react": "19.3.1",
     "react-dom": "19.3.1",

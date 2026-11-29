@@ -123,6 +123,7 @@ An explicitly enabled collection must have `upload` enabled. In `full` mode, an 
 | `populate.localPopulate` | `true` for default preset | Apply the default preset to Local API reads. |
 | `admin.gallery` | `true` | Replace Payload's list view with the plugin gallery unless the collection already has its own list view. Set `false` to keep the native table. |
 | `admin.uploadBusyShield` | `true` | Show the neutral upload progress state during save. |
+| `admin.videoPlayer` | `'native'` | Use `'next-video'` to render the detail preview with the YouTube theme. Requires the optional `next-video` and `player.style` packages. |
 | `uploadMaxSize` | plugin-level setting | Override upload-size limits for this collection. |
 | `preventDeleteWhenReferenced` | plugin-level setting | Override the Payload relationship delete guard. |
 | `prefix` | Payload adapter default | Native cloud-storage object prefix, not a Sanity folder. |

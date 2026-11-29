@@ -7,15 +7,27 @@ describe('resolveCollectionAdmin', () => {
     expect(resolveCollectionAdmin(undefined, true)).toEqual({
       uploadBusyShield: true,
       gallery: true,
+      videoPlayer: 'native',
     })
   })
 
   test('merges plugin and collection admin options', () => {
     expect(
-      resolveCollectionAdmin({ uploadBusyShield: true }, { admin: { uploadBusyShield: false } })
+      resolveCollectionAdmin(
+        { uploadBusyShield: true, videoPlayer: 'next-video' },
+        { admin: { uploadBusyShield: false } }
+      )
     ).toEqual({
       uploadBusyShield: false,
       gallery: true,
+      videoPlayer: 'next-video',
     })
+  })
+
+  test('allows a collection to override the configured video player', () => {
+    expect(
+      resolveCollectionAdmin({ videoPlayer: 'next-video' }, { admin: { videoPlayer: 'native' } })
+        .videoPlayer
+    ).toBe('native')
   })
 })

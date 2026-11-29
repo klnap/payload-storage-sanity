@@ -11,6 +11,7 @@
     "src/consumers/next/loader.ts",
     "src/admin/index.ts",
     "src/admin/public.ts",
+    "src/admin/video.ts",
     "src/sanity/client/index.ts",
     "src/sanity/client/public.ts",
     "src/sanity/folders/index.ts",

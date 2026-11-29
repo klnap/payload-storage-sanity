@@ -248,6 +248,8 @@ export function VideoPosterSelector({
     <section aria-label='Choose video poster frame' className='grid gap-4 p-4'>
       <video
         key={src}
+        aria-hidden='true'
+        className='pointer-events-none absolute h-px w-px opacity-0'
         crossOrigin='anonymous'
         muted
         onError={() => setError('This video could not be played or its frame cannot be accessed.')}

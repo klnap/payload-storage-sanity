@@ -29,6 +29,16 @@ describe('validateSanityStoragePluginOptions', () => {
     }
   })
 
+  test('validates the configured admin video player', () => {
+    expect(() =>
+      validateSanityStoragePluginOptions({
+        projectId: 'project',
+        dataset: 'dataset',
+        admin: { videoPlayer: 'unlisted' as never },
+      })
+    ).toThrow('admin.videoPlayer` must be "native" or "next-video"')
+  })
+
   test('validates localized text field definitions', () => {
     const base = { projectId: 'p', dataset: 'd', token: 't' }
     expect(() =>
