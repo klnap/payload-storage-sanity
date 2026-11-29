@@ -53,7 +53,7 @@ These UI items remain in scope for phase 10, not removed from the initiative.
 
 ## Current architecture baseline
 
-Verified on `main` at `50176b9` (`v0.3.4`, after PR #41 and PRs #22, #25–#40):
+Verified on `main` at `abb7f0e` (`v0.3.4`, after PR #42, PR #41, and PRs #22, #25–#40):
 
 - `sanityStorage()` selects Payload upload collections, composes Payload's
   cloud-storage plugin, constructs the Sanity adapter, and installs media
@@ -80,9 +80,11 @@ Verified on `main` at `50176b9` (`v0.3.4`, after PR #41 and PRs #22, #25–#40):
 - Caller-supplied request context is not trusted for version-restore field
   writes or reference-protection bypasses; request-local plugin markers authorize
   only the corresponding internal operations.
-- UI testing is intentionally excluded by project policy. Do not add UI/browser
-  verification as a completion or release-readiness gate. CI retains business,
-  integration, package, Worker, security, and CodeQL checks.
+- UI testing is intentionally excluded by project policy. Do not add browser/E2E,
+  visual, snapshot, component-rendering, or interaction verification as a completion
+  or release-readiness gate. The package unit-test command skips `.test.tsx` UI
+  component suites; pure business-logic tests remain in the regular suite. CI retains
+  business, integration, package, Worker, security, and CodeQL checks.
 
 Folder defaults and the image/file upload split are migration-relevant: folder
 assignments apply only to future uploads. Existing assets and explicit folder
