@@ -37,6 +37,20 @@ describe('applySanityStorageToMediaCollection', () => {
     expect(result).toBe(collection)
   })
 
+  test('uses a plain alt field when Payload localization is not configured', () => {
+    const result = applySanityStorageToMediaCollection(
+      { slug: 'media', upload: true, fields: [] },
+      baseCtx
+    )
+
+    const tabs = result.fields?.find((field) => field.type === 'tabs')
+    if (tabs?.type !== 'tabs') throw new Error('Expected media tabs')
+    const alt = tabs.tabs[0]?.fields.find((field) => 'name' in field && field.name === 'alt')
+
+    expect(alt).toMatchObject({ name: 'alt', type: 'text' })
+    expect(alt).not.toHaveProperty('fields')
+  })
+
   test('guards local deletion without registering remote asset cleanup', () => {
     const collection: CollectionConfig = { slug: 'media', upload: true, fields: [] }
     const result = applySanityStorageToMediaCollection(collection, baseCtx)
