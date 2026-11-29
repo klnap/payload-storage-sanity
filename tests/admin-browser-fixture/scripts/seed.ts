@@ -45,6 +45,28 @@ if (!existingVideo.docs.length) {
     overrideAccess: true,
   } as never)
 }
+for (const media of [
+  { caption: 'Fixture audio', filename: 'fixture-audio.mp3', mimeType: 'audio/mpeg' },
+  { caption: 'Fixture PDF', filename: 'fixture-guide.pdf', mimeType: 'application/pdf' },
+]) {
+  const existing = await payload.find({
+    collection: 'media',
+    where: { caption: { equals: media.caption } },
+    limit: 1,
+    overrideAccess: true,
+  })
+  if (!existing.docs.length) {
+    const bytes = Buffer.from(
+      media.mimeType === 'application/pdf' ? '%PDF-1.7\nfixture\n%%EOF\n' : 'fixture audio bytes'
+    )
+    await payload.create({
+      collection: 'media',
+      data: { caption: media.caption },
+      file: uploadFile(bytes, media.filename, media.mimeType),
+      overrideAccess: true,
+    } as never)
+  }
+}
 const mediaCount = await payload.count({ collection: 'media', overrideAccess: true })
 console.log(JSON.stringify({ user: email, mediaCount: mediaCount.totalDocs }))
 await payload.destroy()
