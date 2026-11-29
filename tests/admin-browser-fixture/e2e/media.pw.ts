@@ -80,8 +80,14 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
   await expect(tiles).toHaveCount(12)
   await page.screenshot({ path: testInfo.outputPath('media-gallery.png'), fullPage: true })
 
-  await page.setViewportSize({ width: 740, height: 900 })
-  const menu = page.getByRole('banner').first().getByRole('button', { name: /menu$/i })
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.evaluate(async () => {
+    const transitions = document
+      .getAnimations({ subtree: true })
+      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+    await Promise.all(transitions.map((animation) => animation.finished.catch(() => undefined)))
+  })
+  const menu = page.locator('.template-default__nav-toggler')
   await expect(menu).toBeVisible()
   const previousLabel = (await menu.getAttribute('aria-label'))?.toLowerCase()
   const cdp = await page.context().newCDPSession(page)
@@ -102,8 +108,6 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
     previousLabel === 'open menu' ? 'Close Menu' : 'Open Menu'
   )
   const frames = await page.evaluate(async () => {
-    const results = document.querySelector('[aria-label="Media results"]')
-    if (!results) throw new Error('Media results are missing')
     const samples: Array<{
       rows: number[]
       results: { left: number; right: number }
@@ -111,7 +115,11 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
     }> = []
     const start = performance.now()
     while (performance.now() - start < 800) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+      const results = document.querySelector('[aria-label="Media results"]')
+      if (!results) throw new Error('Media results are missing')
       const resultsRect = results.getBoundingClientRect()
       const rows = Array.from(results.children).flatMap((row) => {
         const list = row.querySelector(':scope > ul')
@@ -121,7 +129,11 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
         const rect = tile.getBoundingClientRect()
         return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
       })
-      samples.push({ rows, results: { left: resultsRect.left, right: resultsRect.right }, tiles })
+      samples.push({
+        rows,
+        results: { left: resultsRect.left, right: resultsRect.right },
+        tiles,
+      })
     }
     return samples
   })
@@ -154,14 +166,21 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
     'row composition should not oscillate during one sidebar transition'
   ).toBeLessThanOrEqual(1)
 
+  const visibleFrames = frames.filter((frame) => frame.results.right > frame.results.left)
+  expect(visibleFrames.length).toBeGreaterThan(0)
   let largestStep = 0
-  for (let frameIndex = 0; frameIndex < frames.length; frameIndex += 1) {
-    const frame = frames[frameIndex]!
-    expect(frame.tiles).toHaveLength(12)
+  for (let frameIndex = 0; frameIndex < visibleFrames.length; frameIndex += 1) {
+    const frame = visibleFrames[frameIndex]!
+    expect(frame.tiles, `painted frame ${frameIndex} should keep all tiles mounted`).toHaveLength(
+      12
+    )
     for (let index = 0; index < frame.tiles.length; index += 1) {
       const tile = frame.tiles[index]!
       expect(tile.left).toBeGreaterThanOrEqual(frame.results.left - 1)
-      expect(tile.right).toBeLessThanOrEqual(frame.results.right + 1)
+      expect(
+        tile.right,
+        `painted frame ${frameIndex}: tile stays within results`
+      ).toBeLessThanOrEqual(frame.results.right + 1)
       for (let other = index + 1; other < frame.tiles.length; other += 1) {
         const next = frame.tiles[other]!
         const overlaps =
@@ -174,7 +193,7 @@ test('gallery layouts stay measurable through sidebar animation', async ({ page 
         )
       }
       if (frameIndex > 0) {
-        const prior = frames[frameIndex - 1]!.tiles[index]!
+        const prior = visibleFrames[frameIndex - 1]!.tiles[index]!
         largestStep = Math.max(
           largestStep,
           Math.abs(tile.left - prior.left),

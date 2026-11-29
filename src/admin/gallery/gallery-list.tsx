@@ -121,15 +121,33 @@ function GalleryResults({
     [docs, code, cdnBaseUrl]
   )
 
-  const [width, setWidth] = useState(0)
-  const observe = useCallback((element: HTMLUListElement | null) => {
-    if (!element) return
-    const measure = () => setWidth(Math.floor(element.getBoundingClientRect().width))
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
+  const resultsRef = useRef<HTMLUListElement>(null)
+  const lastMeasuredWidth = useRef(0)
+  const subscribeToResultsWidth = useCallback(
+    (notify: () => void) => {
+      if (layout !== 'justified') return () => {}
+      const element = resultsRef.current
+      if (!element) return () => {}
+      const measure = () => {
+        const width = Math.floor(element.getBoundingClientRect().width)
+        if (width > 0) lastMeasuredWidth.current = width
+        notify()
+      }
+      const observer = new ResizeObserver(measure)
+      observer.observe(element)
+      measure()
+      return () => observer.disconnect()
+    },
+    [layout]
+  )
+  const getResultsWidth = useCallback(() => {
+    if (layout !== 'justified') return 0
+    const width = Math.floor(resultsRef.current?.getBoundingClientRect().width ?? 0)
+    return width > 0 ? width : lastMeasuredWidth.current
+  }, [layout])
+  // Commit justified row sizes with the observed width, before the browser paints.
+  // Keep the last positive width while Payload's full-screen mobile nav hides the content.
+  const width = useSyncExternalStore(subscribeToResultsWidth, getResultsWidth, () => 0)
   const rows = useMemo(
     () =>
       layout === 'justified'
@@ -220,11 +238,7 @@ function GalleryResults({
   }
 
   return (
-    <ul
-      aria-label='Media results'
-      className={results({ layout })}
-      ref={layout === 'justified' ? observe : undefined}
-    >
+    <ul aria-label='Media results' className={results({ layout })} ref={resultsRef}>
       {layout === 'justified'
         ? rowItems.map((row, index) => (
             <li className='kmg:m-0 kmg:list-none kmg:p-0' key={index} role='none'>
