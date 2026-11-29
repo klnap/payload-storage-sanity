@@ -5,10 +5,8 @@ import type { SanityMediaFolderOption, SanityMediaFolders, UploadTransport } fro
 import { classifyMedia, resolveSanityMediaFolder } from '@/core/config'
 import type { JsonValue } from '@/core/contracts'
 import type { SanityMediaDocument } from '@/features/media/document'
-import {
-  SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY,
-  SANITY_UPSTREAM_WRITE_CONTEXT_KEY,
-} from '@/features/media/fields'
+import { SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY } from '@/features/media/fields'
+import { withTrustedUpstreamWrite } from '@/features/media/internalRequestMarkers'
 import { getSanityAssetId, type SanityImageAsset } from '@/sanity/assets'
 import { assignSanityAssetFolder } from '@/sanity/folders'
 import { mapSanityUploadResult } from '@/features/media/storage-adapter'
@@ -241,38 +239,33 @@ async function persistPoster({
     throw new Error('Video changed or poster timestamp is outside its duration.')
   }
   const priorContext = req.context
-  const previousUpstreamWrite = priorContext?.[SANITY_UPSTREAM_WRITE_CONTEXT_KEY]
   const previousPosterSourceAssetId = priorContext?.[SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY]
   const previousSkipCloudStorage = priorContext?.skipCloudStorage
   req.context = {
     ...priorContext,
-    [SANITY_UPSTREAM_WRITE_CONTEXT_KEY]: true,
     [SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY]: sourceAssetId,
     skipCloudStorage: true,
   }
   try {
-    await req.payload.update({
-      collection: collectionSlug as never,
-      data: {
-        mediaMetadata: {
-          ...(document.mediaMetadata ?? {}),
-          mediaType: 'video',
-          poster: { asset, timestamp },
+    await withTrustedUpstreamWrite(req, () =>
+      req.payload.update({
+        collection: collectionSlug as never,
+        data: {
+          mediaMetadata: {
+            ...(document.mediaMetadata ?? {}),
+            mediaType: 'video',
+            poster: { asset, timestamp },
+          },
         },
-      },
-      depth: 0,
-      draft: (document as SanityMediaDocument & { _status?: string })._status === 'draft',
-      id: documentId,
-      overrideAccess: false,
-      req,
-    })
+        depth: 0,
+        draft: (document as SanityMediaDocument & { _status?: string })._status === 'draft',
+        id: documentId,
+        overrideAccess: false,
+        req,
+      })
+    )
   } finally {
     if (!req.context) req.context = {}
-    if (previousUpstreamWrite === undefined) {
-      delete req.context[SANITY_UPSTREAM_WRITE_CONTEXT_KEY]
-    } else {
-      req.context[SANITY_UPSTREAM_WRITE_CONTEXT_KEY] = previousUpstreamWrite
-    }
     if (previousPosterSourceAssetId === undefined) {
       delete req.context[SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY]
     } else {

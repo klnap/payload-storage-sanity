@@ -1,7 +1,0 @@
-node_modules/
-.next/
-payload-storage-sanity.tgz
-playwright-report/
-test-results/
-*.tsbuildinfo
-src/app/(payload)/admin/importMap.js

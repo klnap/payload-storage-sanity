@@ -40,7 +40,7 @@ The plugin does not remove existing `sizes` data from media documents. Existing 
 - SQLite and other adapters without those locks fail guarded deletion with `503`.
 - `preventDeleteWhenReferenced: false` disables the guard.
 - Direct SQL and external database writes bypass Payload hooks and the guard.
-- Internal operations with `req.context.skipCloudStorage` bypass the guard.
+- Internal deduplication cleanup bypasses the guard using a request-local plugin marker. Caller-supplied `req.context` values, including `skipCloudStorage`, do not bypass reference protection.
 
 This protects Payload media rows across supported current, draft, and historical references. It does not
 inspect arbitrary URLs, every Sanity document, other datasets, or external systems, and it never deletes

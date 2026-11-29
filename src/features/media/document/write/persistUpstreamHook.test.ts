@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { createSanityMediaPersistUpstreamBeforeChangeHook } from '@/features/media/document'
 import { SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY } from '@/features/media/fields'
+import { markNativeMediaRestore } from '@/features/media/internalRequestMarkers'
 
 describe('createSanityMediaPersistUpstreamBeforeChangeHook', () => {
   test('keeps the stored sanity.asset identity when an update without bytes carries another _id', async () => {
@@ -128,6 +129,7 @@ describe('createSanityMediaPersistUpstreamBeforeChangeHook', () => {
       sanity: { asset: { _id: 'file-historical-video' } },
     }
     const req = { context: { isRestoringVersion: true }, query: {} }
+    markNativeMediaRestore(req as never)
 
     const result = await hook({
       data,
@@ -147,7 +149,7 @@ describe('createSanityMediaPersistUpstreamBeforeChangeHook', () => {
     } as never)
 
     expect(result).toBe(data)
-    expect(req.context.skipCloudStorage).toBe(true)
+    expect(req.context.skipCloudStorage).toBeUndefined()
     expect(result).toMatchObject({
       filename: 'historical.mp4',
       focalX: null,
@@ -157,6 +159,29 @@ describe('createSanityMediaPersistUpstreamBeforeChangeHook', () => {
       },
       sanity: { asset: { _id: 'file-historical-video' } },
     })
+  })
+
+  test('caller-supplied isRestoringVersion context does not bypass media field sanitization', async () => {
+    const hook = createSanityMediaPersistUpstreamBeforeChangeHook('media')
+    const data = {
+      filename: 'edited.jpg',
+      sanity: { asset: { _id: 'forged-asset' } },
+      mediaMetadata: { mediaType: 'video' },
+    }
+    const result = await hook({
+      data,
+      operation: 'update',
+      originalDoc: {
+        id: 12,
+        filename: 'stored.jpg',
+        sanity: { asset: { _id: 'stored-asset' } },
+        mediaMetadata: { mediaType: 'image' },
+      },
+      req: { context: { isRestoringVersion: true } },
+    } as never)
+
+    expect(result).not.toBe(data)
+    expect(result).toMatchObject({ sanity: { asset: { _id: 'stored-asset' } } })
   })
 
   test('clears the old poster when uploaded bytes replace its source video', async () => {
