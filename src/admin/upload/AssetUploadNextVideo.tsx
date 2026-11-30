@@ -39,7 +39,7 @@ function attachEditorControls(theme: ComponentRef<typeof YT> | null) {
 function EditorYouTubeTheme(props: ComponentProps<typeof YT>) {
   const themeRef = useRef<ComponentRef<typeof YT>>(null)
   useLayoutEffect(() => attachEditorControls(themeRef.current), [])
-  return <YT {...props} ref={themeRef} />
+  return <YT {...props} className='pss-video-editor-theme' ref={themeRef} />
 }
 
 function YouTubeVideoPreview({
