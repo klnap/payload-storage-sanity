@@ -168,7 +168,7 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  max-height: clamp(180px, 60svh, 36rem);
+  max-height: clamp(180px, 70svh, 42rem);
   flex-direction: column;
   overflow: hidden;
   margin-block: var(--base);
