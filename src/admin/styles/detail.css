@@ -168,7 +168,6 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  max-height: clamp(180px, 70svh, 42rem);
   flex-direction: column;
   overflow: hidden;
   margin-block: var(--base);
@@ -195,6 +194,7 @@
 
 .pss-asset-preview:not(.pss-asset-preview--fit-viewport) {
   height: min(420px, 55svh);
+  max-height: clamp(180px, 70svh, 42rem);
 }
 
 @media (min-width: 768px) {
