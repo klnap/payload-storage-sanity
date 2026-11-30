@@ -81,7 +81,10 @@ export function VideoAssetPreview({
           ...cropStyle,
           ...(fill
             ? { width: '100%', height: '100%' }
-            : { aspectRatio: ratio, width: `min(100cqw, calc(100cqh * ${ratio}))` }),
+            : {
+                width: `min(100cqw, calc(100cqh * ${ratio}))`,
+                height: `min(100cqh, calc(100cqw / ${ratio}))`,
+              }),
         } as CSSProperties
       }
     >
