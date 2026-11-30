@@ -427,6 +427,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
           storageMode,
           cdnBaseUrl,
           sharpConfigured,
+          mongo: config.db?.name === 'mongoose',
         })
       ),
     }

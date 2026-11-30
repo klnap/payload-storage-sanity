@@ -164,6 +164,7 @@ export type ApplySanityMediaCollectionContext = {
   storageMode: SanityStorageModeResolution
   cdnBaseUrl?: string
   sharpConfigured: boolean
+  mongo?: boolean
 }
 
 /** Applies Sanity storage fields, hooks, upload config, and lifecycle guards to one media collection. */
@@ -401,6 +402,7 @@ export function applySanityStorageToAssetCollection(
                       path: MEDIA_GALLERY_LIST_IMPORT,
                       clientProps: {
                         hasCustomDocumentLinks: Boolean(nextCollection.admin?.formatDocURL),
+                        mongo: ctx.mongo,
                         ...(cdnBaseUrl ? { cdnBaseUrl } : {}),
                       },
                     },

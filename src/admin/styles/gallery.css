@@ -214,6 +214,25 @@
   align-items: center;
 }
 
+.pss-gallery-type-filter {
+  display: flex;
+  min-width: 7rem;
+  align-items: center;
+  gap: calc(var(--base) * 0.4);
+  margin: 0;
+  padding-inline: calc(var(--base) * 0.3);
+}
+
+.pss-gallery-type-filter > label {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.pss-gallery-type-filter .rs {
+  min-width: 6rem;
+  flex: 1;
+}
+
 .pss-gallery-controls--mobile {
   padding: 8px;
 }

@@ -19,6 +19,7 @@ import { GalleryControls, type GalleryView, isGalleryView } from './gallery-cont
 import { justifyRows, type TileSize } from './justified'
 import { presentMedia } from './asset'
 import { type GalleryLayout, MediaCard } from './asset-card'
+import { MediaTypeFilter } from './media-type-filter'
 
 // Payload 3.93 hides the list's beforeActions slot at its small breakpoint.
 const smallToolbar = () => window.matchMedia('(max-width: 768px)')
@@ -274,10 +275,12 @@ function GalleryResults({
 export function GalleryList({
   hasCustomDocumentLinks,
   cdnBaseUrl,
+  mongo,
   ...props
 }: ListViewClientProps & {
   hasCustomDocumentLinks?: boolean
   cdnBaseUrl?: string
+  mongo?: boolean
 }) {
   const { isGroupingBy } = useListQuery()
   const { isInDrawer } = useListDrawerContext()
@@ -302,6 +305,7 @@ export function GalleryList({
           ? props.beforeActions
           : [
               ...(props.beforeActions ?? []),
+              <MediaTypeFilter key='media-type' mongo={mongo} />,
               <GalleryControls
                 key='media-views'
                 mobile={false}
@@ -314,6 +318,7 @@ export function GalleryList({
         mobile
           ? [
               ...(props.listMenuItems ?? []),
+              <MediaTypeFilter key='media-type' mongo={mongo} />,
               <GalleryControls key='media-views' mobile onChange={changeView} view={view} />,
             ]
           : props.listMenuItems
