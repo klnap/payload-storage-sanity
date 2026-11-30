@@ -1,0 +1,23 @@
+{
+  "name": "pss-workerd-check",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build --webpack"
+  },
+  "dependencies": {
+    "@klnap/payload-storage-sanity": "__PSS_TARBALL__",
+    "@opennextjs/cloudflare": "1.20.19",
+    "@payloadcms/db-postgres": "3.94.1",
+    "@payloadcms/plugin-cloud-storage": "3.94.1",
+    "@payloadcms/translations": "3.94.1",
+    "@payloadcms/ui": "3.94.1",
+    "@sanity/client": "8.17.0",
+    "next": "16.4.5",
+    "payload": "3.94.1",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "wrangler": "4.168.0"
+  }
+}
