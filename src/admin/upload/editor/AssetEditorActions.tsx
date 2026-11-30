@@ -2,6 +2,11 @@
 
 import { Button, ConfirmationModal, useModal, useTranslation } from '@payloadcms/ui'
 import { useEffect } from 'react'
+import {
+  SANITY_STORAGE_I18N_KEYS as K,
+  type SanityStorageTranslateFn,
+  sanityStorageTranslate,
+} from '@/core/i18n'
 
 export function AssetEditorActions({
   canApply,
@@ -86,10 +91,10 @@ export function AssetEditorActions({
         {t('general:applyChanges')}
       </Button>
       <ConfirmationModal
-        body={t('general:changesNotSaved')}
-        cancelLabel={t('general:stayOnThisPage')}
-        confirmLabel={t('general:leaveAnyway')}
-        heading={t('general:leaveWithoutSaving')}
+        body={sanityStorageTranslate(t as SanityStorageTranslateFn, K.editorDiscardBody)}
+        cancelLabel={sanityStorageTranslate(t as SanityStorageTranslateFn, K.editorKeepEditing)}
+        confirmLabel={sanityStorageTranslate(t as SanityStorageTranslateFn, K.editorDiscardChanges)}
+        heading={sanityStorageTranslate(t as SanityStorageTranslateFn, K.editorDiscardHeading)}
         modalSlug={discardSlug}
         onConfirm={onClose}
       />
