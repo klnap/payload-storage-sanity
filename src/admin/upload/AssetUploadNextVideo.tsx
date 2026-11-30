@@ -8,14 +8,22 @@ import type { VideoPreviewPlayerProps } from './preview/VideoAssetPreview'
 
 type UploadProps = ComponentProps<typeof AssetUpload>
 
+function attachThemeStyles(root: ShadowRoot, url: URL) {
+  const stylesheet = document.createElement('link')
+  stylesheet.rel = 'stylesheet'
+  stylesheet.href = url.href
+  root.append(stylesheet)
+  return () => stylesheet.remove()
+}
+
 function attachEditorControls(theme: ComponentRef<typeof YT> | null) {
   const root = theme?.shadowRoot
   if (!theme || !root) return
 
-  const stylesheet = document.createElement('link')
-  stylesheet.rel = 'stylesheet'
-  stylesheet.href = new URL('../styles/video-editor.css', import.meta.url).href
-  root.append(stylesheet)
+  const removeStyles = attachThemeStyles(
+    root,
+    new URL('../styles/video-editor.css', import.meta.url)
+  )
   root.querySelectorAll('media-control-bar, media-time-range').forEach((control) => {
     control.setAttribute('noautohide', '')
   })
@@ -30,7 +38,7 @@ function attachEditorControls(theme: ComponentRef<typeof YT> | null) {
   }
 
   return () => {
-    stylesheet.remove()
+    removeStyles()
     observer?.disconnect()
     theme.removeAttribute('data-editor-menu-open')
   }
@@ -39,6 +47,17 @@ function attachEditorControls(theme: ComponentRef<typeof YT> | null) {
 function EditorYouTubeTheme(props: ComponentProps<typeof YT>) {
   const themeRef = useRef<ComponentRef<typeof YT>>(null)
   useLayoutEffect(() => attachEditorControls(themeRef.current), [])
+  return <YT {...props} ref={themeRef} />
+}
+
+function DetailYouTubeTheme(props: ComponentProps<typeof YT>) {
+  const themeRef = useRef<ComponentRef<typeof YT>>(null)
+  useLayoutEffect(() => {
+    const root = themeRef.current?.shadowRoot
+    if (root) {
+      return attachThemeStyles(root, new URL('../styles/video-fullscreen.css', import.meta.url))
+    }
+  }, [])
   return <YT {...props} ref={themeRef} />
 }
 
@@ -56,7 +75,7 @@ function YouTubeVideoPreview({
       className={['pss-video-player', className].filter(Boolean).join(' ')}
       controls
       playsInline
-      theme={detachedControls ? EditorYouTubeTheme : YT}
+      theme={detachedControls ? EditorYouTubeTheme : DetailYouTubeTheme}
     />
   )
 }

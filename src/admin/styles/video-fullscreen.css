@@ -1,0 +1,14 @@
+/* Fit the crop viewport inside the fullscreen player before applying the crop transform. */
+media-controller[mediaisfullscreen]::part(media-layer) {
+  display: block;
+}
+
+media-controller[mediaisfullscreen]::part(media-layer),
+media-controller[mediaisfullscreen]::part(poster-layer) {
+  position: absolute;
+  inset: 0;
+  width: min(100%, calc(100dvh * var(--pss-video-preview-ratio)));
+  height: min(100%, calc(100dvw / var(--pss-video-preview-ratio)));
+  margin: auto;
+  overflow: hidden;
+}

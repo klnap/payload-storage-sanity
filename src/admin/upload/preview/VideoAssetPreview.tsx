@@ -78,6 +78,7 @@ export function VideoAssetPreview({
       data-preview-crop={Boolean(crop)}
       style={
         {
+          '--pss-video-preview-ratio': ratio,
           ...cropStyle,
           ...(fill
             ? { width: '100%', height: '100%' }
