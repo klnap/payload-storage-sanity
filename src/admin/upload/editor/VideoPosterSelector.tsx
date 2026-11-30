@@ -12,8 +12,7 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { focalObjectPosition } from '@/consumers/image/focalObjectPosition'
-import { isImageCrop, remapFocalPointToCrop } from '../physicalImageCrop'
+import { isImageCrop } from '../physicalImageCrop'
 import { AssetPreviewSpinner } from '../preview/AssetPreviewSpinner'
 import { VideoAssetPreview, type VideoPreviewPlayerProps } from '../preview/VideoAssetPreview'
 import type { VideoCropRect } from '../videoCrop'
@@ -164,22 +163,9 @@ function VideoPosterEditor({
     const previewHeight = Math.max(1, Math.round(height))
     if (target.width !== previewWidth) target.width = previewWidth
     if (target.height !== previewHeight) target.height = previewHeight
-    const context = target.getContext('2d')
-    if (!context) return
-    context.drawImage(source, left, top, width, height, 0, 0, target.width, target.height)
-
-    const focal = previewHost?.querySelector('.edit-upload__draggable')?.getBoundingClientRect()
-    if (!focal || !bounds?.width || !bounds.height) return
-    const point = remapFocalPointToCrop(
-      {
-        x: ((focal.left + focal.width / 2 - bounds.left) / bounds.width) * 100,
-        y: ((focal.top + focal.height / 2 - bounds.top) / bounds.height) * 100,
-      },
-      { unit: 'px', x: left, y: top, width, height },
-      source.width,
-      source.height
-    )
-    target.style.objectPosition = focalObjectPosition({ focalX: point.x, focalY: point.y })
+    target
+      .getContext('2d')
+      ?.drawImage(source, left, top, width, height, 0, 0, target.width, target.height)
   }, [previewHost])
 
   useEffect(() => {
@@ -189,10 +175,9 @@ function VideoPosterEditor({
   useEffect(() => {
     if (!hasCropImage) return
     const cropTool = previewHost?.querySelector('.edit-upload__reactCrop')
-    const focalTool = previewHost?.querySelector('.edit-upload__draggable-container')
-    if (!cropTool || !focalTool) return
+    if (!cropTool) return
 
-    // Payload updates the native crop and focal geometry without a public change callback.
+    // Payload updates the native crop geometry without a public change callback.
     let repaint = 0
     const observer = new MutationObserver(() => {
       if (repaint) return
@@ -201,9 +186,7 @@ function VideoPosterEditor({
         paintPosterPreview()
       })
     })
-    const options = { attributeFilter: ['style'], childList: true, subtree: true }
-    observer.observe(cropTool, options)
-    observer.observe(focalTool, options)
+    observer.observe(cropTool, { attributeFilter: ['style'], childList: true, subtree: true })
     return () => {
       observer.disconnect()
       window.cancelAnimationFrame(repaint)
