@@ -207,6 +207,25 @@
   margin-block-start: 8px;
 }
 
+.pss-asset-edit-upload .pss-editor-focal-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(var(--base) * 0.6);
+}
+
+.pss-editor-focal-inputs .edit-upload__input {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: calc(var(--base) * 0.35);
+}
+
+.pss-asset-edit-upload .pss-editor-focal-inputs .edit-upload__input > input {
+  min-width: 0;
+  margin-block-start: 0;
+}
+
 .pss-asset-edit-upload .pss-editor-crop {
   position: absolute;
   inset: 0;

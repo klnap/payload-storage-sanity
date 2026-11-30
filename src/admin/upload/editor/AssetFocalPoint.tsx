@@ -111,7 +111,7 @@ export function AssetFocalPoint({
             </Button>
           </div>
           <span className='edit-upload__description'>{t('upload:focalPointDescription')}</span>
-          <div className='edit-upload__inputsWrap'>
+          <div className='edit-upload__inputsWrap pss-editor-focal-inputs'>
             {(['x', 'y'] as const).map((axis) => (
               <EditorNumberInput
                 key={axis}
