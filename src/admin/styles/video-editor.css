@@ -7,17 +7,19 @@ media-controller:not([mediaisfullscreen])::part(media-layer),
 media-controller:not([mediaisfullscreen])::part(poster-layer) {
   position: absolute;
   display: block;
-  inset: 0 0 var(--pss-video-offset);
+  inset: 0 var(--pss-video-media-right) var(--pss-video-media-bottom) var(--pss-video-media-left);
   overflow: hidden;
 }
 
 media-controller:not([mediaisfullscreen]) > media-control-bar {
-  bottom: 0;
+  inset: auto 0 0;
   height: 2.75rem;
 }
 
 media-controller:not([mediaisfullscreen]) > media-time-range {
-  bottom: 2.9rem;
+  inset: auto 0 2.9rem;
+  --media-box-padding-left: 0px;
+  --media-box-padding-right: 0px;
 }
 
 media-controller:not([mediaisfullscreen]) > media-settings-menu {

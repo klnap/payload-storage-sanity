@@ -346,7 +346,7 @@
 
 .pss-video-editor-playback {
   position: absolute;
-  inset: 0 0 calc(0px - var(--pss-video-offset, 0px));
+  inset: 0;
   z-index: 0;
 }
 
@@ -383,9 +383,38 @@
 
 .pss-video-edit .edit-upload__focal-wrapper {
   --pss-video-frame-height: min(100cqh, calc(100cqw / var(--pss-video-ratio, 1.777778)));
+  --pss-video-frame-width: min(100cqw, calc(100cqh * var(--pss-video-ratio, 1.777778)));
   isolation: isolate;
-  width: min(100cqw, calc(100cqh * var(--pss-video-ratio, 1.777778)));
+  width: var(--pss-video-frame-width);
   height: var(--pss-video-frame-height);
+}
+
+/* Extend the player to the column edges while leaving its picture in the crop frame. */
+.pss-video-edit[data-detached-controls="true"] .pss-video-editor-playback {
+  --pss-video-media-left: calc((100cqw - var(--pss-video-frame-width)) / 2 + var(--gutter-h));
+  --pss-video-media-right: calc(
+    (100cqw - var(--pss-video-frame-width)) /
+    2 +
+    var(--edit-upload-cell-spacing)
+  );
+  --pss-video-media-bottom: calc(
+    (100cqh - var(--pss-video-frame-height)) /
+    2 +
+    var(--edit-upload-cell-spacing) +
+    var(--pss-video-offset)
+  );
+
+  right: calc(0px - var(--pss-video-media-right));
+  bottom: calc(0px - var(--pss-video-media-bottom));
+  left: calc(0px - var(--pss-video-media-left));
+}
+
+.pss-video-edit[data-detached-controls="true"] .pss-video-preview__error {
+  inset: 0 var(--pss-video-media-right) var(--pss-video-media-bottom) var(--pss-video-media-left);
+}
+
+.pss-video-edit .edit-upload__reactCrop {
+  z-index: 1;
 }
 
 .pss-video-edit .edit-upload__reactCrop,
