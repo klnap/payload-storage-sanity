@@ -27,13 +27,15 @@ token. Then start the whole sandbox with one command:
 bun run dev
 ```
 
-The command builds the local plugin, starts PostgreSQL in Docker Desktop and
-waits for it to become healthy, generates the Payload import map and types, then
+The command builds the local plugin, refreshes sandbox dependencies, starts
+PostgreSQL in Docker Desktop and waits for it to become healthy, generates the
+Payload import map and types, then
 starts Payload/Next.js on the host. Docker runs only PostgreSQL; the local app
 connects through `127.0.0.1:5433`. Open <http://localhost:3000/admin>, create
 the first user, then upload media. The dev command refreshes the sandbox's local
 plugin copy after each package build and watches `src`; saving package source or
 style changes rebuilds the package so Next.js can refresh the running preview.
+Restart `bun run dev` after changing package dependencies.
 Images, videos, audio, PDFs, and plain text are enabled. The Articles collection
 lets you try drafts, media references, and deletion protection. Uploads use
 Sanity's internal transport; the sample does not require a separate Worker.

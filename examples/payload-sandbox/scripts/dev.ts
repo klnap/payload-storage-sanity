@@ -21,6 +21,9 @@ async function run(label: string, command: string[], cwd: string) {
 
 try {
   await run('Build the local plugin package', ['bun', 'run', 'build'], repositoryRoot)
+  // The live sync copies dist only. Bun must refresh the file dependency when
+  // the plugin adds or changes dependencies.
+  await run('Refresh sandbox dependencies', ['bun', 'install'], sandboxDir)
   await syncPluginDist(repositoryRoot, sandboxDir)
   await run(
     'Start PostgreSQL in Docker and wait until it is healthy',
