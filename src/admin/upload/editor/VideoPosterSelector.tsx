@@ -16,7 +16,7 @@ import { isImageCrop } from '../physicalImageCrop'
 import { AssetPreviewSpinner } from '../preview/AssetPreviewSpinner'
 import { VideoAssetPreview, type VideoPreviewPlayerProps } from '../preview/VideoAssetPreview'
 import type { VideoCropRect } from '../videoCrop'
-import { resolveVideoEditorCrop } from '../videoCropGeometry'
+import { normalizeVideoCrop, resolveVideoEditorCrop } from '../videoCropGeometry'
 import {
   capturePoster,
   decodedFrameMatches,
@@ -59,6 +59,16 @@ function getVideoCrop(
   return rect ? { rect, sourceWidth, sourceHeight } : undefined
 }
 
+function resolveCropOutput(crop: UploadEdits['crop'], source: FrameDimensions) {
+  const rect = getVideoCrop(crop, source)?.rect
+  if (!rect) return
+  try {
+    return normalizeVideoCrop(rect, source.width, source.height)
+  } catch {
+    return rect
+  }
+}
+
 function formatTimestamp(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '00:00.00'
   const centiseconds = Math.round(seconds * 100)
@@ -88,7 +98,7 @@ type VideoPosterSelectorProps = {
 export function VideoPosterSelector({ slug, ...props }: VideoPosterSelectorProps) {
   return (
     <Drawer Header={null} slug={slug}>
-      <VideoPosterEditor key={props.src} {...props} />
+      <VideoPosterEditor key={props.src} {...props} slug={slug} />
     </Drawer>
   )
 }
@@ -103,8 +113,9 @@ function VideoPosterEditor({
   initialTimestamp,
   onApply,
   onCancel,
+  slug,
   src,
-}: Omit<VideoPosterSelectorProps, 'slug'>) {
+}: VideoPosterSelectorProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const posterFrameCanvas = useRef<HTMLCanvasElement>(null)
   const posterPreviewRef = useRef<HTMLCanvasElement>(null)
@@ -141,7 +152,7 @@ function VideoPosterEditor({
     const target = posterPreviewRef.current
     if (!source || !target || !frame || !sidebar || !dimensions) return
 
-    const crop = getVideoCrop(editorCrop, dimensions)?.rect
+    const crop = resolveCropOutput(editorCrop, dimensions)
     const scaleX = source.width / dimensions.width
     const scaleY = source.height / dimensions.height
     const left = crop ? crop.left * scaleX : 0
@@ -336,6 +347,9 @@ function VideoPosterEditor({
   }
 
   const canSelectFrame = lastTimestamp > 0 && !applying && !isProcessing
+  const posterChanged =
+    hasSelectedFrame &&
+    (!hasPoster || Math.abs(position - Math.min(initialTimestamp, lastTimestamp)) >= 0.005)
   const canApply = previewReady && currentFrameReady && !applying && !isProcessing
   const apply = async ({ crop, focalPoint }: UploadEdits) => {
     const video = videoRef.current
@@ -350,8 +364,7 @@ function VideoPosterEditor({
     )
       return
     const videoCrop = getVideoCrop(crop, dimensions)
-    const selected =
-      !hasPoster || (hasSelectedFrame && Math.abs(frame.timestamp - initialTimestamp) >= 0.005)
+    const selected = posterChanged
 
     setApplying(true)
     try {
@@ -494,27 +507,20 @@ function VideoPosterEditor({
             setLoadedCropImageSrc(cropImageSrc)
           }
         }}
-        onClickCapture={(event) => {
-          if (!(event.target instanceof Element)) return
-          // EditUpload targets Payload's built-in image drawer when cancelling.
-          if (event.target.closest('.edit-upload__cancel')) {
-            event.stopPropagation()
-            onCancel()
-          }
-          if (!canApply && event.target.closest('.edit-upload__save')) {
-            event.preventDefault()
-            event.stopPropagation()
-          }
-        }}
       >
         <AssetEditUpload
+          canApply={canApply}
+          drawerSlug={slug}
           fileName={fileName}
           fileSrc={cropImageSrc ?? EMPTY_FRAME_SRC}
           initialCrop={initialCrop}
           initialFocalPoint={initialFocalPoint}
           minimumCropSize={2}
+          onClose={onCancel}
           onCropChange={setEditorCrop}
           onSave={(edits) => void apply(edits)}
+          posterChanged={posterChanged}
+          resolveOutput={resolveCropOutput}
           showCrop={hasCropImage}
           showFocalPoint={hasCropImage}
         />

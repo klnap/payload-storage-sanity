@@ -8,6 +8,7 @@ export const SANITY_STORAGE_I18N_KEYS = {
   cropAspectRatio: `${ns}:cropAspectRatio`,
   cropAspectFree: `${ns}:cropAspectFree`,
   cropAspectLock: `${ns}:cropAspectLock`,
+  cropOutputSummary: `${ns}:cropOutputSummary`,
   usageType: `${ns}:usageType`,
   usageModel: `${ns}:usageModel`,
   usageStatus: `${ns}:usageStatus`,

@@ -45,7 +45,20 @@ export function boundCrop(crop: PercentCrop, source: CropSource, minimum: number
   }
 }
 
-function CropDimensionInput({
+export function editorCropPixels(crop: PercentCrop, source: CropSource) {
+  const pixels = convertToPixelCrop(crop, source.width, source.height)
+  const x = Math.round(pixels.x)
+  const y = Math.round(pixels.y)
+  return {
+    unit: 'px' as const,
+    x,
+    y,
+    width: Math.min(Math.round(pixels.width), source.width - x),
+    height: Math.min(Math.round(pixels.height), source.height - y),
+  }
+}
+
+export function EditorNumberInput({
   label,
   value,
   max,
@@ -65,11 +78,12 @@ function CropDimensionInput({
       <input
         max={max}
         min={Math.min(max, min)}
-        onBlur={() => {
-          if (draft && Number.isFinite(Number(draft))) onCommit(Number(draft))
-          setDraft(undefined)
+        onBlur={() => setDraft(undefined)}
+        onChange={(event) => {
+          const input = event.currentTarget
+          setDraft(input.value)
+          if (Number.isFinite(input.valueAsNumber)) onCommit(input.valueAsNumber)
         }}
-        onChange={(event) => setDraft(event.currentTarget.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.preventDefault()
@@ -85,17 +99,23 @@ function CropDimensionInput({
 }
 
 export function AssetCrop({
+  active,
   controls,
   crop,
   minimum,
+  onActivate,
   onChange,
+  resolveOutput,
   source,
   surface,
 }: {
+  active: boolean
   controls: HTMLElement
   crop: PercentCrop
   minimum: number
+  onActivate: () => void
   onChange: (crop: PercentCrop) => void
+  resolveOutput?: (crop: PercentCrop, source: CropSource) => CropSource | undefined
   source: CropSource
   surface: HTMLElement
 }) {
@@ -104,6 +124,11 @@ export function AssetCrop({
   const [aspect, setAspect] = useState<number>()
   const [preset, setPreset] = useState('free')
   const pixels = convertToPixelCrop(crop, source.width, source.height)
+  const { width: outputWidth, height: outputHeight } =
+    resolveOutput?.(crop, source) ?? editorCropPixels(crop, source)
+  let divisor = outputWidth
+  let remainder = outputHeight
+  while (remainder) [divisor, remainder] = [remainder, divisor % remainder]
   const updateCrop = (next: PercentCrop) => onChange(boundCrop(next, source, minimum))
   const updatePixels = (width: number, height: number, x = pixels.x, y = pixels.y) =>
     updateCrop(
@@ -111,6 +136,7 @@ export function AssetCrop({
     )
 
   const changeDimension = (dimension: 'width' | 'height', value: number) => {
+    onActivate()
     if (!aspect) {
       updatePixels(
         dimension === 'width' ? value : pixels.width,
@@ -125,6 +151,7 @@ export function AssetCrop({
   }
 
   const choosePreset = (label: unknown) => {
+    onActivate()
     const next = presets.find((option) => option.label === label)
     setPreset(next?.label ?? 'free')
     setAspect(next?.ratio)
@@ -147,6 +174,7 @@ export function AssetCrop({
           aspect={aspect}
           className='edit-upload__reactCrop pss-editor-crop'
           crop={crop}
+          disabled={!active}
           keepSelection
           onChange={(_, next) => updateCrop(next)}
         >
@@ -157,11 +185,23 @@ export function AssetCrop({
       {createPortal(
         <>
           <div className='edit-upload__titleWrap'>
-            <h3>{t('upload:crop')}</h3>
+            <h3>
+              <Button
+                buttonStyle='none'
+                className='pss-editor-mode'
+                extraButtonProps={{ 'aria-pressed': active }}
+                margin={false}
+                onClick={onActivate}
+                type='button'
+              >
+                {t('upload:crop')}
+              </Button>
+            </h3>
             <Button
               buttonStyle='none'
               className='edit-upload__reset'
               onClick={() => {
+                onActivate()
                 setAspect(undefined)
                 setPreset('free')
                 onChange(fullCrop)
@@ -173,14 +213,14 @@ export function AssetCrop({
           </div>
           <span className='edit-upload__description'>{t('upload:cropToolDescription')}</span>
           <div className='edit-upload__inputsWrap'>
-            <CropDimensionInput
+            <EditorNumberInput
               label={`${t('upload:width')} (px)`}
               max={source.width}
               min={minimum}
               onCommit={(value) => changeDimension('width', value)}
               value={pixels.width}
             />
-            <CropDimensionInput
+            <EditorNumberInput
               label={`${t('upload:height')} (px)`}
               max={source.height}
               min={minimum}
@@ -188,6 +228,13 @@ export function AssetCrop({
               value={pixels.height}
             />
           </div>
+          <p className='pss-editor-crop-output'>
+            {sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropOutputSummary, {
+              source: `${source.width} × ${source.height}`,
+              output: `${outputWidth} × ${outputHeight}`,
+              ratio: `${outputWidth / divisor}:${outputHeight / divisor}`,
+            })}
+          </p>
           <div className='pss-editor-crop-options'>
             <SelectInput
               isClearable={false}
@@ -210,6 +257,7 @@ export function AssetCrop({
               label={sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectLock)}
               name={`${id}-lock`}
               onToggle={(event) => {
+                onActivate()
                 if (event.currentTarget.checked) setAspect(pixels.width / pixels.height)
                 else choosePreset('free')
               }}

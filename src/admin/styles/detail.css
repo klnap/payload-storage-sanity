@@ -139,12 +139,52 @@
 
 .pss-asset-edit-upload
   .edit-upload__header:has(> .pss-asset-edit-title)
-  > h2:not(.pss-asset-edit-title) {
+  > :is(h2:not(.pss-asset-edit-title), .edit-upload__actions) {
   display: none;
+}
+
+.pss-asset-editor-close {
+  order: -2;
+  flex: none;
 }
 
 .pss-asset-edit-title {
   order: -1;
+  min-width: 0;
+  flex: 1;
+  margin-inline: calc(var(--base) * 0.5);
+}
+
+.pss-asset-editor-apply {
+  flex: none;
+}
+
+.pss-editor-mode.btn {
+  color: inherit;
+  font: inherit;
+}
+
+.pss-editor-mode[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+.pss-editor-focal-marker {
+  z-index: 2;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.pss-editor-focal-marker:disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.pss-editor-crop-output {
+  margin: 0;
+  color: var(--theme-elevation-700);
+  font-size: calc(var(--base) * 0.65);
+  font-variant-numeric: tabular-nums;
 }
 
 .pss-upload-progress-toast[data-removed="true"] {

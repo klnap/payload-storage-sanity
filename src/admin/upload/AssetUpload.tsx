@@ -1051,15 +1051,7 @@ export function AssetUpload({
       </div>
       {imageEditorSource ? (
         <Drawer Header={null} slug={imageEditDrawerSlug}>
-          <div
-            className='pss-image-editor-drawer'
-            onClickCapture={(event) => {
-              if ((event.target as HTMLElement).closest('.edit-upload__cancel')) {
-                imageProcessingAbort.current?.abort()
-                closeModal(imageEditDrawerSlug)
-              }
-            }}
-          >
+          <div className='pss-image-editor-drawer'>
             {imageProcessing ? (
               <p className='pss-image-editor-status' role='status'>
                 Processing cropped image…
@@ -1083,6 +1075,9 @@ export function AssetUpload({
               }}
             >
               <AssetEditUpload
+                canApply={!imageProcessing}
+                drawerSlug={imageEditDrawerSlug}
+                key={imageEditorSource}
                 fileName={editDrawerLabel}
                 fileSrc={imageEditorSource}
                 initialCrop={uploadEdits?.crop ?? undefined}
@@ -1093,6 +1088,10 @@ export function AssetUpload({
                     y: typeof focalY.value === 'number' ? focalY.value : (data?.focalY ?? 50),
                   }
                 }
+                onClose={() => {
+                  imageProcessingAbort.current?.abort()
+                  closeModal(imageEditDrawerSlug)
+                }}
                 onSave={(edits) => void saveImageEdits(edits)}
                 showCrop={uploadConfig.crop !== false}
                 showFocalPoint={Boolean(uploadConfig.focalPoint)}

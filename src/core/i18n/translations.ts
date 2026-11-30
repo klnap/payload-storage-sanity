@@ -6,6 +6,7 @@ const strings = {
   cropAspectRatio: 'Aspect ratio',
   cropAspectFree: 'Free',
   cropAspectLock: 'Lock proportions',
+  cropOutputSummary: 'Source {{source}} px · Output {{output}} px · {{ratio}}',
   usageType: 'Type',
   usageModel: 'Model',
   usageStatus: 'Status',
