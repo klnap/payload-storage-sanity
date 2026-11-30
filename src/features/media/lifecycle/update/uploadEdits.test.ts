@@ -83,6 +83,24 @@ describe('uploadEdits helpers', () => {
     ).not.toThrow()
   })
 
+  test('rejects resize-only API edits without Sharp when they change document dimensions', () => {
+    const request = (uploadEdits: unknown) => ({ query: { uploadEdits } }) as never
+    expect(() =>
+      assertNativeUploadEditsSupported(
+        request({ widthInPixels: 320, heightInPixels: 200 }),
+        false,
+        { originalDoc: { width: 1280, height: 720 } }
+      )
+    ).toThrow('require the host application to configure Sharp')
+    expect(() =>
+      assertNativeUploadEditsSupported(
+        request({ widthInPixels: 1280, heightInPixels: 720 }),
+        false,
+        { originalDoc: { width: 1280, height: 720 } }
+      )
+    ).not.toThrow()
+  })
+
   test('isFocalOnlyUploadEdits when query has default crop only', () => {
     expect(
       isFocalOnlyUploadEdits(

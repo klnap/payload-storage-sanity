@@ -138,9 +138,13 @@ export function uploadEditsRequireBytesReuploadFromRequest(
 /** Payload silently skips byte transforms when no Sharp instance is configured. */
 export function assertNativeUploadEditsSupported(
   req: PayloadRequest,
-  sharpConfigured: boolean
+  sharpConfigured: boolean,
+  args: {
+    data?: { width?: unknown; height?: unknown } | null
+    originalDoc?: { width?: unknown; height?: unknown } | null
+  } = {}
 ): void {
-  if (sharpConfigured || !uploadEditsRequireBytesReuploadFromRequest(req)) return
+  if (sharpConfigured || !uploadEditsRequireBytesReuploadFromRequest(req, args)) return
   throw new APIError(
     'Payload API crop and resize requests require the host application to configure Sharp. Use the media editor to physically crop images in the browser.',
     400

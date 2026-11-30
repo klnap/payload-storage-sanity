@@ -379,8 +379,8 @@ export function applySanityStorageToMediaCollection(
           ...(nextCollection.hooks?.beforeOperation ?? []),
         ],
         beforeChange: [
-          ({ req }) => {
-            assertNativeUploadEditsSupported(req, sharpConfigured)
+          ({ data, originalDoc, req }) => {
+            assertNativeUploadEditsSupported(req, sharpConfigured, { data, originalDoc })
           },
           createSanityMediaUploadMaxSizeBeforeChangeHook({
             plugin: pluginUploadMaxSize,
