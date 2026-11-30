@@ -44,25 +44,35 @@ Opening a media document shows:
   is available. Video uses native browser controls and displays the active poster when present. Set
   `admin.videoPlayer: 'next-video'` to use `next-video/player` with the YouTube theme from `player.style`;
   install both optional packages in the Payload application to enable it.
-- Available dimensions and video duration. Missing Sanity metadata stays unavailable.
+- Available dimensions and video duration. The preview reads duration from the video when it loads.
+- The media URL, **Original filename**, and file metadata for each supported asset type.
 - Audio uses native browser controls. Other files keep Payload's file card with icon, filename, URL,
   size, and MIME type.
-- An **Asset** tab with the editable title and alt text, Payload's upload and replacement controls, and
-  the Sanity asset details.
+- An **Asset** tab for editable title, alt text, and configured localized fields.
 - A **References** tab that lists where the asset is used. See [References](./references.md).
 
-Video does not show image crop controls. Poster selection, save confirmation, and its shared focal point
-are kept together in the poster editor drawer. The poster and video use the same root-level `focalX` and
-`focalY` values. Editing only the focal point updates Payload metadata; it does not upload new bytes.
+The video editor drawer keeps the player, crop and focal-point controls, and poster timeline together.
+**Apply Changes** stages the selected crop, focal point, and poster locally. **Save** persists them with
+the document. Poster-only and focal-point-only changes leave the video bytes unchanged. The poster and
+video use the same root-level `focalX` and `focalY` values.
 
 The plugin adds no separate Metadata tab. Sanity asset data stays in the hidden, read-only `sanity.asset`
 field.
 
+The plugin adds its title input when the collection has no `title` field. Set
+`admin.titleInput: false` globally or under `collections.<slug>.admin` to omit that generated field
+for any file type.
+
+`AssetPreviewFrame` is exported from `@klnap/payload-storage-sanity/admin` for custom admin
+previews. Compose media content as children and place optional controls in `startAction` and
+`endAction`; the shared frame keeps preview sizing and spacing consistent.
+
 ## Upload feedback
 
 While a save sends bytes to storage, the main content area becomes `inert` and `aria-busy`, so editors
-cannot change fields during the upload. An upload toast shows progress. Payload's save and error
-handling stay in place. Set `admin.uploadBusyShield: false` to turn this off for a collection.
+cannot change fields during the upload. The save toast says “Uploading…” while bytes are in flight
+and then shows the result. Standalone uploads and saves that redirect also show upload progress.
+Set `admin.uploadBusyShield: false` to turn off the busy shield for a collection.
 
 ## Crop
 
@@ -73,13 +83,13 @@ This is deliberate: the new cropped version becomes the active image of that med
 transformations cannot restore pixels removed by the crop. The previous asset and previously exposed
 URLs can remain available, so this is not guaranteed secure redaction.
 
-Image cropping in the enhanced media editor runs in the browser with image decoding and Canvas APIs;
-the plugin does not require Payload Sharp or native image binaries for that workflow. It supports
-JPEG, PNG, and WebP input up to 50 MiB and 50 megapixels. Browser encoder availability and memory still
-apply. Canceling prevents the prepared crop from replacing the current form file. A browser decode or
-Canvas encode already in progress may finish before its resources are released. Animated images, SVG,
-and other formats remain uploadable but cannot be physically cropped by this editor. An unsupported
-crop fails without replacing the original.
+For a saved Sanity image, **Apply Changes** previews the crop from the image already displayed.
+**Save** retrieves the original and applies the crop through Payload Sharp or the PostgreSQL Sanity
+crop path described below. With Sharp and the built-in upload transport, a newly selected file uses
+its local preview until **Save**, when Payload crops the uploaded bytes. Other configurations keep
+browser Canvas processing for newly selected files.
+The local path supports JPEG, PNG, and WebP up to 50 MiB and 50 megapixels, subject to browser
+memory and encoder support. An unsupported crop leaves the original unchanged.
 
 The video editor can also physically crop a video in browsers with the required WebCodecs encoders. It
 uses Mediabunny in a lazily-created browser worker, supports local files and CORS-enabled Sanity URLs,
@@ -121,16 +131,20 @@ cover mode to both.
 
 ## Video poster frame
 
-Open **Choose video poster frame** on a saved video, move the timeline, and wait for the decoded frame
-and timestamp to update. Seeking only previews the frame locally; it does not upload. **Save poster**
-uploads only the confirmed JPEG through the configured upload transport and updates the existing video's
-poster metadata. Canceling does not create a Sanity asset. If a new video has not been saved yet, save
-the video first, then open its poster editor.
+Open **Choose video poster frame** on a new or saved video, pick a frame, and click **Apply Changes**.
+The confirmed frame is previewed locally. **Save** commits the document and its poster together.
+Poster-only changes to an existing video leave the video bytes intact. If the poster upload fails,
+the form retains the selection for retry. Canceling does not create a Sanity asset.
 
-The editor reads frames from the local selected video or the Sanity video URL. Unsupported codecs,
-cross-origin canvas restrictions, and decoding failures are shown in the editor with a retry path. The
-source video must still match when the poster is finalized. Saving a poster does not submit unrelated,
-unsaved editorial fields or re-upload the video.
+For a video crop, **Apply Changes** updates the local preview and keeps the source available in the
+editor. Reopen it and use **Crop → Reset**, then **Apply Changes** to restore the full source frame
+before saving. **Save** processes the crop in the browser and uploads the cropped MP4 and its poster
+through the configured transport. An MP4 keeps its filename. Other input formats keep the basename
+and use the `.mp4` extension.
+
+The editor reads local files directly. For saved videos, the admin player and editor use an
+authenticated Payload route that streams byte ranges from the configured CDN. The route checks
+read access and the source asset identity. Public video URLs continue to point to the configured CDN.
 
 Replaced technical posters remain in Sanity. The package cannot prove exclusive ownership against
 content-addressed deduplication and references outside Payload, so it does not automatically delete old
@@ -169,14 +183,3 @@ field. An existing `alt` field in the collection takes precedence.
 
 Populated responses include alt text for the request locale. Use it for `<img alt>`. `alt=""` marks an
 image as decorative.
-
-## Optional player dependency
-
-The default native preview does not install `next-video`. If you opt into the themed preview,
-`next-video@2.8.3` also installs its separate Vercel Blob tooling. That tooling brings in
-`@vercel/oidc@3.8.10`, `@vercel/cli-config@0.3.1`, and `zod@4.1.11`, which is affected by
-[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The plugin's themed
-preview imports `next-video/player`, whose browser bundle excludes this chain. The advisory
-still applies to the transitive dependency when installed. OIDC 5.0.0 uses CLI config 0.4.0 with
-Zod 4.6.6 or later. Blob 2.9.0 still selects OIDC 3.x, which pins the affected CLI config. The native
-preview avoids that dependency chain entirely.

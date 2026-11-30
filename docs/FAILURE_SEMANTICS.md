@@ -8,16 +8,16 @@ The plugin calls Sanity's Content Lake Asset API through `@sanity/client` (`clie
 
 Replacing a file uploads the replacement. Cropping also uploads new cropped bytes and replaces the Payload row's `sanity.asset` reference; the row no longer points to the uncropped asset. The old Sanity asset is retained, but may become unreferenced from Payload. The active replacement contains only the cropped pixels, but old assets and exposed URLs may remain accessible, so physical crop is not guaranteed secure redaction. Deleting a Payload media row deletes only the Payload row; this plugin does not call the Sanity asset-delete API. Failed, replaced, or cropped uploads can leave assets that no Payload media document references. Retain or clean them through an operator-managed process that accounts for shared assets and Sanity references.
 
-Enhanced-editor image crop prepares a new browser `File` before Payload performs the normal upload and
-document save. Browser decoding/encoding limits, unsupported formats, cancellation, or remote CDN fetch
-failures leave the previous file selected. Cancellation aborts an active CDN fetch and prevents staged
-form changes; an in-flight browser decode or Canvas encode cannot be interrupted and may finish before
-its decoded resources are released. Video crop similarly processes into a temporary MP4 and stages it
-together with a poster cut from the same confirmed timestamp; neither form value changes until both
-outputs pass local validation. A canceled or failed worker job does not submit partial media. The
-subsequent video and poster uploads are still separate remote operations: Sanity writes and Payload
-database commits do not form a distributed transaction, so failed finalization may leave unreferenced
-Sanity assets, which the plugin retains rather than deleting uncertain assets.
+Image crop is staged in the browser or, for supported API updates, prepared on the server before the
+Payload document is saved. Browser decoding/encoding limits, unsupported formats, cancellation, or
+remote CDN fetch failures leave the previous file selected. Cancellation aborts an active CDN fetch and
+prevents staged form changes; an in-flight browser decode or Canvas encode cannot be interrupted and
+may finish before its decoded resources are released. Video crop similarly processes into a temporary
+MP4 and stages it together with a poster cut from the same confirmed timestamp; neither form value
+changes until both outputs pass local validation. A canceled or failed worker job does not submit partial
+media. The subsequent video and poster uploads are still separate remote operations: Sanity writes and
+Payload database commits do not form a distributed transaction, so failed finalization may leave
+unreferenced Sanity assets, which the plugin retains rather than deleting uncertain assets.
 
 On Sharp-free PostgreSQL hosts, an API crop of an existing Sanity image uses the documented
 [Sanity CDN rectangle transformation](https://www.sanity.io/docs/content-lake/image-urls).
@@ -32,10 +32,10 @@ deleted. Separate resize requests still require host Sharp.
 
 ## Video poster replacement
 
-A video media document owns one active poster, its source timestamp, and the shared root-level focal
+A video Asset document owns one active poster, its source timestamp, and the shared root-level focal
 coordinates. Poster frame seeking and canvas capture are local browser operations; no bytes are sent
-until the editor confirms **Save poster**. Finalization revalidates the owning document and source video
-asset. A stale poster request fails if the video has changed. The poster update uses a Payload update,
+until the editor stages the frame and the user saves the document. Finalization revalidates the owning
+document and source video asset. A stale poster request fails if the video has changed. The poster update uses a Payload update,
 so drafts, versions, access control, and normal document persistence still apply. A failed document
 write does not replace the active poster metadata.
 
@@ -50,7 +50,9 @@ PostgreSQL uses a transaction-scoped advisory lock keyed by the file hash throug
 
 ## Payload-generated image sizes
 
-For every configured upload collection, the plugin sets `upload.imageSizes: []`. It overrides collection-level `imageSizes`, so new uploads do not produce Payload derivative files. Use Sanity CDN URL parameters for resized variants.
+For configured upload collections, the plugin disables generated Payload image sizes. When host Sharp is
+configured it sets `upload.imageSizes: []`; without Sharp it omits that option. Use Sanity CDN URL
+parameters for resized variants.
 
 The plugin does not remove existing `sizes` data from media documents. Existing derivatives are not rewritten or deleted.
 

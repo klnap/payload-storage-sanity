@@ -24,7 +24,9 @@ A Sanity upload can succeed before Payload persistence fails, leaving an unrefer
 
 ## Payload image sizes are empty
 
-Configured upload collections use `upload.imageSizes: []`. Sanity CDN URLs provide resized variants. Existing `sizes` data is not removed or updated automatically.
+Configured collections do not generate Payload image-size derivatives. With host Sharp, the plugin
+sets `upload.imageSizes: []`; without Sharp, it omits that option. Use Sanity CDN URLs for resized
+variants. Existing `sizes` data is not removed or updated automatically.
 
 ## Duplicate media rows
 
@@ -55,7 +57,7 @@ By default, `sync.access` allows users from Payload's admin auth collection (`co
 
 The default preset normalizes eligible populated relationships only. Set `depth: 1` or higher and pass the requested locale. Direct media reads, authenticated requests, explicit populate selections, and depth-zero relationships keep full documents or IDs. See [Media Population](./media-population.md) for conditions and response fields.
 
-`SanityImage` accepts `MediaAsset` directly and validates runtime values. Files and malformed values use its fallback. Use `assetMapping` for an application-owned shape whose URL resolves to a supported Sanity image CDN path.
+`SanityImage` accepts `Asset` directly and validates runtime values. Files and malformed values use its fallback. Use `assetMapping` for an application-owned shape whose URL resolves to a supported Sanity image CDN path.
 
 ## Next.js images are broken or unoptimized
 
@@ -71,4 +73,4 @@ When Payload proxies file delivery, it fetches only compatible Sanity CDN hosts.
 
 ## Raw Node.js import fails
 
-The root, `/consumers`, `/client`, and `/folders` entries import in plain Node.js ESM. `/consumers/next` needs Next.js installed, and `/admin` imports a stylesheet, so it needs Payload's bundler. See [module format](../README.md#module-format).
+The root, `/consumers`, `/client`, and `/folders` entries import in plain Node.js ESM. `/consumers/next` needs Next.js installed, and `/admin` imports a stylesheet, so it needs Payload's bundler. See [module format](../README.md#compatibility).

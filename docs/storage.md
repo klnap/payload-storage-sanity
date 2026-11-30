@@ -32,7 +32,9 @@ plugin does not replace an existing storage adapter on a collection.
 For each selected collection, the plugin:
 
 - Disables local file copies (`disableLocalStorage: true`).
-- Sets `upload.imageSizes` to `[]`, so Payload generates no image-size derivatives.
+- Disables Payload-generated image sizes. When host Sharp is configured, `upload.imageSizes` is set
+  to `[]`; without Sharp the option is omitted so standard uploads do not expose an unavailable
+  Payload resize path.
 - Enables Payload's crop and focal-point editors. A collection can set its own `upload.crop` or
   `upload.focalPoint`.
 - Keeps Payload's upload editor, MIME-type handling, and native metadata.
@@ -53,8 +55,9 @@ For assets uploaded outside the Payload adapter, use `assignSanityAssetFolder` f
 
 ## Local copies and image sizes
 
-Local copies stay off for selected collections, and Payload generates no image-size derivatives. Request
-resized variants with Sanity CDN parameters, through `buildSanityImageUrl()` or `SanityImage`. Existing
+Local copies stay off for selected collections, and the plugin does not generate Payload image-size
+derivatives. Request resized variants with Sanity CDN parameters, through `buildSanityImageUrl()` or
+`SanityImage`. Existing
 `sizes` data on older media documents is not rewritten or deleted.
 
 ## Replacement

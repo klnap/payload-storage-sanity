@@ -10,7 +10,8 @@ Payload manages content, relationships, media records, and editorial workflows. 
 asset storage and a global Asset CDN that serves files and on-demand image transformations.
 
 The plugin connects the two. Payload remains the media workspace. Sanity stores the bytes and delivers
-them. Sanity provides the CDN and transformation infrastructure; the plugin runs neither. Sanity's
+them. Sanity provides the CDN and image-transformation infrastructure; the plugin does not operate a
+separate CDN. Sanity's
 [Image API](https://www.sanity.io/docs/apis-and-sdks/image-urls) resizes, crops, and negotiates formats
 with `auto=format`. Its [Asset CDN](https://www.sanity.io/docs/apis-and-sdks/asset-cdn) caches the
 requested variants, so Payload does not need to store predefined sizes.
@@ -21,7 +22,7 @@ requested variants, so Payload does not need to store predefined sizes.
 |---|---|
 | Media document, title, alt text, folder, relationships | Payload |
 | Asset bytes and Sanity asset ID | Sanity |
-| Sanity asset details (`sanity.asset`) | Payload, read-only, copied from Sanity |
+| Sanity asset details (`sanity.asset`) | Sanity is the source; Payload keeps a read-only snapshot |
 | Image transformations | Sanity Image API, requested by consumers |
 
 Sanity Studio is not required. Uploads and folder assignment work without it.
@@ -40,7 +41,7 @@ Treat every uploaded file as publicly fetchable once its URL is known.
 
 ## Frontend use
 
-Consumers read `MediaAsset` values from populated responses. [Consumers](./consumers.md) covers the
+Consumers read `Asset` values from populated responses. [Consumers](./consumers.md) covers the
 Next.js `SanityImage` component, custom CDN origins, and `buildSanityImageUrl()` for other frameworks.
 Consumers apply transformations; Payload stores no resized files.
 

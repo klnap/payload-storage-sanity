@@ -121,8 +121,10 @@ An explicitly enabled collection must have `upload` enabled. In `full` mode, an 
 | `localizedFields` | `[]` | Add independent localized text groups for the Payload content locales. |
 | `populate.preset` | `'default'` | Normalize eligible populated relations or return full media documents. |
 | `populate.localPopulate` | `true` for default preset | Apply the default preset to Local API reads. |
+| `populate.includeImageDetails` | `false` | Include palette, BlurHash and ThumbHash in the normalized asset and poster. |
 | `admin.gallery` | `true` | Replace Payload's list view with the plugin gallery unless the collection already has its own list view. Set `false` to keep the native table. |
-| `admin.uploadBusyShield` | `true` | Show the neutral upload progress state during save. |
+| `admin.uploadBusyShield` | `true` | Block edits while media bytes are uploading. |
+| `admin.titleInput` | `true` | Show the plugin-managed title input when the collection has no title field. Set `false` to omit it for every file type. |
 | `admin.videoPlayer` | `'native'` | Use `'next-video'` to render the detail preview with the YouTube theme. Requires the optional `next-video` and `player.style` packages. |
 | `uploadMaxSize` | plugin-level setting | Override upload-size limits for this collection. |
 | `preventDeleteWhenReferenced` | plugin-level setting | Override the Payload relationship delete guard. |
@@ -132,7 +134,7 @@ An explicitly enabled collection must have `upload` enabled. In `full` mode, an 
 
 The plugin keeps native Payload upload settings such as crop, focal-point, MIME-type, and upload-limit options. It sets `upload.imageSizes` to `[]`: Payload does not generate derivative files for configured collections. Sanity's CDN supplies transformed image variants.
 
-Declare extra localized text fields per collection with `localizedFields`. Each entry requires a unique `name` and display `label`, and can set `required: true` to require a value in every configured Payload content locale. For example, `localizedFields: [{ name: 'caption', label: 'Caption' }, { name: 'credit', label: 'Credit' }]` creates groups shaped like `{ caption: { en: '…', pl: '…' } }`. This requires `localization.locales`; configured field names must not already exist in the collection or be plugin-managed names. These are Payload metadata fields and do not modify Sanity asset metadata. Each localized field, including the built-in localized alt field, occupies the full editor width and has a horizontal divider. Existing fields are never silently converted.
+Declare extra localized text fields per collection with `localizedFields`. Each entry requires a unique `name` and display `label`, and can set `required: true` to require a value in every configured Payload content locale. For example, `localizedFields: [{ name: 'caption', label: 'Caption' }, { name: 'credit', label: 'Credit' }]` creates groups shaped like `{ caption: { en: '…', pl: '…' } }`. This requires `localization.locales`; configured field names must not already exist in the collection or be plugin-managed names. These are Payload metadata fields and do not modify Sanity asset metadata. Locale inputs use the full editor width. Full-width dividers separate the built-in alt group and each generated localized field group. Existing fields are never silently converted.
 
 Set `disablePayloadAccessControl: false` when generated file URLs must pass through Payload's delivery route. This does not make the underlying Sanity CDN URL private; any exposed direct CDN URL remains publicly accessible.
 
@@ -179,7 +181,7 @@ Browser playback and Sanity image transformation support are separate classifica
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `enabled` | `false` | Register sync endpoints and media status fields. |
+| `enabled` | `false` | Register sync endpoints. |
 | `basePath` | `'/sanity-storage'` | Base route under Payload's `/api`. |
 | `webhook.secret` | required when enabled | HMAC secret for raw Sanity webhook bodies. |
 | `webhook.path` | derived | Override webhook route. |
@@ -191,7 +193,7 @@ Browser playback and Sanity image transformation support are separate classifica
 | `onDeleted` | `'mark'` | Mark media unavailable or delete the Payload row after a Sanity deletion event. |
 | `access` | admin auth collection | Authorize reconcile requests. |
 
-The webhook verifies an HMAC over the raw request body and requires the payload to identify the exact configured project and dataset. Configure a Sanity GROQ-powered webhook projection with this legacy-compatible shape (the `ids` arrays can contain the single changed ID for each document event):
+The webhook verifies an HMAC over the raw request body and requires the payload to identify the exact configured project and dataset. Configure a Sanity GROQ-powered webhook projection with this event shape (the `ids` arrays can contain the single changed ID for each document event):
 
 ```groq
 {
@@ -207,15 +209,25 @@ The webhook verifies an HMAC over the raw request body and requires the payload 
 
 Do not use a wildcard-dataset webhook for multiple projects or datasets with this endpoint. Sanity may retry webhooks; handlers must remain idempotent. Sync never deletes remote assets.
 
+## Admin styles
+
+The plugin registers a Payload admin provider through the import map. The provider imports the
+packaged plain CSS, so the standard integration needs no stylesheet import, CSS framework, or
+host build configuration. Regenerate the Payload import map after upgrading. The explicit
+`@klnap/payload-storage-sanity/styles/admin.css` entry is available for custom integrations.
+
 ## Public package entries
 
 - `@klnap/payload-storage-sanity`: Payload storage plugin, configuration types, and populate helpers.
-- `@klnap/payload-storage-sanity/consumers`: `MediaAsset` contract and framework-independent image URL builder.
-- `@klnap/payload-storage-sanity/consumers/next`: `SanityImage`, its props, component factory, and scoped image-loader helpers.
+- `@klnap/payload-storage-sanity/consumers`: `Asset`, `ImageAsset`, `VideoAsset`, `AudioAsset`, `FileAsset`, and framework-independent image and video URL builders.
+- `@klnap/payload-storage-sanity/consumers/next`: `SanityImage`, `SanityVideo`, image component factory, and scoped image-loader helpers.
 - `@klnap/payload-storage-sanity/consumers/next/loader`: default loader required by Next.js `images.loaderFile`.
 - `@klnap/payload-storage-sanity/client`: `createSanityClient` for callers building URLs from bare Sanity asset references.
 - `@klnap/payload-storage-sanity/folders`: folder assignment for assets uploaded outside the Payload adapter.
 - `@klnap/payload-storage-sanity/admin`: admin components and styles referenced by Payload's import map. Consumed through Payload's bundler, not imported directly from Node.js.
-- `@klnap/payload-storage-sanity/styles/admin-tailwind.css`: admin styles.
+- `@klnap/payload-storage-sanity/admin/video`: optional `next-video` admin preview integration.
+- `@klnap/payload-storage-sanity/upload-protocol`: ticket and receipt helpers for custom transports.
+- `@klnap/payload-storage-sanity/cloudflare-transport`: Payload-side Cloudflare transport configuration.
+- `@klnap/payload-storage-sanity/cloudflare`: Cloudflare Worker handler.
 
 Internal lifecycle, metadata, folder-assignment, and synchronization functions are not public APIs.

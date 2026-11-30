@@ -51,22 +51,56 @@ These UI items remain in scope for phase 10, not removed from the initiative.
 - Automatically reorganizing existing assets or changing their project,
   dataset, URL, or identity.
 
-## Current architecture baseline
+## Asset module layout
 
-Verified on `main` at `65f1ca6` (`v0.3.4`, after PR #46 and PRs #22, #25–#44; release PR #45 proposes `0.4.0` and remains unmerged):
+- `src/assets` contains the asset document shape, delivery and projection rules,
+  sync status, and the decision about whether an edit requires new bytes.
+  These modules can run without Payload. Collection slugs supply routing and
+  storage context independently of the `Asset` type.
+- `src/payload` selects and configures upload collections. It owns fields, hooks,
+  access, endpoints, storage integration, transactions, and the orchestration of
+  upload, reference protection, and reconciliation.
+- `src/sanity` handles the provider client, asset metadata, folders, and CDN access.
+  `src/transports` contains the external upload protocol and Cloudflare Worker.
+- `src/admin` and `src/consumers` own their respective public interfaces. Panel
+  code uses the same edit and projection rules as the Payload integration.
+
+The dependency matrix checks cross-module imports, including re-exports. Asset
+rules and transport implementations cannot import Payload runtime packages.
+
+Poster endpoints parse requests and delegate writes to `src/payload/posters`.
+The document save and direct upload paths reuse the same Sanity image upload
+and validation. All paths share poster persistence and source validation.
+External finalization commits the update and the replay record together.
+
+Local video poster drafts carry the full content checksum and byte count.
+The browser hashes the video in chunks. The Payload adapter verifies its
+actual input and reuses a matching Sanity file after a failed save when the
+provider confirms its checksum, size, MIME type and name. While the editor
+stays open, a crop keeps its prepared file for retry and the external
+transport can resend an unexpired receipt for that same file.
+
+The admin upload entry delegates to `upload/preview` for preview and metadata,
+`upload/editor` for interactive editing, and `upload/save` for preparing files
+and the native Payload form submission.
+
+## Architecture baseline
+
+The behavior below was verified on `main` at `65f1ca6` (`v0.3.4`, after PR #46
+and PRs #22–#44). Source links point to the current module layout.
 
 - `sanityStorage()` selects Payload upload collections, composes Payload's
   cloud-storage plugin, constructs the Sanity adapter, and installs media
-  lifecycle hooks (`src/plugin.ts`, `src/apply-sanity-media-collection.ts`).
+  lifecycle hooks (`src/payload/plugin.ts`, `src/payload/collection/index.ts`).
 - The adapter uploads images through Sanity's image pipeline and all other
   uploads through its file pipeline. It hydrates asset metadata, assigns an
   optional collection folder, maps the asset to the Payload document, and
-  reports sync state (`src/features/media/storage-adapter/createAdapter.ts`).
+  reports sync state (`src/payload/storage/createAdapter.ts`).
 - The default logical hierarchy is rooted at `Payload/`. Folder paths use
   `media.folder` records and weak asset references. `createIfNotExists` and
   `setIfMissing` preserve existing folder identity and do not move shared,
   deduplicated assets (`src/sanity/folders/assignSanityAssetFolder.ts`).
-- Payload owns the media document. Replacing or deleting it does not delete
+- Payload owns the upload document. Replacing or deleting it does not delete
   the Sanity asset. Enhanced-editor image cropping prepares a physically
   cropped browser File for the normal Payload upload lifecycle; focal-only
   edits update Payload metadata without re-uploading.
@@ -213,15 +247,16 @@ focal point, editorial metadata, and normal Payload references. The poster is
 not a second media document. Missing or unsupported metadata is represented as
 unavailable, not fabricated.
 
-The plugin persists category and available dimensions/duration in its hidden
-Payload `mediaMetadata` group. Sanity file assets may omit technical metadata;
-their MIME type does not establish browser playback support.
+Payload's native MIME type and dimensions remain the source of truth. Sanity file assets
+may omit technical metadata, and the MIME type alone does not establish browser playback
+support. Asset classification and duration are not stored in a second Payload group.
 
-The same group stores the active poster's Sanity image asset and source-video
-timestamp in seconds. Existing root `focalX` and `focalY` remain the shared
-normalized focal point for the video and poster.
+The active poster has its own Sanity image snapshot and frame timestamp under `poster`.
+Existing root `focalX` and `focalY` remain the shared normalized focal point for the
+video and poster. The timestamp is for the editor and is omitted from the normalized
+frontend representation.
 
-`MediaAsset` is the one normalized consumer representation. It supports all
+`Asset` is the one normalized consumer representation. It supports all
 categories and optional video poster data. Image consumers validate image
 capability internally before applying transformations. Native video consumers
 use Sanity delivery and the same focal point as the poster.
@@ -454,7 +489,7 @@ Ordinary Sanity assets are never generic rollback targets.
 - Export the transport contract for third-party implementations. Keep the
   Worker runtime on `./cloudflare`, its Payload-side factory on
   `./cloudflare-transport`, and the frontend consumer boundary framework-safe.
-- Keep `MediaAsset` canonical. Add native video consumption without requiring
+- Keep `Asset` canonical. Add native video consumption without requiring
   a paid player or processing service.
 - Do not add public guards or configuration switches that duplicate internal
   validation and invariants.

@@ -2,7 +2,7 @@
 
 This is a small, runnable Payload application for manually exploring
 `@klnap/payload-storage-sanity` from inside the repository. It uses PostgreSQL,
-Payload's real App Router integration, an authenticated media collection, and
+Payload's real App Router integration, a media collection with public read access, and
 an `articles` collection with drafts and media references. It is not a test
 fixture and does not run browser tests.
 
@@ -11,46 +11,38 @@ fixture and does not run browser tests.
 Requirements: Bun 1.4.5, Node.js supported by Payload, Docker Desktop, and a
 disposable Sanity project/dataset with an API token that can upload assets.
 
-Install dependencies once and create a local environment file:
+From the package root, install dependencies and start the playground:
 
 ```sh
-bun install --frozen-lockfile
-cd examples/payload-sandbox
 bun install
-cp .env.example .env.local
-```
-
-Edit `.env.local` with the test Sanity project's project ID, dataset, and write
-token. Then start the whole sandbox with one command:
-
-```sh
 bun run dev
 ```
 
-The command builds the local plugin, refreshes sandbox dependencies, starts
-PostgreSQL in Docker Desktop and waits for it to become healthy, generates the
-Payload import map and types, then
-starts Payload/Next.js on the host. Docker runs only PostgreSQL; the local app
-connects through `127.0.0.1:5433`. Open <http://localhost:3000/admin>, create
-the first user, then upload media. The dev command refreshes the sandbox's local
-plugin copy after each package build and watches `src`; saving package source or
-style changes rebuilds the package so Next.js can refresh the running preview.
-Restart `bun run dev` after changing package dependencies.
+The root command starts PostgreSQL in Docker and then runs both `turbo watch`
+development tasks. Turbo builds the local workspace plugin and generates the
+Payload types and import map before starting the app. It rebuilds the package
+when its source changes. Open <http://127.0.0.1:4700/admin> and create the first
+user; the Next.js consumer is available at <http://127.0.0.1:4800>.
+PostgreSQL is available at `127.0.0.1:55440`. Set
+`SANITY_PROJECT_ID`, `SANITY_DATASET`, and `SANITY_API_TOKEN` in the shell or
+`examples/payload-sandbox/.env.local` to enable real uploads; placeholder Sanity
+values let the admin preview start without a Sanity project. Package dependency
+changes require restarting `bun run dev`.
 Images, videos, audio, PDFs, and plain text are enabled. The Articles collection
 lets you try drafts, media references, and deletion protection. Uploads use
 Sanity's internal transport; the sample does not require a separate Worker.
 The Media collection includes localized Caption and Credit fields for English
 and Polish content locales; the admin interface remains English by default.
 
-Press `Ctrl+C` to stop Payload/Next.js. PostgreSQL stays running so its data is
-preserved. To stop PostgreSQL while keeping its data, run `docker compose down`.
-To also delete the sandbox database and its test data, run `docker compose down -v`.
+Press `Ctrl+C` to stop Payload and Next.js. PostgreSQL stays running and preserves
+data. Run `bun run db:down` from the package root to stop it; add `-v` to the
+Docker Compose command when you also want to delete the sandbox database.
 
 ## Safety and scope
 
 - Keep this application bound to localhost and use only disposable Sanity data.
 - The example environment file contains placeholders, not credentials.
-- `.env.local` is ignored by Git and read by the local Payload process.
+- `.env.local` is ignored by Git and shared with the local Next.js consumer.
 - Sanity assets created during manual use remain in Sanity; this plugin does
   not automatically remove them.
 - Do not expose this sample as a public or production application.

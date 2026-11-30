@@ -1,102 +1,103 @@
-# Media Population
+# Asset population
 
-Media Population converts eligible populated Payload upload relationships into a flat `MediaAsset`
-response. This gives frontend code a stable URL and image metadata without exposing the full Payload
-media document. `MediaAsset` is a data contract produced by the plugin, not a consumer component.
+Populated upload relationships use one normalized `Asset` contract by default. It works with any
+configured Payload upload collection and uses Payload's `mimeType` as the format source. The response
+does not add `type`, `mediaType`, a second `metadata` object, or a separately stored video duration.
 
-Import its type from `@klnap/payload-storage-sanity/consumers` or, for Next.js code,
-`@klnap/payload-storage-sanity/consumers/next`.
+Import the types from `@klnap/payload-storage-sanity/consumers` or from
+`@klnap/payload-storage-sanity/consumers/next` in Next.js code.
 
-## When normalization applies
+## Population behavior
 
-The default `populate.preset: 'default'` applies to populated relationships with a resolvable asset URL.
-The relationship must be populated (`depth` greater than zero); at depth zero, Payload returns its
-relationship ID.
-
-The plugin keeps the full media document for authenticated reads, direct media document reads, media
-collection list routes, explicit per-relation `populate` selections, and reads where no CDN URL resolves.
-Use `populate.preset: 'full'` to keep full documents. Local API reads use the default preset unless
-`localPopulate: false` is set. Per-collection population options override plugin-level options.
+The `default` preset normalizes eligible populated upload relationships when a CDN URL is available.
+The relation must be populated (`depth` greater than zero); depth-zero reads remain relationship IDs.
+Direct REST reads and admin reads keep Payload's native document shape. `populate.preset: 'full'`
+opts out of normalization and keeps the native Payload shape for populated relationships as well.
+Explicit Payload `populate` selections also keep native fields. Local API reads use the default preset
+unless `localPopulate: false` is set.
 
 | Read or option | Result |
 | --- | --- |
-| Eligible populated relationship with a CDN URL | Normalized `MediaAsset` |
-| Depth-zero relationship | Relationship ID |
-| Direct media read or media collection list | Full Payload media document |
-| Authenticated request | Full Payload media document |
-| Explicit `populate` selection | Full Payload media document |
-| No resolvable CDN URL | Full Payload media document |
-| `preset: 'full'` | Full Payload media document |
-| Local API with `localPopulate: false` | Full Payload media document |
+| Populated relation with a resolvable URL | Normalized `Asset` |
+| Depth-zero relation | Relationship ID |
+| Direct REST read, REST collection list, or Local API `findByID` | Native Payload document |
+| Unauthenticated Local API `find` with local population enabled | Normalized `Asset` when a URL resolves |
+| Authenticated requests and explicit `populate` selections | Native Payload document |
+| No resolvable CDN URL | Field-filtered native Payload document |
+| `preset: 'full'` | Native Payload document |
+| Local API with `localPopulate: false` | Native Payload document |
 
-REST nested population and Local API relationship population are supported. Direct `GET /api/{media}/:id`
-reads remain full documents so Payload's admin editor retains its native fields and upload state.
+REST nested population and Local API relationship population are supported. Full Sanity snapshots
+remain under `sanity.asset` and `poster.sanity.asset` in the native document. These snapshot fields
+are readable by users allowed through Payload's native admin access check or by trusted Local API
+reads using access override; they are not included in the normalized response.
 
-## Response contract
+## Normalized response
 
-`MediaAsset` is one flat contract for images, videos, audio, and files. `mediaType` is optional for
-legacy records; it describes the Payload media category and does not guarantee browser playback.
-Images may include dimensions, aspect ratio, and LQIP. Video records may include duration and a
-`poster` containing the persisted Sanity image asset and selected source timestamp. The primary media
-asset is represented by `url`, not by exposing the full persisted Sanity asset document. The response
-does not include filename, MIME type, or byte size.
-
-The crop integration test asserts this populated response shape after changing the image to 2 × 2
-pixels. The asset URL has a content-derived filename, so the test checks its Sanity CDN host:
+The shape is flat and keeps Payload's native upload fields at the root. Image dimensions and
+aspect ratio are presentation values; aspect ratio is calculated from the selected width and height.
+The optional poster belongs to its video and contains only a public image URL and presentation data.
+The source timestamp is kept in the native document as `poster.timestamp` and is omitted from the
+frontend response.
 
 ```ts
-expect(populated.hero).toMatchObject({
-  id: photo.id,
-  url: expect.stringContaining('cdn.sanity.io'),
-  width: 2,
-  height: 2,
-  aspectRatio: 1,
-  focalX: 20,
-  focalY: 80,
-  alt: 'Wide',
-})
-```
+import type { SanityImagePalette } from '@klnap/payload-storage-sanity/consumers'
 
-The response has these fields:
+export type AssetText = string | Record<string, string | null> | null
 
-```ts
-import type { SanityImageAsset } from '@klnap/payload-storage-sanity/consumers'
-
-export type MediaAsset = {
-  id: string | number
-  url: string
-  mediaType?: 'image' | 'video' | 'audio' | 'file'
+export type AssetImagePresentation = {
   width?: number
   height?: number
   aspectRatio?: number
-  duration?: number
-  poster?: {
-    asset: SanityImageAsset | null
-    timestamp: number | null
-  } | null
+  lqip?: string
+  palette?: SanityImagePalette
+  blurHash?: string
+  thumbHash?: string
+}
+
+export type AssetPoster = { url: string } & AssetImagePresentation
+
+export type Asset = {
+  id: string | number
+  url: string
+  filename: string | null
+  mimeType: string | null
+  filesize: number | null
+  title: string | null
+  alt: AssetText
+  caption: AssetText
+  credit: AssetText
   focalX: number
   focalY: number
-  alt: string | null
-  lqip?: string
-}
+  poster: AssetPoster | null
+} & AssetImagePresentation
 ```
 
-`SanityImageAsset` is exported from `@klnap/payload-storage-sanity/consumers` for applications that
-need to inspect poster metadata. It is nested only in the optional poster field; the primary asset
-remains represented by the flat URL and available metadata.
+`ImageAsset`, `VideoAsset`, `AudioAsset`, and `FileAsset` are type-only specializations for callers
+that already know the MIME family. `FileAsset` accepts a known MIME string for generic files. No runtime type property is added. Files and media with unknown
+dimensions omit `width`, `height`, and `aspectRatio`. A video does not expose a separately persisted
+duration; browser playback reads duration from the media source. Sanity's complete source snapshot
+may still contain provider-supplied values.
 
-`id`, `url`, focal coordinates, and `alt` are present in normalized results. Missing focal values
-default to `50`. `alt` is resolved for the request locale and is `null` when no value exists for that
-locale; an explicitly empty translation remains empty. Image dimensions and aspect ratio are included
-when available. LQIP is included only when Sanity provides it.
+The default projection includes LQIP when available. Set `populate.includeImageDetails: true` to
+include image palette, BlurHash, and ThumbHash for the primary image and poster. Full snapshots,
+including EXIF and location data, remain available only in the native document under the configured
+field access rules.
 
-Files can be normalized when they have a URL, but image metadata may be absent. `SanityImage` renders
-supported Sanity image URLs; it does not render file assets as images. `SanityVideo` accepts video
-media and uses the optional poster and the same root-level focal coordinates.
+## Native persistence
+
+Payload's `filename`, `mimeType`, `filesize`, `width`, `height`, `url`, `thumbnailURL`, `focalX`, and
+`focalY` remain the native upload fields and source of truth. Sanity data is stored separately in
+`sanity.asset`; poster ownership is represented by `poster.sanity.asset`, with the source frame in
+`poster.timestamp`. No top-level `metadata` group or stored category/duration duplicates Payload or
+Sanity values.
+
+New video uploads and physical crops persist the display dimensions of the saved file in
+Payload's native `width` and `height`. For existing PostgreSQL databases, the
+[upgrade guide](./migrations/postgres-upgrade.md) covers the dimension backfill, poster migration,
+drafts, and versions.
 
 ## Configuration
-
-Set plugin-level defaults:
 
 ```ts
 sanityStorage({
@@ -110,7 +111,7 @@ sanityStorage({
 })
 ```
 
-Override them for one collection:
+Override a collection with the native shape:
 
 ```ts
 sanityStorage({
@@ -118,18 +119,12 @@ sanityStorage({
   dataset: process.env.SANITY_DATASET!,
   token: process.env.SANITY_API_TOKEN!,
   collections: {
-    media: {
-      populate: {
-        preset: 'full',
-      },
-    },
+    library: { populate: { preset: 'full' } },
   },
 })
 ```
 
-`localPopulate` defaults to `true` with the `default` preset and `false` with `full`. For a full media
-document on a specific relationship, use Payload's `populate` selection. The package exports
-`fullPopulate()` and `createPopulate()` from its root entry to build these selections; see
-[configuration and public API](./configuration.md#populate-behavior).
-
-For the consumer-facing component and image URL APIs, see [Consumers](./consumers.md).
+The `localPopulate` default is `true` for the normalized preset and `false` for `full`. Use Payload's
+explicit `populate` selection when a particular relation needs native fields. See
+[configuration and public API](./configuration.md#populate-behavior) and
+[frontend consumers](./consumers.md).

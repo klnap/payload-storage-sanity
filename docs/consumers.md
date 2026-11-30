@@ -4,20 +4,20 @@ The optional consumer utilities use media stored through the Payload plugin. Imp
 utilities from `@klnap/payload-storage-sanity/consumers`; import `SanityImage` and Next.js loaders from
 `@klnap/payload-storage-sanity/consumers/next`.
 
-The normalized `MediaAsset` contract is documented in [Media Population](./media-population.md).
+The normalized `Asset` contract is documented in [Media Population](./media-population.md).
 
 ## Next.js
 
-`SanityImage` accepts a populated `MediaAsset` directly and keeps runtime image validation inside the
+`SanityImage` accepts a populated `Asset` directly and keeps runtime image validation inside the
 component:
 
 ```tsx
 import {
   SanityImage,
-  type MediaAsset,
+  type Asset,
 } from '@klnap/payload-storage-sanity/consumers/next'
 
-export function ArticleCover({ image }: { image: MediaAsset }) {
+export function ArticleCover({ image }: { image: Asset }) {
   return (
     <SanityImage
       asset={image}
@@ -37,9 +37,9 @@ assets use the `fallback` prop. Pass `fallback={null}` to render nothing.
 To serve Sanity assets from a custom origin, such as a proxy you operate, pass `cdnBaseUrl` to one component. Sanity URLs (on `cdn.sanity.io` or the configured origin) move to that origin; unrelated URLs stay unchanged:
 
 ```tsx
-import { SanityImage, type MediaAsset } from '@klnap/payload-storage-sanity/consumers/next'
+import { SanityImage, type Asset } from '@klnap/payload-storage-sanity/consumers/next'
 
-export function ArticleCover({ image }: { image: MediaAsset }) {
+export function ArticleCover({ image }: { image: Asset }) {
   return <SanityImage asset={image} cdnBaseUrl='https://images.example.com' sizes='100vw' />
 }
 ```
@@ -75,13 +75,13 @@ Keep the loader scoped to `SanityImage` when the application uses mixed image pr
 ### Native video
 
 `SanityVideo` renders a native `<video>` element from the original Sanity file URL. It accepts the same
-canonical `MediaAsset`, validates video and poster URLs internally, and uses the confirmed poster when
+canonical `Asset`, validates video and poster URLs internally, and uses the confirmed poster when
 available. In cover mode, both use the document's shared focal coordinates.
 
 ```tsx
-import { SanityVideo, type MediaAsset } from '@klnap/payload-storage-sanity/consumers/next'
+import { SanityVideo, type Asset } from '@klnap/payload-storage-sanity/consumers/next'
 
-export function Hero({ video }: { video: MediaAsset }) {
+export function Hero({ video }: { video: Asset }) {
   return (
     <SanityVideo
       asset={video}
@@ -104,9 +104,9 @@ For framework-independent rendering, `buildSanityVideoUrl()` resolves and valida
 URL. It returns `null` for unsupported or malformed assets:
 
 ```tsx
-import { buildSanityVideoUrl, type MediaAsset } from '@klnap/payload-storage-sanity/consumers'
+import { buildSanityVideoUrl, type Asset } from '@klnap/payload-storage-sanity/consumers'
 
-export function InlineVideo({ asset }: { asset: MediaAsset }) {
+export function InlineVideo({ asset }: { asset: Asset }) {
   const src = buildSanityVideoUrl(asset, 'https://media.example.com')
   return src ? <video src={src} controls playsInline /> : null
 }
