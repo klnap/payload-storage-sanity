@@ -96,10 +96,17 @@
   font-size: calc(var(--base) * 0.6);
 }
 
+.pss-asset-upload:has(> .pss-file-replacement-actions) {
+  margin-inline-start: max(0px, calc(2rem - var(--gutter-h)));
+}
+
 .pss-file-replacement-actions {
-  display: flex;
-  justify-content: flex-start;
-  margin-block-end: calc(var(--base) * 0.5);
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 100%;
+  display: grid;
+  inline-size: max(2rem, var(--gutter-h));
+  place-items: center;
 }
 
 .pss-file-copy-action {

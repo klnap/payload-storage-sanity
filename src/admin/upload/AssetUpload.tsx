@@ -56,6 +56,7 @@ import {
 import { AssetMetadata } from './preview/AssetMetadata'
 import { AssetPreviewFrame } from './preview/AssetPreviewFrame'
 import { ImageAssetPreview, resolveCropRect } from './preview/ImageAssetPreview'
+import { RevertReplacementIcon } from './preview/RevertReplacementIcon'
 import {
   VideoAssetPreview,
   type VideoPreviewCrop,
@@ -838,7 +839,7 @@ export function AssetUpload({
                 <Button
                   aria-label={replacingFile && id != null ? 'Revert replacement' : replaceFileLabel}
                   buttonStyle='icon-label'
-                  icon='x'
+                  icon={replacingFile && id != null ? <RevertReplacementIcon /> : 'x'}
                   iconStyle='none'
                   margin={false}
                   onClick={openFileReplacement}
@@ -1005,11 +1006,12 @@ export function AssetUpload({
             <Button
               aria-label='Revert replacement'
               buttonStyle='icon-label'
-              icon='x'
+              icon={<RevertReplacementIcon />}
               iconStyle='none'
               margin={false}
               onClick={openFileReplacement}
               size='medium'
+              tooltip='Revert replacement'
               type='button'
             />
           </div>

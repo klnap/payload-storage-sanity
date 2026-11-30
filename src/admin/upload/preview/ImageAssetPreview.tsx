@@ -5,6 +5,7 @@ import type { UploadEdits } from 'payload'
 import { useEffect, useRef, useState } from 'react'
 import { AssetPreviewFrame } from './AssetPreviewFrame'
 import { AssetPreviewSpinner } from './AssetPreviewSpinner'
+import { RevertReplacementIcon } from './RevertReplacementIcon'
 
 export function shouldShowBlurPlaceholder(loading: boolean, failed: boolean): boolean {
   return loading && !failed
@@ -99,7 +100,7 @@ export function ImageAssetPreview({
           <Button
             aria-label={isReplacing ? 'Revert replacement' : replaceFileLabel}
             buttonStyle='icon-label'
-            icon='x'
+            icon={isReplacing ? <RevertReplacementIcon /> : 'x'}
             iconStyle='none'
             margin={false}
             onClick={onReplace}
