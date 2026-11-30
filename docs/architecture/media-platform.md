@@ -111,9 +111,11 @@ Payload save/finalization.
 
 This removes the plugin's Sharp deployment dependency, but does not remove
 Sharp from a host application that uses it for its own processing. Native
-Payload API crop/resize requests remain supported when the host configures
-Sharp; without it, byte-transforming `uploadEdits` are rejected rather than
-silently persisting unchanged bytes. Sharp-specific collection upload options
+Payload API crop/resize requests remain supported when the host configures Sharp. Without Sharp,
+API crop of an existing image uses the Sanity CDN and the existing upload adapter in a Payload
+PostgreSQL transaction. Bounded retrieval and re-upload let Payload validate the resulting bytes and
+reuse its upload hooks. The documented Sanity Assets `/from-url` endpoint is not required. Unsupported
+byte transformations are rejected. Sharp-specific collection upload options
 also fail early when Sharp is not configured. Ordinary upload, poster
 selection, and focal-only edits remain available without a video processor.
 
@@ -121,10 +123,14 @@ The video crop worker currently buffers output up to 128 MiB in browser memory,
 limits source frames to approximately 4K resolution, and refuses local source
 files above 1 GiB or duration above 30 minutes. This is not a promise that every
 browser can process those maxima; device and host limits can be lower. Existing
-remote video processing requires successful cross-origin range requests. There
-is no Cloudflare-hosted Payload deployment
-claim until its database and full runtime path are built and executed in a
-packed consumer fixture.
+remote video processing requires successful cross-origin range requests.
+
+The packed plugin was exercised without host Sharp in Next.js 16.4.5, OpenNext Cloudflare
+1.20.19, and Wrangler 4.168.0. The local Worker used Payload 3.94.1 with PostgreSQL via a local
+Hyperdrive binding and a simulated Sanity API and CDN. The fixture covers initialization,
+authenticated upload and finalization, crop, replacement, metadata updates, poster association,
+and reference protection. Hosted Cloudflare behavior, Hyperdrive pooling, and live Sanity
+behavior were not exercised.
 
 Keep one package and preserve the existing ownership boundary:
 

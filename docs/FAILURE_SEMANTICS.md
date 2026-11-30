@@ -19,10 +19,16 @@ subsequent video and poster uploads are still separate remote operations: Sanity
 database commits do not form a distributed transaction, so failed finalization may leave unreferenced
 Sanity assets, which the plugin retains rather than deleting uncertain assets.
 
-Without a host-configured Sharp instance, Payload's own API `uploadEdits` crop/resize path would skip
-byte processing in the supported Payload version. The plugin rejects byte-transforming API edit
-requests in this configuration. The enhanced browser editor's physically cropped `File` is uploaded
-normally and does not send native transform edits. Focal-only metadata edits remain supported.
+On Sharp-free PostgreSQL hosts, an API crop of an existing Sanity image uses the documented
+[Sanity CDN rectangle transformation](https://www.sanity.io/docs/content-lake/image-urls).
+The plugin authorizes the update and locks the media row before resolving its current asset. It
+fetches the cropped bytes from the canonical Sanity CDN with redirects disabled and a 15-second
+deadline. The ordinary upload path checks file restrictions and dimensions. Sanity must acknowledge
+the expected content-addressed asset before the Payload update can commit. A download, validation,
+or upload failure leaves the previous Payload asset reference in place. An acknowledged or
+ambiguous Sanity upload can leave an unreferenced upstream asset after rollback. No remote asset is
+deleted. Separate resize requests still require host Sharp.
+
 
 ## Video poster replacement
 

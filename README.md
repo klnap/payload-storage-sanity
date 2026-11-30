@@ -84,8 +84,9 @@ The enhanced image crop uses browser image decoding and Canvas; the plugin does 
 native image binaries for that editor operation. Video crop uses Mediabunny and WebCodecs in a
 lazy-loaded browser worker, creating a new MP4/H.264 asset and a poster from the same cropped frame.
 These operations depend on browser codecs, CORS for existing Sanity video URLs, memory, and documented
-input/output limits. Payload API requests that ask Payload itself to crop/resize still need the host's
-Sharp configuration; without it, the plugin rejects those requests instead of accepting unchanged bytes.
+input/output limits. On PostgreSQL, the API can crop existing Sanity images without Sharp using
+the Sanity Image Pipeline and the existing upload lifecycle. Other native Payload byte transformations
+require host Sharp.
 See [processing limits and crop behavior](./docs/media-admin.md#crop).
 
 ## Editorial lifecycle and references

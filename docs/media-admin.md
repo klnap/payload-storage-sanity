@@ -92,10 +92,18 @@ processor.
 
 Sharp-specific Payload upload options such as `resizeOptions`, `formatOptions`, `trimOptions`,
 `constructorOptions`, or `withMetadata` still require the host application's `sharp` configuration;
-the plugin fails early if these options are configured without it. API requests that ask Payload itself
-to crop or resize bytes also fail clearly without Sharp instead of silently storing the original bytes.
-The enhanced browser editor is the Sharp-independent physical-crop path. Existing host collections
-that use Sharp for their own processing can keep that configuration.
+the plugin fails early if these options are configured without it. Existing host collections can
+keep their Sharp configuration.
+
+Without Sharp, the API can crop an existing Sanity JPEG, PNG, or WebP on a transaction-capable
+PostgreSQL adapter. Send an update by media ID with the Payload `uploadEdits.crop` query object.
+Set `uploadEdits.sourceAssetId` to the asset's current Sanity ID. A stale ID returns HTTP 409.
+Use `unit: '%'` for percentages or `unit: 'px'` for source pixels, alongside `x`, `y`, `width`,
+and `height`. The plugin derives a Sanity CDN `rect` request from the current asset, downloads at
+most 16 MiB (or the collection's lower image upload limit), and uploads the resulting bytes through
+the existing storage adapter. The crop area is limited to 25 megapixels. Resize-only requests, bulk
+crops, and combining a crop with a new file upload require a different workflow: use the browser
+editor or configure host Sharp for supported native Payload transformations.
 
 Cropping does not delete the uncropped asset or revoke its URL. Video crop also prepares a poster from
 the same selected frame and crop rectangle, remaps the shared focal point into the new coordinates,
@@ -161,3 +169,14 @@ field. An existing `alt` field in the collection takes precedence.
 
 Populated responses include alt text for the request locale. Use it for `<img alt>`. `alt=""` marks an
 image as decorative.
+
+## Optional player dependency
+
+The default native preview does not install `next-video`. If you opt into the themed preview,
+`next-video@2.8.3` also installs its separate Vercel Blob tooling. That tooling brings in
+`@vercel/oidc@3.8.10`, `@vercel/cli-config@0.3.1`, and `zod@4.1.11`, which is affected by
+[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The plugin's themed
+preview imports `next-video/player`, whose browser bundle excludes this chain. The advisory
+still applies to the transitive dependency when installed. OIDC 5.0.0 uses CLI config 0.4.0 with
+Zod 4.6.6 or later. Blob 2.9.0 still selects OIDC 3.x, which pins the affected CLI config. The native
+preview avoids that dependency chain entirely.
