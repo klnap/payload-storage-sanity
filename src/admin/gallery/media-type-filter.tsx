@@ -1,6 +1,6 @@
 'use client'
 
-import { SelectInput, useListQuery, useTranslation } from '@payloadcms/ui'
+import { ChevronIcon, Pill, Popup, PopupList, useListQuery, useTranslation } from '@payloadcms/ui'
 import type { Where } from 'payload'
 import { transformWhereQuery, validateWhereQuery } from 'payload/shared'
 import { useId } from 'react'
@@ -20,10 +20,6 @@ const mediaLabels = {
 type MediaFilter = keyof typeof mediaLabels
 const typedMedia = ['image', 'video', 'audio'] as const
 const missingMime: Where = { mimeType: { exists: false } }
-
-function isMediaFilter(value: unknown): value is MediaFilter {
-  return typeof value === 'string' && Object.hasOwn(mediaLabels, value)
-}
 
 function matchesClause(actual: Where, expected: Where) {
   const match = actual.mimeType
@@ -114,20 +110,33 @@ export function MediaTypeFilter({ mongo }: { mongo?: boolean }) {
   }
 
   return (
-    <SelectInput
-      className='pss-gallery-type-filter'
-      isClearable={false}
-      label={translate(K.galleryMediaType)}
-      name={id}
-      onChange={(option) => {
-        if (!Array.isArray(option) && isMediaFilter(option?.value)) change(option.value)
-      }}
-      options={Object.entries(mediaLabels).map(([value, key]) => ({
-        label: translate(key),
-        value,
-      }))}
-      path={id}
-      value={active}
+    <Popup
+      button={
+        <Pill icon={<ChevronIcon direction='down' />} pillStyle='light' size='small'>
+          <span className='pss-gallery-type-filter__label'>{translate(K.galleryMediaType)}: </span>
+          {translate(mediaLabels[active])}
+        </Pill>
+      }
+      buttonType='custom'
+      horizontalAlign='right'
+      id={id}
+      render={({ close }) => (
+        <PopupList.ButtonGroup buttonSize='small'>
+          {(Object.keys(mediaLabels) as MediaFilter[]).map((value) => (
+            <PopupList.Button
+              active={value === active}
+              key={value}
+              onClick={() => {
+                change(value)
+                close()
+              }}
+            >
+              {translate(mediaLabels[value])}
+            </PopupList.Button>
+          ))}
+        </PopupList.ButtonGroup>
+      )}
+      size='fit-content'
     />
   )
 }
