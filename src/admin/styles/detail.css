@@ -580,6 +580,10 @@
   font-size: calc(var(--base) * 0.8);
 }
 
+.pss-file-metadata__url-row + .pss-file-metadata__items {
+  margin-block-start: calc(var(--base) * 0.75);
+}
+
 .pss-file-metadata__item {
   display: inline-flex;
   align-items: center;
