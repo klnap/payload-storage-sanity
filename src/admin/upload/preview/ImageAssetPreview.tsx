@@ -105,6 +105,8 @@ export function ImageAssetPreview({
             margin={false}
             onClick={onReplace}
             size='large'
+            extraButtonProps={{ title: undefined }}
+            tooltip={isReplacing ? 'Revert replacement' : replaceFileLabel}
           />
         ) : null
       }
@@ -118,6 +120,8 @@ export function ImageAssetPreview({
             margin={false}
             onClick={onEdit}
             size='large'
+            extraButtonProps={{ title: undefined }}
+            tooltip='Edit image'
           />
         ) : null
       }

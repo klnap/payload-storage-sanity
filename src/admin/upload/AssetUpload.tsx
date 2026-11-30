@@ -9,6 +9,7 @@ import {
   Upload,
   useConfig,
   useDocumentInfo,
+  useDocumentTitle,
   useDrawerSlug,
   useField,
   useForm,
@@ -170,6 +171,7 @@ function AssetTitleInput({ label }: { label: string }) {
 export function AssetUpload({
   cdnBaseUrl,
   deferLocalImageCrop = false,
+  filenameTitleFallback = false,
   savePosterWithDocument = false,
   videoSourceSegment,
   titleInput = false,
@@ -177,12 +179,14 @@ export function AssetUpload({
 }: {
   cdnBaseUrl?: string
   deferLocalImageCrop?: boolean
+  filenameTitleFallback?: boolean
   savePosterWithDocument?: boolean
   videoSourceSegment?: string
   titleInput?: boolean
   VideoPlayer?: ComponentType<VideoPreviewPlayerProps>
 } = {}) {
   const { collectionSlug, data, docPermissions, id, initialState, docConfig } = useDocumentInfo()
+  const { title: documentTitle, setDocumentTitle } = useDocumentTitle()
   const {
     config: {
       custom,
@@ -282,6 +286,18 @@ export function AssetUpload({
     typeof File !== 'undefined' && fileValue instanceof File ? fileValue : undefined
   const title = titleValue ?? data?.title
   const originalFilename = getSanityAssetFromMedia(data as SanityMediaDocument)?.originalFilename
+  useEffect(() => {
+    if (
+      filenameTitleFallback &&
+      id != null &&
+      documentTitle === String(id) &&
+      !title &&
+      typeof originalFilename === 'string' &&
+      originalFilename.trim()
+    ) {
+      setDocumentTitle(originalFilename.trim())
+    }
+  }, [documentTitle, filenameTitleFallback, id, originalFilename, setDocumentTitle, title])
   const editDrawerLabel =
     (typeof title === 'string' && title.trim()) ||
     selectedFile?.name.trim() ||
@@ -844,6 +860,8 @@ export function AssetUpload({
                   margin={false}
                   onClick={openFileReplacement}
                   size='large'
+                  extraButtonProps={{ title: undefined }}
+                  tooltip={replacingFile && id != null ? 'Revert replacement' : replaceFileLabel}
                 />
               ) : null
             }
@@ -857,6 +875,8 @@ export function AssetUpload({
                   margin={false}
                   onClick={() => openModal(videoPosterDrawerSlug)}
                   size='large'
+                  extraButtonProps={{ title: undefined }}
+                  tooltip='Choose video poster frame'
                 />
               ) : null
             }
@@ -1011,6 +1031,7 @@ export function AssetUpload({
               margin={false}
               onClick={openFileReplacement}
               size='medium'
+              extraButtonProps={{ title: undefined }}
               tooltip='Revert replacement'
               type='button'
             />

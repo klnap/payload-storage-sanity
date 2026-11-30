@@ -418,6 +418,9 @@ export function applySanityStorageToAssetCollection(
               clientProps: {
                 ...(cdnBaseUrl ? { cdnBaseUrl } : {}),
                 deferLocalImageCrop: sharpConfigured,
+                filenameTitleFallback:
+                  nextCollection.admin?.useAsTitle == null ||
+                  nextCollection.admin.useAsTitle === 'title',
                 videoSourceSegment: videoSourceEndpoint ? VIDEO_SOURCE_SEGMENT : undefined,
                 savePosterWithDocument: Boolean(posterDraftHooks),
                 titleInput,

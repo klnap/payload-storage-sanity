@@ -106,11 +106,13 @@ export function AssetMetadata({
         <Button
           aria-label={replaceFileLabel}
           buttonStyle='icon-label'
+          extraButtonProps={{ title: undefined }}
           icon='x'
           iconStyle='none'
           margin={false}
           onClick={onReplace}
           size='medium'
+          tooltip={replaceFileLabel}
         />
       ) : null}
     </div>
