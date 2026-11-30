@@ -9,6 +9,7 @@ import {
   Upload,
   useConfig,
   useDocumentInfo,
+  useDrawerSlug,
   useField,
   useForm,
   useFormModified,
@@ -46,8 +47,8 @@ import { resolveUploadMediaType } from './mediaType'
 import { type LocalPosterPreview, resolvePosterPreviewUrl } from './posterPreview'
 import { canBindPosterSource, isPosterSourceCurrent, type PendingPoster } from './posterSource'
 import { safeAssetHref } from './safe-asset-href'
+import { type ConfirmedPosterFrame, VideoPosterSelector } from './VideoPosterSelector'
 import { resolveSanityVideoUrl } from './videoUrl'
-import { VideoPosterSelector } from './VideoPosterSelector'
 
 type UploadConfig = Exclude<SanitizedCollectionConfig['upload'], undefined | boolean>
 
@@ -486,6 +487,7 @@ export function MediaAssetUpload({
   const { uploadEdits, resetUploadEdits, updateUploadEdits } = useUploadEdits()
   const { getData, setModified } = useForm()
   const { openModal, closeModal } = useModal()
+  const videoPosterDrawerSlug = useDrawerSlug('sanity-video-poster')
   const focalX = useField<number>({ path: 'focalX' })
   const focalY = useField<number>({ path: 'focalY' })
   const formModified = useFormModified()
@@ -754,6 +756,30 @@ export function MediaAssetUpload({
       filesize: data?.filesize,
       selectedFile,
     })
+  const activeVideoSource = localVideoPreviewSrc ?? videoUrl
+  const pendingPosterMatchesSource = Boolean(
+    pendingPoster &&
+      (pendingPoster.sourceUrl === activeVideoSource ||
+        isPosterSourceCurrent(pendingPoster, {
+          assetId: currentVideoAssetId,
+          url: videoUrl,
+          updatedAt: data?.updatedAt,
+          filename: data?.filename,
+          filesize: data?.filesize,
+          selectedFile,
+        }))
+  )
+  const currentPosterTimestamp = pendingPosterMatchesSource
+    ? (pendingPoster?.timestamp ?? 0)
+    : selectedFile
+      ? 0
+      : (data?.mediaMetadata?.poster?.timestamp ?? 0)
+  const hasCurrentPoster = Boolean(
+    pendingPosterMatchesSource ||
+      (!selectedFile &&
+        ((localPosterPreview && localPosterPreview.assetId === currentVideoAssetId) ||
+          data?.mediaMetadata?.poster?.asset))
+  )
   // Every other file type (text, office, audio, video, archives…) gets an icon panel instead of a blank area.
   const hasFilePanel = id != null && !replacingFile && safeUrl && !original
   const showPreview =
@@ -805,7 +831,7 @@ export function MediaAssetUpload({
                   icon='edit'
                   iconStyle='none'
                   margin={false}
-                  onClick={() => openModal('sanity-video-poster')}
+                  onClick={() => openModal(videoPosterDrawerSlug)}
                   size='large'
                 />
               ) : null}
@@ -896,190 +922,164 @@ export function MediaAssetUpload({
           <audio className='w-full max-w-2xl' controls preload='metadata' src={url} />
         </div>
       ) : null}
-      <Drawer Header={null} slug='sanity-video-poster'>
-        <div className='grid gap-5 p-4'>
-          <VideoPosterSelector
-            duration={data?.mediaMetadata?.duration ?? undefined}
-            src={localVideoPreviewSrc ?? videoUrl ?? ''}
-            onCancel={() => closeModal('sanity-video-poster')}
-            onConfirm={(blob, timestamp, frameSource) => {
-              const currentFrameSource = localVideoPreviewSrc ?? videoUrl
-              if (!currentFrameSource || frameSource !== currentFrameSource) return
-              setPendingPoster({
-                blob,
-                timestamp,
-                sourceUrl: frameSource,
-                sourceAssetId: selectedFile ? undefined : (currentVideoAssetId ?? undefined),
-                sourceFile: selectedFile,
-                sourceFileName: selectedFile?.name,
-                sourceFileSize: selectedFile?.size,
-                sourceFileLastModified: selectedFile?.lastModified,
-                priorAssetId: selectedFile ? (currentVideoAssetId ?? undefined) : undefined,
-                boundAssetId: selectedFile ? undefined : (currentVideoAssetId ?? undefined),
-              })
-              setPosterError('')
-            }}
-          />
-          <fieldset className='grid gap-3 border-t border-(--theme-elevation-150) pt-4'>
-            <legend className='px-1 text-sm font-medium'>
-              Shared video and poster focal point
-            </legend>
-            <div className='flex flex-wrap gap-5'>
-              <TextInput
-                label='Focal point X'
-                path='focalX'
-                value={String(focalX.value ?? 50)}
-                onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                  focalX.setValue(Math.max(0, Math.min(100, Number(event.target.value))))
-                }
-              />
-              <TextInput
-                label='Focal point Y'
-                path='focalY'
-                value={String(focalY.value ?? 50)}
-                onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                  focalY.setValue(Math.max(0, Math.min(100, Number(event.target.value))))
-                }
-              />
-            </div>
-          </fieldset>
-          {pendingPoster ? (
-            <div className='grid gap-3 border-t border-(--theme-elevation-150) pt-4'>
-              <span>Poster frame selected at {pendingPoster.timestamp.toFixed(2)}s.</span>
-              {!posterOwnerReady ? (
-                <span>Save the video first, then apply this poster.</span>
-              ) : (
-                <Button
-                  disabled={posterSaving}
-                  onClick={async () => {
-                    if (!collectionSlug || id == null) return
-                    const sourceAssetId = pendingPoster.boundAssetId
-                    if (!sourceAssetId) return
-                    setPosterSaving(true)
-                    setPosterError('')
-                    try {
-                      const blob = pendingPoster.blob
-                      const posterFile = new File([blob], 'poster.jpg', { type: 'image/jpeg' })
-                      const headers = {
-                        'Content-Type': 'image/jpeg',
-                        'x-sanity-poster-timestamp': String(pendingPoster.timestamp),
-                        'x-sanity-video-asset-id': sourceAssetId,
+      <VideoPosterSelector
+        duration={data?.mediaMetadata?.duration ?? undefined}
+        fileName={selectedFile?.name ?? String(data?.filename ?? 'video')}
+        hasPoster={hasCurrentPoster}
+        initialFocalPoint={{
+          x: typeof focalX.value === 'number' ? focalX.value : (data?.focalX ?? 50),
+          y: typeof focalY.value === 'number' ? focalY.value : (data?.focalY ?? 50),
+        }}
+        initialTimestamp={currentPosterTimestamp}
+        slug={videoPosterDrawerSlug}
+        src={localVideoPreviewSrc ?? videoUrl ?? ''}
+        onCancel={() => closeModal(videoPosterDrawerSlug)}
+        onApply={(frame: ConfirmedPosterFrame | undefined, point) => {
+          const currentFrameSource = localVideoPreviewSrc ?? videoUrl
+          if (frame && (!currentFrameSource || frame.source !== currentFrameSource)) return
+          if (frame && currentFrameSource) {
+            setPendingPoster({
+              blob: frame.blob,
+              timestamp: frame.timestamp,
+              sourceUrl: frame.source,
+              sourceAssetId: selectedFile ? undefined : (currentVideoAssetId ?? undefined),
+              sourceFile: selectedFile,
+              sourceFileName: selectedFile?.name,
+              sourceFileSize: selectedFile?.size,
+              sourceFileLastModified: selectedFile?.lastModified,
+              priorAssetId: selectedFile ? (currentVideoAssetId ?? undefined) : undefined,
+              boundAssetId: selectedFile ? undefined : (currentVideoAssetId ?? undefined),
+            })
+          }
+          focalX.setValue(point.x)
+          focalY.setValue(point.y)
+          setPosterError('')
+          closeModal(videoPosterDrawerSlug)
+        }}
+      />
+      {pendingPoster ? (
+        <div className='my-4 flex flex-wrap items-center gap-3 border-t border-(--theme-elevation-150) pt-4'>
+          <p className='m-0 text-sm text-(--theme-elevation-700)'>
+            Poster frame selected at {pendingPoster.timestamp.toFixed(2)}s. Save the document to
+            persist focal point changes.
+          </p>
+          {!posterOwnerReady ? (
+            <span className='text-sm text-(--theme-elevation-700)'>
+              Save the video before saving its poster.
+            </span>
+          ) : (
+            <Button
+              disabled={posterSaving}
+              onClick={async () => {
+                if (!collectionSlug || id == null) return
+                const sourceAssetId = pendingPoster.boundAssetId
+                if (!sourceAssetId) return
+                setPosterSaving(true)
+                setPosterError('')
+                try {
+                  const blob = pendingPoster.blob
+                  const posterFile = new File([blob], 'poster.jpg', { type: 'image/jpeg' })
+                  const headers = {
+                    'Content-Type': 'image/jpeg',
+                    'x-sanity-poster-timestamp': String(pendingPoster.timestamp),
+                    'x-sanity-video-asset-id': sourceAssetId,
+                  }
+                  const posterPath = `${serverURL.replace(/\/+$/, '')}${apiRoute}/${collectionSlug}/${encodeURIComponent(String(id))}/poster`
+                  if (clientUploadConfig) {
+                    if (clientUploadConfig.protocolVersion !== 2)
+                      throw new Error(
+                        'Poster uploads require the configured transport protocol version 2.'
+                      )
+                    const ticketResponse = await fetch(
+                      `${serverURL.replace(/\/+$/, '')}${apiRoute}${clientUploadConfig.ticketPath}`,
+                      {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        redirect: 'error',
+                        body: JSON.stringify({
+                          collection: collectionSlug,
+                          documentId: id,
+                          filename: posterFile.name,
+                          mimeType: posterFile.type,
+                          operation: 'update',
+                          size: posterFile.size,
+                          role: 'poster',
+                          posterTimestamp: pendingPoster.timestamp,
+                          sourceAssetId,
+                        }),
                       }
-                      const posterPath = `${serverURL.replace(/\/+$/, '')}${apiRoute}/${collectionSlug}/${encodeURIComponent(String(id))}/poster`
-                      if (clientUploadConfig) {
-                        if (clientUploadConfig.protocolVersion !== 2)
-                          throw new Error(
-                            'Poster uploads require the configured transport protocol version 2.'
-                          )
-                        const ticketResponse = await fetch(
-                          `${serverURL.replace(/\/+$/, '')}${apiRoute}${clientUploadConfig.ticketPath}`,
-                          {
-                            method: 'POST',
-                            credentials: 'include',
-                            headers: { 'Content-Type': 'application/json' },
-                            redirect: 'error',
-                            body: JSON.stringify({
-                              collection: collectionSlug,
-                              documentId: id,
-                              filename: posterFile.name,
-                              mimeType: posterFile.type,
-                              operation: 'update',
-                              size: posterFile.size,
-                              role: 'poster',
-                              posterTimestamp: pendingPoster.timestamp,
-                              sourceAssetId,
-                            }),
-                          }
-                        )
-                        if (!ticketResponse.ok)
-                          throw new Error(
-                            `Poster ticket request failed (${ticketResponse.status}).`
-                          )
-                        const ticket = (await ticketResponse.json()) as {
-                          ticket?: string
-                          endpoint?: string
-                          protocolVersion?: number
-                        }
-                        if (
-                          !ticket.ticket ||
-                          ticket.endpoint !== clientUploadConfig.endpoint ||
-                          ticket.protocolVersion !== 2
-                        )
-                          throw new Error(
-                            'Poster ticket response did not match the configured transport.'
-                          )
-                        const upload = await fetch(clientUploadConfig.endpoint, {
-                          method: 'POST',
-                          headers: {
-                            Authorization: `Bearer ${ticket.ticket}`,
-                            'Content-Type': posterFile.type,
-                          },
-                          body: posterFile,
-                          redirect: 'error',
-                        })
-                        if (!upload.ok) throw new Error(`Poster upload failed (${upload.status}).`)
-                        const receipt = (await upload.json()) as { receipt?: string }
-                        if (!receipt.receipt)
-                          throw new Error('Poster transport returned no receipt.')
-                        const done = await fetch(posterPath, {
-                          method: 'POST',
-                          credentials: 'include',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            protocolVersion: 2,
-                            ticket: ticket.ticket,
-                            receipt: receipt.receipt,
-                          }),
-                        })
-                        if (!done.ok) throw new Error(`Poster save failed (${done.status}).`)
-                      } else {
-                        const response = await fetch(posterPath, {
-                          method: 'POST',
-                          credentials: 'include',
-                          headers,
-                          body: blob,
-                        })
-                        if (!response.ok)
-                          throw new Error(`Poster save failed (${response.status}).`)
-                      }
-                      setLocalPosterPreview({
-                        assetId: sourceAssetId,
-                        url: URL.createObjectURL(blob),
-                      })
-                      setPendingPoster(undefined)
-                      closeModal('sanity-video-poster')
-                    } catch (cause) {
-                      setPosterError(cause instanceof Error ? cause.message : 'Poster save failed.')
-                    } finally {
-                      setPosterSaving(false)
+                    )
+                    if (!ticketResponse.ok)
+                      throw new Error(`Poster ticket request failed (${ticketResponse.status}).`)
+                    const ticket = (await ticketResponse.json()) as {
+                      ticket?: string
+                      endpoint?: string
+                      protocolVersion?: number
                     }
-                  }}
-                  type='button'
-                >
-                  {posterSaving ? 'Saving poster…' : 'Save poster'}
-                </Button>
-              )}
-              <div className='flex gap-3'>
-                <Button
-                  disabled={posterSaving}
-                  onClick={() => setPendingPoster(undefined)}
-                  type='button'
-                >
-                  Discard selected frame
-                </Button>
-                <Button
-                  disabled={posterSaving}
-                  onClick={() => closeModal('sanity-video-poster')}
-                  type='button'
-                >
-                  Close
-                </Button>
-              </div>
-              {posterError ? <span role='alert'>{posterError}</span> : null}
-            </div>
+                    if (
+                      !ticket.ticket ||
+                      ticket.endpoint !== clientUploadConfig.endpoint ||
+                      ticket.protocolVersion !== 2
+                    )
+                      throw new Error(
+                        'Poster ticket response did not match the configured transport.'
+                      )
+                    const upload = await fetch(clientUploadConfig.endpoint, {
+                      method: 'POST',
+                      headers: {
+                        Authorization: `Bearer ${ticket.ticket}`,
+                        'Content-Type': posterFile.type,
+                      },
+                      body: posterFile,
+                      redirect: 'error',
+                    })
+                    if (!upload.ok) throw new Error(`Poster upload failed (${upload.status}).`)
+                    const receipt = (await upload.json()) as { receipt?: string }
+                    if (!receipt.receipt) throw new Error('Poster transport returned no receipt.')
+                    const done = await fetch(posterPath, {
+                      method: 'POST',
+                      credentials: 'include',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        protocolVersion: 2,
+                        ticket: ticket.ticket,
+                        receipt: receipt.receipt,
+                      }),
+                    })
+                    if (!done.ok) throw new Error(`Poster save failed (${done.status}).`)
+                  } else {
+                    const response = await fetch(posterPath, {
+                      method: 'POST',
+                      credentials: 'include',
+                      headers,
+                      body: blob,
+                    })
+                    if (!response.ok) throw new Error(`Poster save failed (${response.status}).`)
+                  }
+                  setLocalPosterPreview({
+                    assetId: sourceAssetId,
+                    url: URL.createObjectURL(blob),
+                  })
+                  setPendingPoster(undefined)
+                } catch (cause) {
+                  setPosterError(cause instanceof Error ? cause.message : 'Poster save failed.')
+                } finally {
+                  setPosterSaving(false)
+                }
+              }}
+              type='button'
+            >
+              {posterSaving ? 'Saving poster…' : 'Save poster'}
+            </Button>
+          )}
+          {posterError ? (
+            <span className='text-sm text-error' role='alert'>
+              {posterError}
+            </span>
           ) : null}
         </div>
-      </Drawer>
+      ) : null}
       {id != null && !replacingFile && !hasFilePanel && (
         <AssetMetadata
           data={data as SanityMediaDocument | null | undefined}
