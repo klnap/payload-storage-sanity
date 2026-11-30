@@ -1,17 +1,24 @@
 import { describe, expect, test } from 'bun:test'
-import type { MediaAsset } from '@/consumers/assets'
+import type { Asset } from '@/consumers/assets'
 import { resolveSanityImagePopulatedAsset, type SanityImageAssetMapping } from '@/consumers/image'
 import { toSanityImageProps } from '@/consumers/next/toSanityImageProps'
 
 function resolveSanityImageAsset<TAsset extends object>(
   asset: TAsset | null | undefined,
   assetMapping?: SanityImageAssetMapping<TAsset>
-): MediaAsset | null | undefined {
+): Asset | null | undefined {
   return resolveSanityImagePopulatedAsset(asset, assetMapping)
 }
 
 describe('SanityImage asset resolution', () => {
-  const defaultAsset: MediaAsset = {
+  const defaultAsset: Asset = {
+    caption: null,
+    credit: null,
+    filename: null,
+    filesize: null,
+    mimeType: null,
+    title: null,
+    poster: null,
     id: '1',
     url: 'https://cdn.sanity.io/images/demo/production/img.jpg',
     alt: 'Hero',

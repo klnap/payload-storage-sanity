@@ -1,6 +1,6 @@
-import type { SanityStoragePluginOptions } from '@/core/config'
+import type { SanityStoragePluginOptions } from './pluginOptions'
 import { isSanitySyncEnabled } from './isSanitySyncEnabled'
-import { validateSanityMediaFolderOption } from './mediaFolders'
+import { validateSanityMediaFolderOption } from './assetFolders'
 import { resolveSanityStorageMode } from './resolveSanityStorageMode'
 
 function assertValidWebhookMaxBodySizeBytes(value: unknown): void {
@@ -28,7 +28,13 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
     throw new Error('[@klnap/payload-storage-sanity] `dataset` is required on sanityStorage().')
   }
 
-  const validateAdmin = (admin: { videoPlayer?: string } | undefined, path: string) => {
+  const validateAdmin = (
+    admin: { videoPlayer?: string; titleInput?: boolean } | undefined,
+    path: string
+  ) => {
+    if (admin?.titleInput !== undefined && typeof admin.titleInput !== 'boolean') {
+      throw new Error(`[@klnap/payload-storage-sanity] \`${path}.titleInput\` must be a boolean.`)
+    }
     if (
       admin?.videoPlayer !== undefined &&
       admin.videoPlayer !== 'native' &&

@@ -3,6 +3,10 @@
     "default": false,
     "runtime": ["createPopulate", "fullPopulate", "sanityStorage"],
     "types": [
+      "Asset",
+      "AudioAsset",
+      "FileAsset",
+      "ImageAsset",
       "PopulateFn",
       "PopulateOptions",
       "PopulateSelect",
@@ -10,25 +14,26 @@
       "SanityStorageLocalizedField",
       "SanityStorageMode",
       "SanityStorageOptions",
-      "SanityStorageUploadMaxSizeInput"
+      "SanityStorageUploadMaxSizeInput",
+      "UploadTransport",
+      "VideoAsset"
     ]
   },
   "./admin": {
     "default": false,
     "runtime": [
+      "AssetPreviewFrame",
+      "AssetUpload",
       "GalleryList",
-      "MediaAssetUpload",
-      "MediaMetadataInspector",
       "MediaReferences",
       "MediaUploadBusyShield",
-      "MediaUsageInspector",
       "SanityStorageStyles"
     ],
     "types": []
   },
   "./admin/video": {
     "default": false,
-    "runtime": ["MediaAssetUploadNextVideo"],
+    "runtime": ["AssetUploadNextVideo"],
     "types": []
   },
   "./client": {
@@ -78,14 +83,20 @@
     "default": false,
     "runtime": ["buildSanityImageUrl", "buildSanityVideoUrl"],
     "types": [
+      "Asset",
+      "AssetImagePresentation",
+      "AssetPoster",
+      "AssetText",
+      "AudioAsset",
       "BuildSanityImageUrlOptions",
-      "MediaAsset",
-      "MediaPoster",
-      "MediaType",
+      "FileAsset",
+      "ImageAsset",
       "SanityAssetReference",
       "SanityImageAssetMapping",
       "SanityImageAssetPath",
-      "SanityImageSource"
+      "SanityImagePalette",
+      "SanityImageSource",
+      "VideoAsset"
     ]
   },
   "./consumers/next": {
@@ -98,15 +109,21 @@
       "sanityImageLoader"
     ],
     "types": [
+      "Asset",
+      "AssetImagePresentation",
+      "AssetPoster",
+      "AssetText",
+      "AudioAsset",
       "CreateSanityImageLoaderOptions",
       "CreateSanityImageOptions",
-      "MediaAsset",
-      "MediaPoster",
-      "MediaType",
+      "FileAsset",
+      "ImageAsset",
       "SanityImageAssetMapping",
       "SanityImageAssetPath",
+      "SanityImagePalette",
       "SanityImageProps",
-      "SanityVideoProps"
+      "SanityVideoProps",
+      "VideoAsset"
     ]
   },
   "./consumers/next/loader": {

@@ -9,7 +9,8 @@ export type {
   PopulateFn,
   PopulateOptions,
   PopulateSelect,
-} from '@/features/media/populate'
-export { createPopulate, fullPopulate } from '@/features/media/populate'
-export type { SanityStorageOptions } from '@/plugin'
-export { sanityStorage } from '@/plugin'
+} from '@/payload/populate'
+export { createPopulate, fullPopulate } from '@/payload/populate'
+export type { SanityStorageOptions } from '@/payload/plugin'
+export { sanityStorage } from '@/payload/plugin'
+export type { Asset, AudioAsset, FileAsset, ImageAsset, VideoAsset } from '@/consumers/assets'

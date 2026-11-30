@@ -29,20 +29,11 @@ const strings = {
   usageGlobal: 'Global',
   usageCollection: 'Collection',
   usageNotReferenced: 'This asset is not referenced by any documents yet.',
-  recoveryDeleted:
-    'This asset was deleted upstream. Replace it with a new upload or unlink the reference.',
-  recoveryError:
-    'Could not verify this asset. Replace it with a new upload or unlink the reference.',
-  recoveryMissing:
-    'This asset is missing or unavailable. Replace it with a new upload or unlink the reference.',
-  recoveryUnavailable:
-    'This media reference is unavailable. Replace it with a new upload or unlink the reference.',
-  mediaDeleteVerifyFailed: 'Could not verify whether this media asset is still referenced.',
+  mediaDeleteVerifyFailed: 'Could not verify whether this asset is still referenced.',
   mediaDeleteCompact: '{{mediaLabel}}: in use ({{count}} {{noun}})',
-  mediaDeleteBlock:
-    'Cannot delete media asset because it is currently referenced by {{count}} {{noun}}.',
+  mediaDeleteBlock: 'Cannot delete asset because it is currently referenced by {{count}} {{noun}}.',
   mediaDeleteBlockGeneric:
-    'Cannot delete media asset because it is currently referenced by other documents.',
+    'Cannot delete asset because it is currently referenced by other documents.',
   mediaUsageDocument: 'document',
   mediaUsageDocuments: 'documents',
   uploadKindImage: 'Image',
@@ -57,9 +48,6 @@ const strings = {
     'This file is already in your media library, but you cannot view it. Ask an administrator for access.',
   sanityNotConfiguredForUpload: 'Sanity storage is not configured for uploads.',
   sanityUploadFailed: 'Sanity asset upload failed.',
-  recoveryReplace: 'Replace',
-  recoveryUnlink: 'Unlink',
-  recoveryMediaId: '(ID: {{id}})',
   fieldOriginalFilenameLabel: 'Original Filename',
   fieldOriginalFilenameDescription: 'Original name of the uploaded file.',
   fieldMediaNameLabel: 'Name',

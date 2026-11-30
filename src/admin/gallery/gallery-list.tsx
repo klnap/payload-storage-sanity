@@ -15,21 +15,10 @@ import {
 import type { ListViewClientProps } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { tv } from 'tailwind-variants/lite'
 import { GalleryControls, type GalleryView, isGalleryView } from './gallery-controls'
 import { justifyRows, type TileSize } from './justified'
-import { presentMedia } from './media'
-import { type GalleryLayout, MediaCard } from './media-card'
-
-const results = tv({
-  base: 'kmg:m-0 kmg:w-full kmg:list-none kmg:p-0',
-  variants: {
-    layout: {
-      justified: 'kmg:flex kmg:flex-col kmg:gap-[4px]',
-      grid: 'kmg:grid kmg:grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] kmg:gap-[4px]',
-    },
-  },
-})
+import { presentMedia } from './asset'
+import { type GalleryLayout, MediaCard } from './asset-card'
 
 // Payload 3.93 hides the list's beforeActions slot at its small breakpoint.
 const smallToolbar = () => window.matchMedia('(max-width: 768px)')
@@ -37,6 +26,24 @@ function subscribeToToolbarSize(update: () => void) {
   const query = smallToolbar()
   query.addEventListener('change', update)
   return () => query.removeEventListener('change', update)
+}
+
+function hoverPreviewAvailable() {
+  return (
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+function subscribeToHoverPreview(update: () => void) {
+  const pointer = window.matchMedia('(hover: hover) and (pointer: fine)')
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  pointer.addEventListener('change', update)
+  motion.addEventListener('change', update)
+  return () => {
+    pointer.removeEventListener('change', update)
+    motion.removeEventListener('change', update)
+  }
 }
 
 export function isGalleryQueryReady(
@@ -90,7 +97,10 @@ function useGalleryView(collectionSlug: string, enabled: boolean) {
     }
   }
 
-  return { view: choice?.scope === scope ? choice.view : 'justified', changeView } as const
+  return {
+    view: choice?.scope === scope ? choice.view : 'justified',
+    changeView,
+  } as const
 }
 
 function GalleryResults({
@@ -162,6 +172,11 @@ function GalleryResults({
     let next = 0
     return rows.map((row) => row.map((size) => ({ item: items[next++], size })))
   }, [items, rows])
+  const hoverPreviewAllowed = useSyncExternalStore(
+    subscribeToHoverPreview,
+    hoverPreviewAvailable,
+    () => false
+  )
   const [activePreviewId, setActivePreviewId] = useState<string>()
   const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const previousLayout = useRef(layout)
@@ -210,7 +225,7 @@ function GalleryResults({
             : undefined
         }
         onPreviewEnter={
-          media.kind === 'video' && media.videoUrl
+          hoverPreviewAllowed && media.kind === 'video' && media.videoUrl
             ? () => {
                 clearTimeout(previewTimer.current)
                 previewTimer.current = setTimeout(() => setActivePreviewId(String(id)), 350)
@@ -222,7 +237,7 @@ function GalleryResults({
           previewTimer.current = undefined
           setActivePreviewId(undefined)
         }}
-        previewing={activePreviewId === String(id)}
+        previewing={hoverPreviewAllowed && activePreviewId === String(id)}
         selection={
           canSelectMany
             ? {
@@ -238,14 +253,15 @@ function GalleryResults({
   }
 
   return (
-    <ul aria-label='Media results' className={results({ layout })} ref={resultsRef}>
+    <ul
+      aria-label='Media results'
+      className={`pss-gallery-results${layout === 'grid' ? ' pss-gallery-results--grid' : ' pss-gallery-results--justified'}`}
+      ref={resultsRef}
+    >
       {layout === 'justified'
         ? rowItems.map((row, index) => (
-            <li className='kmg:m-0 kmg:list-none kmg:p-0' key={index} role='none'>
-              <ul
-                className='kmg:m-0 kmg:flex kmg:w-full kmg:min-w-0 kmg:flex-nowrap kmg:items-start kmg:gap-[4px] kmg:list-none kmg:p-0'
-                role='none'
-              >
+            <li className='pss-gallery-results__row' key={index} role='none'>
+              <ul className='pss-gallery-results__row-items' role='none'>
                 {row.map(({ item, size }) => renderCard(item, size))}
               </ul>
             </li>
@@ -259,7 +275,10 @@ export function GalleryList({
   hasCustomDocumentLinks,
   cdnBaseUrl,
   ...props
-}: ListViewClientProps & { hasCustomDocumentLinks?: boolean; cdnBaseUrl?: string }) {
+}: ListViewClientProps & {
+  hasCustomDocumentLinks?: boolean
+  cdnBaseUrl?: string
+}) {
   const { isGroupingBy } = useListQuery()
   const { isInDrawer } = useListDrawerContext()
   const enabled =

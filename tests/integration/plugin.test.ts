@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { cloudStoragePlugin } from '@payloadcms/plugin-cloud-storage'
 import type { CollectionConfig, Config, Field } from 'payload'
 
-import { sanityStorage } from '../../src/plugin'
+import { sanityStorage } from '../../src/payload/plugin'
 import { enTestT } from '../helpers/enTestT'
 
 function collectFields(fields: Field[] | undefined): Field[] {
@@ -488,17 +488,19 @@ describe('sanityStorage', () => {
     )
   })
 
-  test('sets defaultPopulate and forceSelect on media collections for preset default', () => {
-    const config = applyPlugin([{ slug: 'media', upload: true, fields: [] }])
-    const media = config.collections?.find((c) => c.slug === 'media')
+  test('sets defaultPopulate and forceSelect on an upload collection with a custom slug', () => {
+    const config = applyPluginOptions([{ slug: 'library', upload: true, fields: [] }], {
+      collections: { library: true },
+    })
+    const library = config.collections?.find((collection) => collection.slug === 'library')
 
-    expect(media?.defaultPopulate).toMatchObject({
+    expect(library?.defaultPopulate).toMatchObject({
       id: true,
       url: true,
       focalX: true,
       sanity: { asset: { metadata: { dimensions: true, lqip: true } } },
     })
-    expect(media?.forceSelect).toMatchObject({
+    expect(library?.forceSelect).toMatchObject({
       sanity: { asset: { metadata: { dimensions: true, lqip: true } } },
       alt: true,
       sync: true,
@@ -1164,8 +1166,13 @@ describe('sanityStorage', () => {
     expect(sync).toBeDefined()
     expect(sync && 'hidden' in sync && sync.hidden === true).toBe(true)
     expect(media?.admin?.components?.edit?.Upload).toEqual({
-      path: '@klnap/payload-storage-sanity/admin#MediaAssetUpload',
-      clientProps: { titleInput: true },
+      path: '@klnap/payload-storage-sanity/admin#AssetUpload',
+      clientProps: {
+        deferLocalImageCrop: false,
+        savePosterWithDocument: true,
+        titleInput: true,
+        videoSourceSegment: 'video-source',
+      },
     })
     expect(media?.fields?.some((f) => 'name' in f && f.name === '_objectKey')).toBe(false)
     const rootSanityCount =

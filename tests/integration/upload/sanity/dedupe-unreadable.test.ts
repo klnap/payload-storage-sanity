@@ -1,8 +1,8 @@
 import { describe, expect, mock, test } from 'bun:test'
 import type { SanityClient } from '@sanity/client'
 import type { CollectionConfig } from 'payload'
-import { findMediaByContentHash } from '@/features/media/lifecycle/dedupe'
-import { createSanityAdapter } from '@/features/media/storage-adapter'
+import { findMediaByContentHash } from '@/payload/lifecycle/dedupe'
+import { createSanityAdapter } from '@/payload/storage'
 import { mockPayloadReq } from '../../../helpers/mockPayloadReq'
 
 const collection = { slug: 'media', fields: [] } as CollectionConfig

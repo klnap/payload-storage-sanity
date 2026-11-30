@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import type { sanityStorage } from '../../src/plugin'
+import type { sanityStorage } from '../../src/payload/plugin'
 
 export const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',

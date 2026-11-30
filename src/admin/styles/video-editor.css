@@ -1,0 +1,32 @@
+/* Loaded only into the YouTube theme's shadow root while video framing is active. */
+media-controller:not([mediaisfullscreen]) {
+  background: transparent;
+}
+
+media-controller:not([mediaisfullscreen])::part(media-layer),
+media-controller:not([mediaisfullscreen])::part(poster-layer) {
+  position: absolute;
+  display: block;
+  inset: 0 0 var(--pss-video-offset);
+  overflow: hidden;
+}
+
+media-controller:not([mediaisfullscreen]) > media-control-bar {
+  bottom: 0;
+  height: 2.75rem;
+}
+
+media-controller:not([mediaisfullscreen]) > media-time-range {
+  bottom: 2.9rem;
+}
+
+media-controller:not([mediaisfullscreen]) > media-settings-menu {
+  bottom: var(--pss-video-controls-height);
+  height: max-content;
+  max-height: calc(100% - var(--pss-video-controls-height));
+}
+
+media-controller:not([mediaisfullscreen]) > :is(.yt-gradient-bottom, .mobile-centered-controls),
+media-controller:not([mediaisfullscreen])::part(gesture-layer) {
+  display: none;
+}

@@ -1,1 +1,1 @@
-export { MediaAssetUploadNextVideo } from './upload/MediaAssetUploadNextVideo'
+export { AssetUploadNextVideo } from './upload/AssetUploadNextVideo'

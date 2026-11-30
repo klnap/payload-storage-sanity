@@ -46,8 +46,10 @@ async function process(message: RequestMessage): Promise<void> {
       source = new BlobSource(message.source.file)
     } else if (message.source.type === 'url') {
       const url = new URL(message.source.url)
-      if (url.protocol !== 'https:' || url.username || url.password) {
-        throw new Error('Only credential-free HTTPS video sources can be processed.')
+      const sameOriginVideoRoute =
+        url.origin === self.location.origin && url.pathname.endsWith('/video-source')
+      if ((url.protocol !== 'https:' && !sameOriginVideoRoute) || url.username || url.password) {
+        throw new Error('Only HTTPS video sources or the local video route can be processed.')
       }
       source = new UrlSource(url, { maxCacheSize: 32 * 1024 * 1024, parallelism: 2 })
     } else {

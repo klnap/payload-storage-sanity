@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sanityMediaForceSelect } from '@/features/media/populate'
+import { sanityMediaForceSelect } from '@/payload/populate'
 
 describe('sanityFieldApiVisibility', () => {
   test('forceSelect always includes hidden sanity group and focal fields for default', () => {

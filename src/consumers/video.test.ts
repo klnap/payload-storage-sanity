@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { buildSanityVideoPosterUrl, buildSanityVideoUrl } from './video'
 
 const video = {
-  mediaType: 'video' as const,
+  mimeType: 'video/mp4',
   url: 'https://cdn.sanity.io/files/project/dataset/clip.mp4',
   focalX: 50,
   focalY: 50,
@@ -20,7 +20,7 @@ describe('buildSanityVideoUrl', () => {
   })
 
   test('rejects non-video and non-Sanity file URLs', () => {
-    expect(buildSanityVideoUrl({ ...video, mediaType: 'file' })).toBeNull()
+    expect(buildSanityVideoUrl({ ...video, mimeType: 'application/pdf' })).toBeNull()
     expect(
       buildSanityVideoUrl({
         ...video,

@@ -6,7 +6,7 @@ import { PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE } from '@/core/i18n/constants'
 import { SANITY_STORAGE_I18N_KEYS } from '@/core/i18n/keys'
 import { mergeSanityStorageTranslations } from '@/core/i18n/mergeSanityStorageTranslations'
 import { sanityStoragePluginTranslations } from '@/core/i18n/translations'
-import { sanityStorage } from '../../src/plugin'
+import { sanityStorage } from '../../src/payload/plugin'
 
 describe('payload-storage-sanity i18n', () => {
   test('ships default English under the package namespace', () => {

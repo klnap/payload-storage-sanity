@@ -1,4 +1,4 @@
-import type { MediaAsset } from '../assets'
+import type { Asset } from '../assets'
 import { normalizeAltText } from './normalizeAltText'
 
 export type ResolveAssetAltOptions = {
@@ -12,7 +12,7 @@ export type ResolveAssetAltOptions = {
 }
 
 export function resolveAssetAlt(
-  asset: Pick<MediaAsset, 'alt'> | null | undefined,
+  asset: Pick<Asset, 'alt'> | null | undefined,
   opts: ResolveAssetAltOptions = {}
 ): string {
   const override = normalizeAltText(opts.alt)

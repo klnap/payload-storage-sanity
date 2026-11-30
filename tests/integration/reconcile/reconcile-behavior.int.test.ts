@@ -8,8 +8,8 @@ import { randomBytes } from 'node:crypto'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { BasePayload, buildConfig, type Payload } from 'payload'
 import { Client } from 'pg'
-import { createSanityAssetFetchCache, createSanityReconcileEndpoint } from '@/features/asset-sync'
-import { RECONCILE_CONCURRENCY } from '@/features/asset-sync/reconcile/reconcileSanityMedia'
+import { createSanityAssetFetchCache, createSanityReconcileEndpoint } from '@/payload/sync'
+import { RECONCILE_CONCURRENCY } from '@/payload/sync/reconcile/reconcileSanityAsset'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
 process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = 'true'

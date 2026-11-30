@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { resolveRenderableMediaAsset } from './image/resolveRenderableMediaAsset'
+import { resolveRenderableAsset } from './image/resolveRenderableAsset'
 
 const image = {
   id: 'media-1',
@@ -7,34 +7,40 @@ const image = {
   focalX: 50,
   focalY: 50,
   alt: null,
+  caption: null,
+  credit: null,
+  filename: null,
+  filesize: null,
+  mimeType: 'image/jpeg',
+  title: null,
+  poster: null,
 }
 
-describe('resolveRenderableMediaAsset', () => {
+describe('resolveRenderableAsset', () => {
   it('accepts normalized Sanity image assets', () => {
-    expect(resolveRenderableMediaAsset(image)).toEqual(image)
+    expect(resolveRenderableAsset(image)).toEqual(image)
   })
 
   it('rejects files, including image-looking filenames, and malformed media', () => {
     expect(
-      resolveRenderableMediaAsset({
+      resolveRenderableAsset({
         ...image,
         url: 'https://cdn.sanity.io/files/project/dataset/photo.jpg',
       })
     ).toBeNull()
-    expect(resolveRenderableMediaAsset({ ...image, url: 'not a URL' })).toBeNull()
-    expect(resolveRenderableMediaAsset({ ...image, focalX: 101 })).toBeNull()
-    expect(resolveRenderableMediaAsset({ ...image, focalX: Number.NaN })).toBeNull()
-    expect(resolveRenderableMediaAsset({ ...image, mediaType: 'video' })).toBeNull()
-    expect(resolveRenderableMediaAsset({ ...image, mediaType: 'other' })).toBeNull()
-    expect(resolveRenderableMediaAsset({ ...image, duration: -1 })).toBeNull()
-    expect(resolveRenderableMediaAsset({ ...image, width: 0 })).toBeNull()
-    expect(resolveRenderableMediaAsset({ ...image, width: Number.POSITIVE_INFINITY })).toBeNull()
-    expect(resolveRenderableMediaAsset(null)).toBeNull()
+    expect(resolveRenderableAsset({ ...image, url: 'not a URL' })).toBeNull()
+    expect(resolveRenderableAsset({ ...image, focalX: 101 })).toBeNull()
+    expect(resolveRenderableAsset({ ...image, focalX: Number.NaN })).toBeNull()
+    expect(resolveRenderableAsset({ ...image, mimeType: 'video/mp4' })).toBeNull()
+    expect(resolveRenderableAsset({ ...image, mimeType: 'application/pdf' })).toBeNull()
+    expect(resolveRenderableAsset({ ...image, width: 0 })).toBeNull()
+    expect(resolveRenderableAsset({ ...image, width: Number.POSITIVE_INFINITY })).toBeNull()
+    expect(resolveRenderableAsset(null)).toBeNull()
   })
 
   it('accepts SVG image assets without applying image transformations', () => {
     expect(
-      resolveRenderableMediaAsset({
+      resolveRenderableAsset({
         ...image,
         url: 'https://cdn.sanity.io/images/project/dataset/brand.svg',
       })

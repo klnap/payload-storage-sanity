@@ -9,6 +9,7 @@ export type VideoCropProgress = { progress: number; processedTime: number }
 type CropRequest = {
   source: File | { url: string }
   crop: VideoCropRect
+  filename?: string
   maxOutputBytes?: number
   onProgress?: (progress: VideoCropProgress) => void
   signal?: AbortSignal
@@ -30,6 +31,7 @@ type WorkerResponse =
 export function cropVideoFile({
   source,
   crop,
+  filename,
   maxOutputBytes,
   onProgress,
   signal,
@@ -75,6 +77,8 @@ export function cropVideoFile({
     signal?.addEventListener('abort', abort, { once: true })
     worker.onerror = (event) =>
       finish(new Error(event.message || 'Video processing worker failed.'))
+    worker.onmessageerror = () =>
+      finish(new Error('Video processing returned data the browser could not deserialize.'))
     worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
       const message = event.data
       if (!message || message.id !== id) return
@@ -99,15 +103,12 @@ export function cropVideoFile({
           finish(new Error('Video processing returned invalid output metadata.'))
           return
         }
+        const originalName = filename ?? ('name' in source ? source.name : 'video')
+        const outputName = /\.mp4$/i.test(originalName)
+          ? originalName
+          : `${originalName.replace(/\.[^.]+$/, '') || 'video'}.mp4`
         finish(undefined, {
-          file: new File(
-            [message.bytes],
-            `${('name' in source ? source.name : 'video').replace(/\.[^.]+$/, '') || 'video'}-cropped.mp4`,
-            {
-              type: 'video/mp4',
-              lastModified: Date.now(),
-            }
-          ),
+          file: new File([message.bytes], outputName, { type: 'video/mp4' }),
           width: message.width,
           height: message.height,
           duration: message.duration,

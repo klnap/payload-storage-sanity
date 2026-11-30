@@ -8,6 +8,7 @@ import sharp from 'sharp'
 import { Articles } from './collections/Articles'
 import { Media } from './collections/Media'
 import { Users } from './collections/Users'
+import { FrontendPlayground } from './globals/FrontendPlayground'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 const requiredEnv = (name: string): string => {
@@ -22,6 +23,7 @@ export default buildConfig({
     importMap: { baseDir: path.resolve(dirname) },
   },
   collections: [Users, Media, Articles],
+  globals: [FrontendPlayground],
   // Next listens on 127.0.0.1, while the documented local URL uses localhost.
   // Payload validates cookie-authenticated requests against its CSRF origins;
   // allow both loopback hostnames so either local URL keeps the session intact.
@@ -45,6 +47,7 @@ export default buildConfig({
       collections: {
         media: {
           disablePayloadAccessControl: false,
+          populate: { preset: 'default' },
           localizedFields: [
             { name: 'caption', label: 'Caption' },
             { name: 'credit', label: 'Credit' },

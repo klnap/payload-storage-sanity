@@ -1,12 +1,12 @@
 import type { ComponentProps } from 'react'
-import type { MediaAsset } from '@/consumers/assets'
+import type { Asset } from '@/consumers/assets'
 import { focalObjectPosition } from '@/consumers/image/focalObjectPosition'
 import { buildSanityVideoPosterUrl, buildSanityVideoUrl } from '@/consumers/video'
 
 export type SanityVideoProps = Omit<ComponentProps<'video'>, 'src' | 'poster'> & {
-  asset: MediaAsset | null | undefined
+  asset: Asset | null | undefined
   cdnBaseUrl?: string
-  /** `contain` preserves the full video composition; `cover` applies shared focal coordinates. */
+  /** `contain` centers the full frame; `cover` applies shared focal coordinates. */
   objectFit?: 'contain' | 'cover'
 }
 
@@ -18,10 +18,12 @@ export function SanityVideo({
   style,
   ...videoProps
 }: SanityVideoProps) {
-  const src = buildSanityVideoUrl(asset, cdnBaseUrl)
-  if (!src || !asset) return null
+  if (!asset?.url) return null
 
-  const poster = buildSanityVideoPosterUrl(asset.poster?.asset, cdnBaseUrl) ?? undefined
+  const src = buildSanityVideoUrl(asset, cdnBaseUrl)
+  if (!src) return null
+
+  const poster = buildSanityVideoPosterUrl(asset.poster, cdnBaseUrl) ?? undefined
 
   return (
     <video
@@ -31,7 +33,7 @@ export function SanityVideo({
       style={{
         ...style,
         objectFit,
-        objectPosition: focalObjectPosition(asset),
+        objectPosition: objectFit === 'cover' ? focalObjectPosition(asset) : 'center',
       }}
     />
   )

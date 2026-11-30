@@ -1,31 +1,42 @@
-import type { SanityImageAsset } from '@/sanity/assets/asset'
+import type { SanityImagePalette } from '@/sanity/assets/asset'
 
-export type MediaType = 'image' | 'video' | 'audio' | 'file'
+/** Text fields are resolved to the requested locale, or returned as a map for locale="all". */
+export type AssetText = string | Record<string, string | null> | null
 
-export type MediaPoster = {
-  asset: SanityImageAsset | null
-  /** Position in the source video, in seconds. */
-  timestamp: number | null
-}
-
-/** Flat DTO for successfully normalized populated media relationships. */
-export type MediaAsset = {
-  id: string | number
-  url: string
-  /** Missing only for legacy consumer data. Never implies browser playback support. */
-  mediaType?: MediaType
-  /** Image metadata, present when the Sanity asset provides it. */
+/** Image presentation data derived from the native Payload fields and Sanity image snapshot. */
+export type AssetImagePresentation = {
   width?: number
   height?: number
   aspectRatio?: number
-  /** Video duration in seconds, when available. */
-  duration?: number
-  /** Optional poster owned by this media document. */
-  poster?: MediaPoster | null
-  /** Always present: 50 when the asset has no focal point. */
+  lqip?: string
+  palette?: SanityImagePalette
+  blurHash?: string
+  thumbHash?: string
+}
+
+/** A poster belongs to its video. Source frame timestamps stay in the persisted document. */
+export type AssetPoster = {
+  url: string
+} & AssetImagePresentation
+
+/** The normalized populated relationship shape. It contains no provider asset document. */
+export type Asset = {
+  id: string | number
+  url: string
+  filename: string | null
+  mimeType: string | null
+  filesize: number | null
+  title: string | null
+  alt: AssetText
+  caption: AssetText
+  credit: AssetText
   focalX: number
   focalY: number
-  /** Resolved for request locale; `null` when missing or empty (always present on preset `default`). */
-  alt: string | null
-  lqip?: string
-}
+  poster: AssetPoster | null
+} & AssetImagePresentation
+
+/** Image- and video-specific names for consumers that know the MIME type at the call site. */
+export type ImageAsset = Asset & { mimeType: `image/${string}` }
+export type VideoAsset = Asset & { mimeType: `video/${string}` }
+export type AudioAsset = Asset & { mimeType: `audio/${string}` }
+export type FileAsset = Asset & { mimeType: string }

@@ -1,7 +1,7 @@
 import {
   type CloudflareUploadEnvironment,
   handleCloudflareUpload,
-} from './features/media/upload-transport/cloudflare/worker'
+} from './transports/cloudflare/worker'
 
 export type { CloudflareUploadEnvironment }
 export { handleCloudflareUpload }

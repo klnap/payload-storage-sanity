@@ -4,7 +4,7 @@ import Image from 'next/image'
 import type { ComponentProps } from 'react'
 import { useState } from 'react'
 
-import type { MediaAsset } from '@/consumers/assets'
+import type { Asset } from '@/consumers/assets'
 import { createSanityImageLoader, sanityImageLoader } from '../sanityImageLoader'
 import type { ToSanityImagePropsResult } from '../toSanityImageProps'
 import {
@@ -16,7 +16,7 @@ type NextImageProps = ComponentProps<typeof Image>
 
 export type SanityImageClientProps = {
   derived: ToSanityImagePropsResult
-  asset?: MediaAsset | null
+  asset?: Asset | null
   fallback?: ResolveSanityImageFallbackArgs['fallback']
   renderFallback?: ResolveSanityImageFallbackArgs['renderFallback']
   cdnBaseUrl?: string

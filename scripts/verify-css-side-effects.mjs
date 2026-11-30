@@ -15,7 +15,7 @@ const fixtureSource = join(packageRoot, 'scripts', 'css-sidefx-fixture')
 function assertCssSideEffectsInPackageJson(pkg) {
   const se = pkg.sideEffects
   if (se === false) {
-    return 'package.json sideEffects must not be false when exporting ./styles/admin-tailwind.css'
+    return 'package.json sideEffects must not be false when exporting ./styles/admin.css'
   }
   if (se === true) {
     return null
@@ -51,7 +51,7 @@ function runWebpackCssRetentionCheck(tgzPath, fixtureDir) {
   })
 
   const bundle = readFileSync(join(fixtureDir, 'out', 'bundle.js'), 'utf8')
-  if (!/tailwind|@layer|--tw-/.test(bundle)) {
+  if (!/\.pss-/.test(bundle)) {
     throw new Error('CSS missing from production webpack bundle')
   }
   console.log('[verify-css-side-effects] Production webpack bundle retains admin CSS.')

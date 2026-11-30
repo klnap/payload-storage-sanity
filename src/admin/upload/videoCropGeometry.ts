@@ -1,6 +1,21 @@
 export type VideoCropRect = { left: number; top: number; width: number; height: number }
 const MAX_VIDEO_PROCESS_PIXELS = 9_000_000
 
+export function resolveVideoEditorCrop(
+  crop: { unit?: string; x: number; y: number; width: number; height: number },
+  sourceWidth: number,
+  sourceHeight: number
+): VideoCropRect | undefined {
+  const scaleX = crop.unit === 'px' ? 1 : sourceWidth / 100
+  const scaleY = crop.unit === 'px' ? 1 : sourceHeight / 100
+  const left = Math.round(crop.x * scaleX)
+  const top = Math.round(crop.y * scaleY)
+  const width = Math.min(Math.round(crop.width * scaleX), sourceWidth - left)
+  const height = Math.min(Math.round(crop.height * scaleY), sourceHeight - top)
+  if (left === 0 && top === 0 && width === sourceWidth && height === sourceHeight) return undefined
+  return { left, top, width, height }
+}
+
 export function normalizeVideoCrop(
   crop: VideoCropRect,
   sourceWidth: number,

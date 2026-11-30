@@ -1,6 +1,6 @@
 import type { ClientConfig } from '@sanity/client'
 import type { UploadCollectionSlug } from 'payload'
-import type { SanityMediaFolderOption, SanityMediaFolders } from './mediaFolders'
+import type { SanityMediaFolderOption, SanityMediaFolders } from './assetFolders'
 import type { SanityStorageMode } from './storageMode'
 import type { SanitySyncAccessFn } from './syncAccess'
 import type { SanityStorageUploadMaxSizeInput } from './uploadMaxSizeTypes'
@@ -43,6 +43,8 @@ export type SanityStorageSyncConfig = {
 }
 
 export type SanityStorageAdminOptions = {
+  /** Show the plugin-managed asset title field when the collection has no title field. @default true */
+  titleInput?: boolean
   /**
    * During Save/upload: neutral “Uploading…” toast and non-interactive field area (preview stays visible).
    * Success uses Payload’s standard admin toast only.
@@ -86,10 +88,12 @@ export type SanityStorageLocalizedField = {
 export type SanityStoragePopulateConfig = {
   /** @default 'default' */
   preset?: 'default' | 'full'
+  /** Include palette, BlurHash and ThumbHash in the default projection. Defaults to false. */
+  includeImageDetails?: boolean
   /**
-   * Apply preset `default` on Local API (`find` / `findGlobal`) as well as REST nested populate.
+   * Apply the selected projection on Local API (`find` / `findGlobal`) as well as REST nested populate.
    * Direct `GET /api/media/:id` still returns the full document for the admin editor.
-   * @default true when preset is `default`
+   * @default true for the `default` preset
    */
   localPopulate?: boolean
 }

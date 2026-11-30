@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { CollectionConfig } from 'payload'
 
-import { createSanityAdapter } from '@/features/media/storage-adapter'
+import { createSanityAdapter } from '@/payload/storage'
 
 const collection = { slug: 'media', fields: [] } as CollectionConfig
 

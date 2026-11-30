@@ -78,7 +78,7 @@ export async function POST(request) {
       data: {},
       file: { data: videoBytes, name: 'video.mp4', mimetype: 'video/mp4', size: videoBytes.length },
     })
-    assert.equal(video.mediaMetadata.mediaType, 'video')
+    assert.equal(video.mimeType, 'video/mp4')
     assert.match(video.sanity.asset._id, /^file-/)
     steps.push('Media replacement')
     const focal = await payload.update({
@@ -113,8 +113,8 @@ export async function POST(request) {
     const response = await poster.handler(req)
     assert.equal(response.status, 200, await response.text())
     const withPoster = await payload.findByID({ ...actor, collection: 'media', id: image.id })
-    assert.equal(withPoster.mediaMetadata.poster.timestamp, 0.25)
-    assert.match(withPoster.mediaMetadata.poster.asset._id, /^image-.*-1x1-png$/)
+    assert.equal(withPoster.poster.timestamp, 0.25)
+    assert.match(withPoster.poster.sanity.asset._id, /^image-.*-1x1-png$/)
     steps.push('Poster association')
     await payload.create({ collection: 'articles', data: { cover: image.id } })
     await assert.rejects(payload.delete({ ...actor, collection: 'media', id: image.id }))

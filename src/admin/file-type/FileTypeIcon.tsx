@@ -1,4 +1,4 @@
-import type { MediaFamily } from '../gallery/media'
+import type { MediaFamily } from '../gallery/asset'
 
 const palette: Record<MediaFamily, string> = {
   image: '#0091ff',

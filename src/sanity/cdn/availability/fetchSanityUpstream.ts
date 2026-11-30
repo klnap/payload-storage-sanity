@@ -2,6 +2,7 @@ import { isSanityCompatibleHost, type SanityCompatibleHostContext } from './isSa
 
 export type FetchSanityUpstreamContext = SanityCompatibleHostContext & {
   headers?: HeadersInit
+  signal?: AbortSignal
 }
 
 /**
@@ -15,7 +16,7 @@ export async function fetchSanityUpstreamAsset(
     return new Response(null, { status: 404 })
   }
 
-  const init = { headers: ctx.headers, redirect: 'manual' as const }
+  const init = { headers: ctx.headers, redirect: 'manual' as const, signal: ctx.signal }
   const response = await fetch(upstreamUrl, init)
 
   if (response.status >= 300 && response.status < 400) {

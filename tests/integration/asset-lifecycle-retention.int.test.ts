@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { BasePayload, buildConfig } from 'payload'
 import { Client } from 'pg'
-import { sanityStorage } from '../../src/plugin'
+import { sanityStorage } from '../../src/payload/plugin'
 import { createSanityFixture, png, pngVariant, uploadFile } from '../helpers/sanityFixture'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
@@ -109,12 +109,11 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       data: {
         focalX: 42,
         focalY: 58,
-        mediaMetadata: {
-          mediaType: 'video',
-          poster: {
+        poster: {
+          sanity: {
             asset: { _id: 'image-old-poster', url: 'https://cdn.sanity.io/old-poster.jpg' },
-            timestamp: 3.25,
           },
+          timestamp: 3.25,
         },
       },
       overrideAccess: true,
@@ -139,7 +138,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     } as never)
     const replacementAssetId = replaced.sanity?.asset?._id
     expect(replacementAssetId).not.toBe(originalAssetId)
-    expect(replaced.mediaMetadata?.poster?.asset?._id).not.toBe('image-old-poster')
+    expect(replaced.poster?.sanity?.asset?._id).not.toBe('image-old-poster')
     expect(fixture.assets.has(createHash('sha1').update(png).digest('hex'))).toBe(true)
     expect(fixture.assets.has(createHash('sha1').update(replacementBytes).digest('hex'))).toBe(true)
 
@@ -238,7 +237,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       draft: false,
     } as never)
     const poster = {
-      asset: { _id: 'image-editorial-poster', url: 'https://cdn.sanity.io/poster.jpg' },
+      sanity: { asset: { _id: 'image-editorial-poster', url: 'https://cdn.sanity.io/poster.jpg' } },
       timestamp: 3.25,
     }
     await payload.update({
@@ -247,7 +246,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       data: {
         focalX: 42,
         focalY: 58,
-        mediaMetadata: { mediaType: 'video', poster },
+        poster,
       },
       overrideAccess: true,
       draft: false,
@@ -259,7 +258,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       overrideAccess: true,
     } as never)
     const posterVersion = posterVersionResult.docs.find(
-      ({ version }) => version.mediaMetadata?.poster?.asset?._id === 'image-editorial-poster'
+      ({ version }) => version.poster?.sanity?.asset?._id === 'image-editorial-poster'
     )
     expect(posterVersion?.id).toBeTruthy()
     const historicalSanityAssetId = posterVersion?.version?.sanity?.asset?._id
@@ -282,7 +281,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     expect(draft).toMatchObject({
       focalX: 42,
       focalY: 58,
-      mediaMetadata: { poster },
+      poster,
     })
     const versions = await payload.findVersions({
       collection: 'editorial',
@@ -292,14 +291,14 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     } as never)
     const posterVersions = versions.docs as Array<{
       version?: {
-        mediaMetadata?: {
+        metadata?: {
           poster?: { asset?: { _id?: string } }
         }
       }
     }>
     expect(
       posterVersions.some(
-        ({ version }) => version?.mediaMetadata?.poster?.asset?._id === 'image-editorial-poster'
+        ({ version }) => version?.poster?.sanity?.asset?._id === 'image-editorial-poster'
       )
     ).toBe(true)
 
@@ -330,7 +329,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       } as never)
     ).resolves.toMatchObject({
       relatedMedia: null,
-      mediaMetadata: { poster: { asset: { _id: 'image-editorial-poster' } } },
+      poster: { sanity: { asset: { _id: 'image-editorial-poster' } } },
       sanity: { asset: { _id: editorial.sanity?.asset?._id } },
     })
 
@@ -352,11 +351,9 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       sanity: { asset: { _id: historicalSanityAssetId } },
       focalX: 42,
       focalY: 58,
-      mediaMetadata: {
-        poster: {
-          asset: { _id: 'image-editorial-poster' },
-          timestamp: 3.25,
-        },
+      poster: {
+        sanity: { asset: { _id: 'image-editorial-poster' } },
+        timestamp: 3.25,
       },
     })
   }, 60_000)

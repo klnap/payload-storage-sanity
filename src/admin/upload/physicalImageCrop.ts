@@ -11,7 +11,7 @@ export type NormalizedFocalPoint = { x: number; y: number }
 export type PixelCrop = { left: number; top: number; width: number; height: number }
 
 const MAX_DECODED_PIXELS = 50_000_000
-export const MAX_CROP_SOURCE_BYTES = 50 * 1024 * 1024
+const MAX_CROP_SOURCE_BYTES = 50 * 1024 * 1024
 
 type RasterHeader = { mimeType: string; width: number; height: number }
 

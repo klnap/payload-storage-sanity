@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createSanityMediaAfterReadHook } from '@/features/media/document'
-import { fullPopulate } from '@/features/media/populate'
+import { createSanityMediaAfterReadHook } from '@/payload/document'
+import { fullPopulate } from '@/payload/populate'
 
 const doc = {
   id: 5,

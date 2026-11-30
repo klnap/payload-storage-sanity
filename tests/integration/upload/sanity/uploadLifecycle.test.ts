@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { SanityClient } from '@sanity/client'
 import type { CollectionConfig } from 'payload'
 
-import { createSanityAdapter } from '@/features/media/storage-adapter'
+import { createSanityAdapter } from '@/payload/storage'
 import { mockPayloadReq } from '../../../helpers/mockPayloadReq'
 
 const collection = { slug: 'media', fields: [] } as CollectionConfig
@@ -80,11 +80,10 @@ describe('upload lifecycle integration', () => {
         },
       },
       sync: { status: 'available' },
-      mediaMetadata: {
-        mediaType: 'image',
-        width: 800,
-        height: 600,
-      },
+      width: 800,
+      height: 600,
+      mimeType: 'image/png',
+      metadata: { width: null, height: null },
     })
   })
 
@@ -210,11 +209,12 @@ describe('upload lifecycle integration', () => {
 
     expect(fetchMock).toHaveBeenCalled()
     expect(result).toMatchObject({
-      mediaMetadata: {
-        mediaType: 'video',
-        width: 1920,
-        height: 1080,
-        duration: 12.5,
+      width: 1920,
+      height: 1080,
+      mimeType: 'video/mp4',
+      metadata: {
+        width: null,
+        height: null,
       },
       sanity: { asset: { _type: 'sanity.fileAsset', metadata: hydratedVideo.metadata } },
     })

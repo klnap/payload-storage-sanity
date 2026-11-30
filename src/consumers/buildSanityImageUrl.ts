@@ -4,7 +4,7 @@ import * as v from 'valibot'
 import type { SanityAssetReference } from '@/sanity/assets/asset'
 import { isSanityCompatibleHost } from '@/sanity/cdn/availability/isSanityCompatibleHost'
 import { rewriteToCdnOrigin } from '@/sanity/cdn/urls/rewriteToCdnOrigin'
-import type { MediaAsset } from './assets'
+import type { Asset } from './assets'
 import { applyImageParams, type ImageSize, isImagePath } from './imageParams'
 
 type SanityMediaConsumerSource = {
@@ -22,7 +22,7 @@ type SanityMediaConsumerSource = {
 
 export type SanityImageSource =
   | string
-  | MediaAsset
+  | Asset
   | SanityAssetReference
   | SanityMediaConsumerSource
   | null

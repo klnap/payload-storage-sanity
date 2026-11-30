@@ -4,7 +4,7 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { BasePayload, buildConfig } from 'payload'
 import { Client } from 'pg'
 import sharp from 'sharp'
-import { sanityStorage } from '../../src/plugin'
+import { sanityStorage } from '../../src/payload/plugin'
 import { createSanityFixture, png, uploadFile } from '../helpers/sanityFixture'
 
 /** 4x2 PNG, so a crop changes the stored dimensions. */

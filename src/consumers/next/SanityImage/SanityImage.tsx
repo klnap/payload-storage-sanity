@@ -1,8 +1,8 @@
 import type Image from 'next/image'
 import type { ComponentProps, ReactNode } from 'react'
-import type { MediaAsset } from '@/consumers/assets'
+import type { Asset } from '@/consumers/assets'
 import { resolveSanityImagePopulatedAsset, type SanityImageAssetMapping } from '@/consumers/image'
-import { resolveRenderableMediaAsset } from '@/consumers/image/resolveRenderableMediaAsset'
+import { resolveRenderableAsset } from '@/consumers/image/resolveRenderableAsset'
 import { type ToSanityImagePropsOptions, toSanityImageProps } from '../toSanityImageProps'
 import { resolveSanityImageFallback } from './resolveSanityImageFallback'
 import { SanityImageClient } from './SanityImageClient'
@@ -20,7 +20,7 @@ type AssetDerivedImageProp =
   | 'placeholder'
   | 'blurDataURL'
 
-export type SanityImageProps<TAsset extends object = MediaAsset> = {
+export type SanityImageProps<TAsset extends object = Asset> = {
   asset: TAsset | null | undefined
   /** Maps an application-owned asset shape to the normalized media fields. */
   assetMapping?: SanityImageAssetMapping<TAsset>
@@ -31,7 +31,7 @@ export type SanityImageProps<TAsset extends object = MediaAsset> = {
 } & ToSanityImagePropsOptions &
   Omit<NextImageProps, AssetDerivedImageProp | keyof ToSanityImagePropsOptions | 'fallback'>
 
-export function SanityImage<TAsset extends object = MediaAsset>({
+export function SanityImage<TAsset extends object = Asset>({
   asset,
   assetMapping,
   fallback,
@@ -47,7 +47,7 @@ export function SanityImage<TAsset extends object = MediaAsset>({
   ...imageProps
 }: SanityImageProps<TAsset>) {
   const populatedAsset = resolveSanityImagePopulatedAsset(asset, assetMapping)
-  const imageAsset = resolveRenderableMediaAsset(populatedAsset, cdnBaseUrl)
+  const imageAsset = resolveRenderableAsset(populatedAsset, cdnBaseUrl)
 
   const derived = toSanityImageProps(imageAsset, {
     alt,

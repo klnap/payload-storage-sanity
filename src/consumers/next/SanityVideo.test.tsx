@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { MediaAsset } from '@/consumers/assets'
+import type { Asset } from '@/consumers/assets'
 import { SanityVideo } from './SanityVideo'
 
-const asset: MediaAsset = {
+const asset: Asset = {
   id: 'clip',
   url: 'https://cdn.sanity.io/files/project/dataset/clip.mp4',
   mediaType: 'video',
@@ -15,7 +15,7 @@ const asset: MediaAsset = {
       _id: 'image-poster',
       _type: 'sanity.imageAsset',
       url: 'https://cdn.sanity.io/images/project/dataset/poster-1200x800.jpg',
-    } as unknown as NonNullable<MediaAsset['poster']>['asset'],
+    } as unknown as NonNullable<Asset['poster']>['asset'],
     timestamp: 4,
   },
 }

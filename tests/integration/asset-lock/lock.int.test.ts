@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import type { PayloadRequest } from 'payload'
 import { Pool, type PoolClient } from 'pg'
 
-import { lockSanityAssetHash } from '@/features/media/lifecycle/asset-lock'
+import { lockSanityAssetHash } from '@/payload/lifecycle/asset-lock'
 
 const databaseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL
 

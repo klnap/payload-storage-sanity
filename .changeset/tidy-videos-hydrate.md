@@ -2,4 +2,4 @@
 "@klnap/payload-storage-sanity": minor
 ---
 
-Persist media classification and available technical video metadata on Payload media documents.
+Persist known video width and height in Payload's native upload fields. Use the stored MIME type to classify assets at read time.

@@ -30,7 +30,7 @@ try {
       '--profile',
       'esm-only',
       '--exclude-entrypoints',
-      './styles/admin-tailwind.css',
+      './styles/admin.css',
       '--ignore-rules',
       'internal-resolution-error',
     ],

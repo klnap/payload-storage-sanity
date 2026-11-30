@@ -9,8 +9,8 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { BasePayload, buildConfig, type Payload } from 'payload'
 import { Client } from 'pg'
-import { createMediaReferenceIntegrityBeforeDeleteHook } from '@/features/media/lifecycle/delete/referenceIntegrity'
-import { applyRichTextReferenceHooks } from '@/features/media/lifecycle/reference/richTextReferenceWriteHook'
+import { createMediaReferenceIntegrityBeforeDeleteHook } from '@/payload/lifecycle/delete/referenceIntegrity'
+import { applyRichTextReferenceHooks } from '@/payload/lifecycle/reference/richTextReferenceWriteHook'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))

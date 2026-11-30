@@ -1,12 +1,14 @@
 /**
  * Validates runtime public exports from dist against scripts/public-api.contract.json.
- * Type names in the contract are declared API only (not verified from dist).
+ * Type names are checked against the emitted declarations.
  * Run with Bun so extensionless dist imports resolve (bundler-first dist layout).
  */
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import { collectExportsFromDts, distTypesPath } from './public-types-snapshot-lib.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const contractPath = join(dirname(fileURLToPath(import.meta.url)), 'public-api.contract.json')
@@ -51,7 +53,7 @@ const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const errors = []
 const expectedSubpaths = Object.keys(SUBPATH_TO_DIST)
 const packageSubpaths = Object.keys(packageJson.exports).filter(
-  (subpath) => subpath !== './styles/admin-tailwind.css'
+  (subpath) => subpath !== './styles/admin.css'
 )
 errors.push(...diffSets('package exports', expectedSubpaths, packageSubpaths))
 errors.push(...diffSets('public API contract entries', expectedSubpaths, Object.keys(contract)))
@@ -97,10 +99,12 @@ for (const subpath of Object.keys(SUBPATH_TO_DIST)) {
   errors.push(...diffSets(`${subpath} runtime`, expectedRuntime, actualRuntime))
 
   const expectedTypes = sortedUnique(entry.types ?? [])
-  const contractTypes = sortedUnique(entry.types ?? [])
-  if (expectedTypes.join(',') !== contractTypes.join(',')) {
-    errors.push(`${subpath}: types array must be sorted unique`)
-  }
+  const actualTypes = sortedUnique(
+    collectExportsFromDts(distTypesPath(root, packageJson, subpath))
+      .filter(({ kind }) => kind === 'type')
+      .map(({ name }) => name)
+  )
+  errors.push(...diffSets(`${subpath} types`, expectedTypes, actualTypes))
 }
 
 if (process.env.PSS_UPDATE_PUBLIC_API_CONTRACT === '1') {
