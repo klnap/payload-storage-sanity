@@ -1,4 +1,4 @@
-import { matchesPosterTarget } from '@/assets/poster'
+import { matchesPosterTarget, posterUploadFilename } from '@/assets/poster'
 import type { Endpoint, PayloadRequest, Where } from 'payload'
 import type { UploadTransport } from '@/core/config'
 import type { SanityMediaDocument } from '@/assets/document'
@@ -98,10 +98,10 @@ function isUploadTicketRequest(value: unknown): value is UploadTicketRequest {
   )
 }
 
-export async function authorizeUploadRequest(
+async function authorizeUploadTarget(
   req: PayloadRequest,
   body: UploadTicketRequest
-): Promise<boolean> {
+): Promise<boolean | SanityMediaDocument> {
   if (!req.user) return false
   const collection = req.payload.collections[body.collection]?.config
   if (collection?.upload?.adapter !== 'sanity') return false
@@ -131,7 +131,14 @@ export async function authorizeUploadRequest(
   if (result.docs.length !== 1) return false
   if (body.role !== 'poster') return true
   const doc = result.docs[0] as SanityMediaDocument
-  return matchesPosterTarget(doc, body.sourceAssetId, body.posterTimestamp!)
+  return matchesPosterTarget(doc, body.sourceAssetId, body.posterTimestamp!) ? doc : false
+}
+
+export async function authorizeUploadRequest(
+  req: PayloadRequest,
+  body: UploadTicketRequest
+): Promise<boolean> {
+  return Boolean(await authorizeUploadTarget(req, body))
 }
 
 function claimData(claims: Awaited<ReturnType<typeof verifySanityUploadTicket>>) {
@@ -196,7 +203,18 @@ export function createSanityUploadTransportEndpoints({
           { status: 400 }
         )
       }
-      if (!(await authorizeUploadRequest(req, body))) {
+      const target = await authorizeUploadTarget(req, body)
+      if (!target) {
+        return Response.json(
+          { error: 'Not authorized to upload to this collection.' },
+          { status: 403 }
+        )
+      }
+      const filename = target === true ? body.filename : posterUploadFilename(target, body.mimeType)
+      if (
+        filename !== body.filename &&
+        !(await authorizeUploadRequest(req, { ...body, filename }))
+      ) {
         return Response.json(
           { error: 'Not authorized to upload to this collection.' },
           { status: 403 }
@@ -205,7 +223,7 @@ export function createSanityUploadTransportEndpoints({
       const maxSize = Math.min(
         transport.maxSizeBytes,
         body.role === 'poster' ? SANITY_POSTER_MAX_SIZE_BYTES : transport.maxSizeBytes,
-        maxSizeFor(body.collection, body.mimeType, body.filename) ?? transport.maxSizeBytes
+        maxSizeFor(body.collection, body.mimeType, filename) ?? transport.maxSizeBytes
       )
       if (maxSize == null || body.size > maxSize) {
         return Response.json(
@@ -230,7 +248,7 @@ export function createSanityUploadTransportEndpoints({
         dataset,
         ...(body.documentId == null ? {} : { documentId: body.documentId }),
         expiresAt: issuedAt + TICKET_LIFETIME_MS,
-        filename: body.filename,
+        filename,
         issuedAt,
         maxSize,
         mimeType: body.mimeType,

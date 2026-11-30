@@ -1,6 +1,23 @@
 import { mediaTypeFromMimeType } from '@/core/asset-kind'
-import { getSanityAssetId, getSanityAssetMetadata } from '@/sanity/assets'
+import { getSanityAssetFromMedia, getSanityAssetId, getSanityAssetMetadata } from '@/sanity/assets'
 import type { SanityMediaDocument } from './document'
+
+export function posterUploadFilename(document: SanityMediaDocument, mimeType: string): string {
+  const originalFilename = getSanityAssetFromMedia(document)?.originalFilename
+  const name =
+    (typeof originalFilename === 'string' && originalFilename.trim()) || document.filename
+  const basename = name?.split(/[/\\]/).at(-1)?.trim()
+  const stem = basename
+    ?.replace(/\.[^.]+$/, '')
+    .replace(/[:\p{Cc}]/gu, '-')
+    .trim()
+  const subtype = mimeType.toLowerCase().split(';', 1)[0]?.split('/')[1]
+  const extension =
+    subtype === 'jpeg' ? 'jpg' : subtype === 'png' || subtype === 'webp' ? subtype : 'img'
+  return `${Array.from(stem || 'video')
+    .slice(0, 120)
+    .join('')}_poster.${extension}`
+}
 
 export function isOutsideVideoDuration(document: SanityMediaDocument, timestamp: number): boolean {
   const duration = getSanityAssetMetadata(document)?.duration

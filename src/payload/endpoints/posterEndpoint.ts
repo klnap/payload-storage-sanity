@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import type { Endpoint, PayloadRequest } from 'payload'
-import { hasPosterSignature, isOutsideVideoDuration } from '@/assets/poster'
+import { hasPosterSignature, isOutsideVideoDuration, posterUploadFilename } from '@/assets/poster'
 import { classifyMedia } from '@/core/config'
 import { finalizeExternalPoster } from '@/payload/posters/finalizeExternalPoster'
 import type { PosterOptions } from '@/payload/posters/options'
@@ -155,7 +155,6 @@ export function createSanityVideoPosterEndpoint(options: PosterOptions): Endpoin
         if (!body) return jsonError('Poster image bytes are required.', 400)
         const classification = classifyMedia({
           mimeType: body.mimeType,
-          filename: `poster.${body.mimeType.split('/')[1] ?? 'img'}`,
           signature: body.bytes.subarray(0, 32),
         })
         if (
@@ -189,7 +188,7 @@ export function createSanityVideoPosterEndpoint(options: PosterOptions): Endpoin
           options.client,
           Buffer.from(body.bytes),
           classification.mimeType,
-          `poster.${classification.mimeType.split('/')[1] ?? 'img'}`
+          posterUploadFilename(document, classification.mimeType)
         )
         if (!asset) return jsonError('Sanity returned an invalid poster asset.', 502)
         await assignPosterFolder(options, asset._id)

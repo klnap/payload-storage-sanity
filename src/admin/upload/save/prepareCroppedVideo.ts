@@ -31,7 +31,12 @@ export async function prepareCroppedVideo({
     width: processed.crop.width,
     height: processed.crop.height,
   }
-  const poster = await createPhysicallyCroppedImage(frame.blob, 'poster.jpg', pixelCrop, signal)
+  const poster = await createPhysicallyCroppedImage(
+    frame.blob,
+    processed.file.name,
+    pixelCrop,
+    signal
+  )
   const { draft } = await createPosterDraft(poster.file, frame.timestamp, processed.file)
   signal.throwIfAborted()
 

@@ -145,6 +145,10 @@ The editor reads local files directly. For saved videos, the admin player and ed
 authenticated Payload route that streams byte ranges from the configured CDN. The route checks
 read access and the source asset identity. Public video URLs continue to point to the configured CDN.
 
+New posters use the video's original filename as their stem, for example
+`interview-01_poster.jpg`. Sanity can reuse an existing asset for identical image bytes, in which
+case it keeps that asset's filename.
+
 Replaced technical posters remain in Sanity. The package cannot prove exclusive ownership against
 content-addressed deduplication and references outside Payload, so it does not automatically delete old
 poster assets. It never deletes ordinary images as poster cleanup.

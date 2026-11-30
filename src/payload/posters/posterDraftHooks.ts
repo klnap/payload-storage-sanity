@@ -6,7 +6,7 @@ import {
   type PayloadRequest,
 } from 'payload'
 import type { SanityMediaDocument } from '@/assets/document'
-import { hasPosterSignature, matchesPosterTarget } from '@/assets/poster'
+import { hasPosterSignature, matchesPosterTarget, posterUploadFilename } from '@/assets/poster'
 import { MAX_POSTER_DRAFT_BYTES, POSTER_DRAFT_FIELD, type PosterDraft } from '@/core/contracts'
 import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
 import { readClientUploadContext } from '@/payload/upload-transport/clientUploadContext'
@@ -97,11 +97,16 @@ export function createPosterDraftHooks(options: PosterOptions): {
         )
       }
       const current = await readVideoDocument(req, options.collectionSlug, doc.id)
-      if (getSanityAssetId(current) !== sourceAssetId) {
+      if (!current || getSanityAssetId(current) !== sourceAssetId) {
         throw new APIError('The video changed before its poster was saved.', 409)
       }
       try {
-        const asset = await uploadPosterImage(options.client, bytes, 'image/jpeg', 'poster.jpg')
+        const asset = await uploadPosterImage(
+          options.client,
+          bytes,
+          'image/jpeg',
+          posterUploadFilename(current, 'image/jpeg')
+        )
         if (!asset) {
           throw new Error('Sanity returned an invalid poster asset.')
         }
