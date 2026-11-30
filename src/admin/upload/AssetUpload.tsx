@@ -62,7 +62,7 @@ import {
   type VideoPreviewPlayerProps,
 } from './preview/VideoAssetPreview'
 import { createExternalAssetUploadHandler } from './save/externalAssetUpload'
-import { lockPageDuringVideoCrop } from './save/lockPageDuringVideoCrop'
+import { lockPageDuringMediaOperation } from './save/lockPageDuringMediaOperation'
 import { prepareCroppedVideo } from './save/prepareCroppedVideo'
 import { createPosterDraft, hashVideoFile } from './save/preparePosterDraft'
 import { VideoSavePreparation } from './save/VideoSavePreparation'
@@ -726,7 +726,10 @@ export function AssetUpload({
       className: VIDEO_CROP_TOAST_CLASS,
       classNames: undefined,
     })
-    const unlockPage = lockPageDuringVideoCrop(() => controller.abort())
+    const unlockPage = lockPageDuringMediaOperation({
+      label: 'Cropping video. Press Escape to cancel.',
+      cancel: () => controller.abort(),
+    })
     let lastPercent = 0
     try {
       const prepared = await prepareCroppedVideo({

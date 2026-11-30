@@ -671,7 +671,7 @@
   min-width: 0;
 }
 
-.pss-video-crop-shield {
+.pss-media-operation-shield {
   position: fixed;
   z-index: 1000;
   inset: 0;

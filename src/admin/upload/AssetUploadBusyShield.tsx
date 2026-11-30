@@ -20,8 +20,7 @@ import {
   MEDIA_UPLOAD_TOAST_ID,
   VIDEO_CROP_TOAST_CLASS,
 } from './isAssetUploadBusy'
-
-const BUSY_ROOT_CLASS = 'sanity-media-upload-busy'
+import { lockPageDuringMediaOperation } from './save/lockPageDuringMediaOperation'
 
 export function MediaUploadBusyShield() {
   const { t } = useTranslation()
@@ -53,6 +52,11 @@ export function MediaUploadBusyShield() {
   const fallbackToastActive = useRef(false)
   const saveToastId = useRef<string | number>(undefined)
 
+  const uploading = sanityStorageTranslate(
+    t as SanityStorageTranslateFn,
+    SANITY_STORAGE_I18N_KEYS.uploadBusy
+  )
+
   useLayoutEffect(() => {
     const dismissFallback = () => {
       if (fallbackToastActive.current) {
@@ -74,10 +78,6 @@ export function MediaUploadBusyShield() {
       return
     }
 
-    const uploading = sanityStorageTranslate(
-      t as SanityStorageTranslateFn,
-      SANITY_STORAGE_I18N_KEYS.uploadBusy
-    )
     if (processing) {
       const submitting = t('general:submitting')
       const saveToast = toast
@@ -107,7 +107,7 @@ export function MediaUploadBusyShield() {
         classNames: { toast: 'payload-toast-item toast-info' },
       })
     }
-  }, [busy, processing, t, toastEnabled])
+  }, [busy, processing, t, toastEnabled, uploading])
 
   useEffect(() => {
     return () => {
@@ -118,41 +118,10 @@ export function MediaUploadBusyShield() {
     }
   }, [])
 
-  useEffect(() => {
-    const root = document.querySelector<HTMLElement>('.document-fields')
-    const main = root?.querySelector<HTMLElement>('.document-fields__main')
-    if (!root || !main) {
-      return
-    }
-    root.classList.toggle(BUSY_ROOT_CLASS, busy)
-    if (busy) {
-      main.setAttribute('inert', '')
-      main.setAttribute('aria-busy', 'true')
-    } else {
-      main.removeAttribute('inert')
-      main.removeAttribute('aria-busy')
-    }
-    return () => {
-      root.classList.remove(BUSY_ROOT_CLASS)
-      main.removeAttribute('inert')
-      main.removeAttribute('aria-busy')
-    }
-  }, [busy])
-
-  useEffect(() => {
-    const id = 'sanity-media-upload-busy-style'
-    if (document.getElementById(id)) {
-      return
-    }
-    const style = document.createElement('style')
-    style.id = id
-    style.textContent = `
-.${BUSY_ROOT_CLASS} .document-fields__main {
-  pointer-events: none;
-}
-`
-    document.head.appendChild(style)
-  }, [])
+  useLayoutEffect(() => {
+    if (!busy) return
+    return lockPageDuringMediaOperation({ label: uploading })
+  }, [busy, uploading])
 
   return null
 }

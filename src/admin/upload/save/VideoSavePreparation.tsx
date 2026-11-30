@@ -1,7 +1,7 @@
 'use client'
 
-import { useForm, useWatchForm } from '@payloadcms/ui'
-import { useLayoutEffect } from 'react'
+import { useDocumentInfo, useForm, useFormProcessing, useWatchForm } from '@payloadcms/ui'
+import { useLayoutEffect, useRef } from 'react'
 import {
   POSTER_DRAFT_FIELD,
   type PosterDraft,
@@ -26,6 +26,20 @@ export function VideoSavePreparation({
   >
 }) {
   const form = useForm()
+  const processing = useFormProcessing()
+  const { setUploadStatus } = useDocumentInfo()
+  const ownsUploadStatus = useRef(false)
+
+  useLayoutEffect(() => {
+    if (!processing || !setUploadStatus) return
+    return () => {
+      if (ownsUploadStatus.current) {
+        ownsUploadStatus.current = false
+        setUploadStatus('idle')
+      }
+    }
+  }, [processing, setUploadStatus])
+
   // Payload refreshes createFormData when its form renders. Follow those renders so
   // Save, Publish and Save Draft all keep using the native submission and transports.
   useWatchForm()
@@ -39,6 +53,11 @@ export function VideoSavePreparation({
       )
       if (!prepared) return createFormData(overrides, options)
       const { file, point, poster, measurement } = prepared
+      if (file && setUploadStatus) {
+        // The cropped file only exists in the submit override, outside Payload's file field.
+        ownsUploadStatus.current = true
+        setUploadStatus('uploading')
+      }
       return createFormData(
         {
           ...overrides,
