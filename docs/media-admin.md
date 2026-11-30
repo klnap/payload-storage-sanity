@@ -83,7 +83,8 @@ crop fails without replacing the original.
 
 The video editor can also physically crop a video in browsers with the required WebCodecs encoders. It
 uses Mediabunny in a lazily-created browser worker, supports local files and CORS-enabled Sanity URLs,
-and currently limits source files to 1 GiB, duration to 30 minutes, and output to 128 MiB. The output
+and currently limits source frames to approximately 4K resolution, local source files to 1 GiB,
+duration to 30 minutes, and output to 128 MiB. The output
 is MP4/H.264 with compatible audio preserved or encoded as AAC. Unsupported codecs, cross-origin
 restrictions, or failed validation leave the current video and poster unchanged. Browser and host
 limits may be lower. Ordinary uploads, poster selection, and focal-point edits do not load the video

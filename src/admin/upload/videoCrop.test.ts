@@ -27,4 +27,10 @@ describe('video crop geometry', () => {
       normalizeVideoCrop({ left: 0, top: 0, width: Number.NaN, height: 10 }, 640, 360)
     ).toThrow('finite positive pixel values')
   })
+
+  test('rejects high-resolution sources before allocating a processing pipeline', () => {
+    expect(() =>
+      normalizeVideoCrop({ left: 0, top: 0, width: 100, height: 100 }, 7680, 4320)
+    ).toThrow('up to approximately 4K resolution')
+  })
 })

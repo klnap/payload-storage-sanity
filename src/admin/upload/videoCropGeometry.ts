@@ -1,4 +1,5 @@
 export type VideoCropRect = { left: number; top: number; width: number; height: number }
+export const MAX_VIDEO_PROCESS_PIXELS = 9_000_000
 
 export function normalizeVideoCrop(
   crop: VideoCropRect,
@@ -15,6 +16,9 @@ export function normalizeVideoCrop(
     sourceHeight <= 0
   ) {
     throw new Error('Video crop dimensions must be finite positive pixel values.')
+  }
+  if (sourceWidth * sourceHeight > MAX_VIDEO_PROCESS_PIXELS) {
+    throw new Error('Video cropping supports source frames up to approximately 4K resolution.')
   }
   const left = Math.floor(crop.left)
   const top = Math.floor(crop.top)
@@ -38,6 +42,9 @@ export function normalizeVideoCrop(
     height < 2
   ) {
     throw new Error('The selected video crop must be a non-empty rectangle inside the video frame.')
+  }
+  if (width * height > MAX_VIDEO_PROCESS_PIXELS) {
+    throw new Error('The selected video crop exceeds the browser processing pixel limit.')
   }
   return { left: alignedLeft, top: alignedTop, width, height }
 }

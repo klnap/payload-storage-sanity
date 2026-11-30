@@ -117,11 +117,12 @@ silently persisting unchanged bytes. Sharp-specific collection upload options
 also fail early when Sharp is not configured. Ordinary upload, poster
 selection, and focal-only edits remain available without a video processor.
 
-The video crop worker currently buffers output up to 128 MiB in browser memory
-and refuses local source files above 1 GiB or duration above 30 minutes. This
-is not a promise that every browser can process those maxima; device and host
-limits can be lower. Existing remote video processing requires successful
-cross-origin range requests. There is no Cloudflare-hosted Payload deployment
+The video crop worker currently buffers output up to 128 MiB in browser memory,
+limits source frames to approximately 4K resolution, and refuses local source
+files above 1 GiB or duration above 30 minutes. This is not a promise that every
+browser can process those maxima; device and host limits can be lower. Existing
+remote video processing requires successful cross-origin range requests. There
+is no Cloudflare-hosted Payload deployment
 claim until its database and full runtime path are built and executed in a
 packed consumer fixture.
 
