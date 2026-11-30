@@ -2,71 +2,14 @@ import { Button, CopyToClipboard } from '@payloadcms/ui'
 import { formatFilesize } from 'payload/shared'
 import type { SanityMediaDocument } from '@/assets/document'
 import { MetaIcon, type MetaIconName } from '../../file-type/MetaIcon'
-import { presentMedia } from '../../gallery/asset'
 import { safeAssetHref } from './safe-asset-href'
 
-/** Rendered inside Payload's native file card: original name, link, then metadata icons. */
-export function NativeFileMetadata({ data }: { data?: SanityMediaDocument | null }) {
-  const media = presentMedia((data ?? {}) as Record<string, unknown>)
-  const url = typeof data?.url === 'string' ? data.url : undefined
-  const name =
-    media.originalName || (typeof data?.filename === 'string' ? data.filename : undefined)
-  const type = typeof data?.mimeType === 'string' ? data.mimeType : undefined
-
+function MetaItem({ icon, label, value }: { icon: MetaIconName; label: string; value: string }) {
   return (
-    <div className='pss-native-file__metadata' data-pss-file-meta=''>
-      {url ? (
-        <div className='pss-file-metadata__url-row'>
-          <a
-            className='pss-file-metadata__url'
-            href={safeAssetHref(url)}
-            rel='noopener noreferrer'
-            target='_blank'
-          >
-            {url}
-          </a>
-          <CopyToClipboard defaultMessage='Copy URL' value={url} />
-        </div>
-      ) : null}
-      {name ? <OriginalFilenameMetadata value={name} /> : null}
-      <div className='pss-file-metadata__items'>
-        {typeof data?.filesize === 'number' ? (
-          <MetaItem icon='size' label='Size' value={formatFilesize(data.filesize)} />
-        ) : null}
-        {type ? <MetaItem icon='type' label='Type' value={type} /> : null}
-      </div>
-    </div>
-  )
-}
-
-function MetaItem({
-  icon,
-  label,
-  strong,
-  value,
-}: {
-  icon: MetaIconName
-  label: string
-  strong?: boolean
-  value: string
-}) {
-  return (
-    <span
-      className={`pss-file-metadata__item${strong ? ' pss-file-metadata__item--strong' : ''}`}
-      title={label}
-    >
+    <span className='pss-file-metadata__item' title={label}>
       <MetaIcon label={label} name={icon} />
       {value}
     </span>
-  )
-}
-
-function OriginalFilenameMetadata({ value }: { value: string }) {
-  return (
-    <div className='pss-file-metadata__original-name'>
-      <span className='pss-file-metadata__label'>Original filename</span>
-      <span className='pss-file-metadata__value'>{value}</span>
-    </div>
   )
 }
 
@@ -86,9 +29,6 @@ export function AssetMetadata({
   const filename =
     selectedFile?.name ?? (typeof data?.filename === 'string' ? data.filename : undefined)
   const url = typeof data?.url === 'string' ? data.url : undefined
-  const originalFilename =
-    selectedFile?.name ??
-    (presentMedia((data ?? {}) as Record<string, unknown>).originalName || filename)
   const size = selectedFile
     ? formatFilesize(selectedFile.size)
     : typeof data?.filesize === 'number'
@@ -150,9 +90,6 @@ export function AssetMetadata({
           role='status'
         />
       )}
-      {originalFilename && (url || selectedFile) ? (
-        <OriginalFilenameMetadata value={originalFilename} />
-      ) : null}
       {details.length > 0 ? (
         <div className='pss-file-metadata__items'>
           {details.map((detail) => (

@@ -92,6 +92,7 @@ export function ImageAssetPreview({
 
   return (
     <AssetPreviewFrame
+      className='pss-asset-preview--image-detail'
       fitViewport
       startAction={
         displayedSrc && canReplace ? (

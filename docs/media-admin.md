@@ -45,9 +45,8 @@ Opening a media document shows:
   `admin.videoPlayer: 'next-video'` to use `next-video/player` with the YouTube theme from `player.style`;
   install both optional packages in the Payload application to enable it.
 - Available dimensions and video duration. The preview reads duration from the video when it loads.
-- The media URL, **Original filename**, and file metadata for each supported asset type.
-- Audio uses native browser controls. Other files keep Payload's file card with icon, filename, URL,
-  size, and MIME type.
+- The media URL and a compact row of file details below the preview.
+- Audio uses native browser controls. Other files show the URL, size, and MIME type in the same details area.
 - An **Asset** tab for editable title, alt text, and configured localized fields.
 - A **References** tab that lists where the asset is used. See [References](./references.md).
 

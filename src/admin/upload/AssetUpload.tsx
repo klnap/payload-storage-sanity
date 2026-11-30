@@ -30,7 +30,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { createPortal } from 'react-dom'
 import { applyImageParams, resolvePublicUrl } from '@/assets/delivery'
 import type { SanityMediaDocument } from '@/assets/document'
 import { resolveLocalizedAlt } from '@/assets/projection/resolveLocalizedAlt'
@@ -42,8 +41,6 @@ import {
 } from '@/core/i18n'
 import { getSanityAssetFromMedia, getSanityAssetId, getSanityAssetMetadata } from '@/sanity/assets'
 import { isPersistedHttpUrl, isSanityCompatibleHost } from '@/sanity/cdn'
-import { FileTypeIcon } from '../file-type/FileTypeIcon'
-import { presentMedia } from '../gallery/asset'
 import { resolveVideoDimensions } from '../videoDimensions'
 import { resolveUploadMediaType } from './assetKind'
 import { AssetEditUpload } from './editor/AssetEditUpload'
@@ -56,7 +53,7 @@ import {
   remapFocalPointToCrop,
   resolvePhysicalImageCrop,
 } from './physicalImageCrop'
-import { AssetMetadata, NativeFileMetadata } from './preview/AssetMetadata'
+import { AssetMetadata } from './preview/AssetMetadata'
 import { AssetPreviewFrame } from './preview/AssetPreviewFrame'
 import { ImageAssetPreview, resolveCropRect } from './preview/ImageAssetPreview'
 import {
@@ -240,9 +237,6 @@ export function AssetUpload({
     value: fileValue,
   } = useField<File | null>({ path: 'file' })
   const uploadRoot = useRef<HTMLDivElement>(null)
-  const nativeRemoveClick = useRef(false)
-  const [metaHost, setMetaHost] = useState<Element | null>(null)
-  const [thumbHost, setThumbHost] = useState<Element | null>(null)
   const clientUploadConfig = custom?.sanityStorageUpload as
     | {
         endpoint: string
@@ -282,19 +276,6 @@ export function AssetUpload({
     transportProtocol,
     transportTicketPath,
   ])
-  useEffect(() => {
-    const root = uploadRoot.current
-    if (!root) return
-    // Payload owns the native card's DOM; we only append our metadata into its meta slot.
-    const find = () => {
-      setMetaHost(root.querySelector('.file-details .file-meta'))
-      setThumbHost(root.querySelector('.file-details__thumbnail'))
-    }
-    find()
-    const observer = new MutationObserver(find)
-    observer.observe(root, { childList: true, subtree: true })
-    return () => observer.disconnect()
-  }, [])
   const duplicateId = showError ? extractDuplicateMediaId(errorMessage) : undefined
   const selectedFile =
     typeof File !== 'undefined' && fileValue instanceof File ? fileValue : undefined
@@ -786,8 +767,6 @@ export function AssetUpload({
       setVideoProcessing(false)
     }
   }
-  // Every other file type (text, office, audio, video, archives…) gets an icon panel instead of a blank area.
-  const hasFilePanel = id != null && !replacingFile && safeUrl && !original && !isVideo
   const showPreview = isVideo
     ? Boolean(activeVideoSource) || (id != null && !replacingFile)
     : hasPreview || Boolean(localPreviewSrc)
@@ -795,7 +774,6 @@ export function AssetUpload({
   const hideNativeUpload = shouldHideNativeUpload(selectedFile?.type) || hasLocalVideoPreview
   const uploadRootClass = [
     'pss-asset-upload',
-    hasFilePanel ? 'pss-native-file' : 'pss-asset-upload--hide-file-details',
     duplicateId && 'pss-asset-upload--duplicate-warning',
     hideNativeUpload && 'pss-asset-upload--hide-native-upload',
     !showPreview && 'pss-asset-upload--empty',
@@ -1007,32 +985,18 @@ export function AssetUpload({
       {pendingPosterMatchesSource ? (
         <p className='pss-poster-save-notice'>Poster frame selected. Save to apply it.</p>
       ) : null}
-      {id != null && !replacingFile && !hasFilePanel && (
+      {id != null && !replacingFile && (
         <AssetMetadata
           data={data as SanityMediaDocument | null | undefined}
-          onReplace={canReplace && !hasPreview && !isVideo ? openFileReplacement : undefined}
+          onReplace={canReplace && !showPreview ? openFileReplacement : undefined}
           replaceFileLabel={replaceFileLabel}
           video={videoDetails}
         />
       )}
-      <div
-        className={uploadRootClass}
-        onClickCapture={(event) => {
-          // Native X must go through the replacement flow so it can be reverted and keeps the form unmodified.
-          if (
-            hasFilePanel &&
-            !nativeRemoveClick.current &&
-            (event.target as HTMLElement).closest('.file-details__remove')
-          ) {
-            event.preventDefault()
-            event.stopPropagation()
-            nativeRemoveClick.current = true
-            openFileReplacement()
-            nativeRemoveClick.current = false
-          }
-        }}
-        ref={uploadRoot}
-      >
+      {(id == null || replacingFile) && selectedFile ? (
+        <AssetMetadata selectedFile={selectedFile} video={videoDetails} />
+      ) : null}
+      <div className={uploadRootClass} ref={uploadRoot}>
         {replacingFile && !showPreview && id != null ? (
           <div className='pss-file-replacement-actions'>
             <Button
@@ -1053,33 +1017,12 @@ export function AssetUpload({
           initialState={initialState}
           uploadConfig={uploadConfig}
         />
-        {hasFilePanel && thumbHost
-          ? createPortal(
-              <span data-pss-icon='' className='pss-native-file__icon'>
-                <FileTypeIcon
-                  extension={presentMedia((data ?? {}) as Record<string, unknown>).extension}
-                  family={presentMedia((data ?? {}) as Record<string, unknown>).family}
-                  size={64}
-                />
-              </span>,
-              thumbHost
-            )
-          : null}
-        {hasFilePanel && metaHost
-          ? createPortal(
-              <NativeFileMetadata data={data as SanityMediaDocument | null | undefined} />,
-              metaHost
-            )
-          : null}
         {duplicateId ? (
           <div className='pss-file-copy-action'>
             <CopyToClipboard value={duplicateId} />
           </div>
         ) : null}
       </div>
-      {(id == null && selectedFile) || (replacingFile && selectedFile) ? (
-        <AssetMetadata selectedFile={selectedFile} video={videoDetails} />
-      ) : null}
       {imageEditorSource ? (
         <Drawer Header={null} slug={imageEditDrawerSlug}>
           <div
