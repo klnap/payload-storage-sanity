@@ -2,39 +2,50 @@
 
 import { Button, PlusIcon, useTranslation } from '@payloadcms/ui'
 import type { FocalPoint } from 'payload'
-import type { PointerEvent } from 'react'
+import { type PointerEvent, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { EditorNumberInput } from './AssetCrop'
 
-function clampCoordinate(value: number) {
-  return Math.min(100, Math.max(0, value))
+type FocalBounds = { x: number; y: number; width: number; height: number }
+
+export function keepFocalInBounds(point: FocalPoint, bounds: FocalBounds): FocalPoint {
+  return {
+    x: Math.min(bounds.x + bounds.width, Math.max(bounds.x, point.x)),
+    y: Math.min(bounds.y + bounds.height, Math.max(bounds.y, point.y)),
+  }
 }
 
 export function AssetFocalPoint({
-  active,
+  bounds,
   controls,
-  onActivate,
   onChange,
   point,
   resetPoint,
   surface,
 }: {
-  active: boolean
+  bounds: FocalBounds
   controls: HTMLElement
-  onActivate: () => void
   onChange: (point: FocalPoint) => void
   point: FocalPoint
   resetPoint: FocalPoint
   surface: HTMLElement
 }) {
   const { t } = useTranslation()
+  const drag = useRef<{ pointerId: number; offsetX: number; offsetY: number }>(undefined)
   const moveMarker = (event: PointerEvent<HTMLButtonElement>) => {
+    const start = drag.current
+    if (start?.pointerId !== event.pointerId) return
     const box = surface.getBoundingClientRect()
     if (box.width <= 0 || box.height <= 0) return
-    onChange({
-      x: clampCoordinate(((event.clientX - box.left) / box.width) * 100),
-      y: clampCoordinate(((event.clientY - box.top) / box.height) * 100),
-    })
+    onChange(
+      keepFocalInBounds(
+        {
+          x: ((event.clientX - box.left - start.offsetX) / box.width) * 100,
+          y: ((event.clientY - box.top - start.offsetY) / box.height) * 100,
+        },
+        bounds
+      )
+    )
   }
   return (
     <>
@@ -42,7 +53,6 @@ export function AssetFocalPoint({
         <button
           aria-label={t('upload:setFocalPoint')}
           className='edit-upload__draggable edit-upload__focalPoint pss-editor-focal-marker'
-          disabled={!active}
           onKeyDown={(event) => {
             const step = event.shiftKey ? 5 : 1
             const offsets: Record<string, FocalPoint> = {
@@ -54,14 +64,28 @@ export function AssetFocalPoint({
             const offset = offsets[event.key]
             if (!offset) return
             event.preventDefault()
-            onChange({
-              x: clampCoordinate(point.x + offset.x),
-              y: clampCoordinate(point.y + offset.y),
-            })
+            onChange(
+              keepFocalInBounds(
+                {
+                  x: point.x + offset.x,
+                  y: point.y + offset.y,
+                },
+                bounds
+              )
+            )
           }}
           onPointerDown={(event) => {
             if (event.button !== 0) return
+            const box = surface.getBoundingClientRect()
+            drag.current = {
+              pointerId: event.pointerId,
+              offsetX: event.clientX - (box.left + (box.width * point.x) / 100),
+              offsetY: event.clientY - (box.top + (box.height * point.y) / 100),
+            }
             event.currentTarget.setPointerCapture(event.pointerId)
+          }}
+          onLostPointerCapture={(event) => {
+            if (drag.current?.pointerId === event.pointerId) drag.current = undefined
           }}
           onPointerMove={(event) => {
             if (event.currentTarget.hasPointerCapture(event.pointerId)) moveMarker(event)
@@ -76,25 +100,11 @@ export function AssetFocalPoint({
       {createPortal(
         <>
           <div className='edit-upload__titleWrap'>
-            <h3>
-              <Button
-                buttonStyle='none'
-                className='pss-editor-mode'
-                extraButtonProps={{ 'aria-pressed': active }}
-                margin={false}
-                onClick={onActivate}
-                type='button'
-              >
-                {t('upload:focalPoint')}
-              </Button>
-            </h3>
+            <h3>{t('upload:focalPoint')}</h3>
             <Button
               buttonStyle='none'
               className='edit-upload__reset'
-              onClick={() => {
-                onActivate()
-                onChange(resetPoint)
-              }}
+              onClick={() => onChange(resetPoint)}
               type='button'
             >
               {t('general:reset')}
@@ -108,10 +118,9 @@ export function AssetFocalPoint({
                 label={`${axis.toUpperCase()} %`}
                 max={100}
                 min={0}
-                onCommit={(value) => {
-                  onActivate()
-                  onChange({ ...point, [axis]: clampCoordinate(value) })
-                }}
+                onCommit={(value) =>
+                  onChange(keepFocalInBounds({ ...point, [axis]: value }, bounds))
+                }
                 value={point[axis]}
               />
             ))}

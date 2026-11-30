@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { convertToPercentCrop, type PercentCrop } from 'react-image-crop'
 import { AssetCrop, boundCrop, type CropSource, editorCropPixels, fullCrop } from './AssetCrop'
 import { AssetEditorActions } from './AssetEditorActions'
-import { AssetFocalPoint } from './AssetFocalPoint'
+import { AssetFocalPoint, keepFocalInBounds } from './AssetFocalPoint'
 
 export function AssetEditUpload({
   canApply = true,
@@ -38,9 +38,9 @@ export function AssetEditUpload({
   const [crop, setCrop] = useState(fullCrop)
   const [initialFocal] = useState<FocalPoint>(() => props.initialFocalPoint ?? { x: 50, y: 50 })
   const [focal, setFocal] = useState(initialFocal)
-  const [mode, setMode] = useState<'crop' | 'focal'>()
-  const activeMode = props.showCrop ? (mode ?? 'crop') : 'focal'
   const cropSource = props.showCrop && source?.src === props.fileSrc ? source : undefined
+  const focalBounds = cropSource ? crop : fullCrop
+  const visibleFocal = props.showFocalPoint ? keepFocalInBounds(focal, focalBounds) : focal
   const pixelCrop = cropSource && editorCropPixels(crop, cropSource)
   const initialPixels = cropSource && editorCropPixels(cropSource.initialCrop, cropSource)
   const cropChanged = Boolean(
@@ -113,12 +113,10 @@ export function AssetEditUpload({
       <EditUpload {...props} showCrop={false} showFocalPoint={false} />
       {mounts?.crop && cropSource && (
         <AssetCrop
-          active={activeMode === 'crop'}
           controls={mounts.crop}
           crop={crop}
           key={cropSource.src}
           minimum={minimumCropSize}
-          onActivate={() => setMode('crop')}
           onChange={(next) => {
             setCrop(next)
             onCropChange?.(next)
@@ -130,11 +128,10 @@ export function AssetEditUpload({
       )}
       {mounts?.focal && props.showFocalPoint && ready && (
         <AssetFocalPoint
-          active={activeMode === 'focal'}
+          bounds={focalBounds}
           controls={mounts.focal}
-          onActivate={() => setMode('focal')}
           onChange={setFocal}
-          point={focal}
+          point={visibleFocal}
           resetPoint={
             cropSource
               ? { x: crop.x + crop.width / 2, y: crop.y + crop.height / 2 }
@@ -155,7 +152,7 @@ export function AssetEditUpload({
               drawerSlug={drawerSlug}
               onApply={() =>
                 props.onSave?.({
-                  focalPoint: focal,
+                  focalPoint: visibleFocal,
                   ...(pixelCrop && {
                     crop: pixelCrop,
                     heightInPixels: pixelCrop.height,

@@ -5,6 +5,7 @@ const strings = {
   uploadReplaceFile: 'Replace file',
   cropAspectRatio: 'Aspect ratio',
   cropAspectFree: 'Free',
+  cropAspectCustom: 'Custom',
   cropAspectLock: 'Lock proportions',
   cropOutputSummary: 'Source {{source}} px · Output {{output}} px · {{ratio}}',
   uploadCopyUrl: 'Copy URL',

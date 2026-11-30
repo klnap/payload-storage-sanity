@@ -73,6 +73,7 @@ export function AssetEditorActions({
         iconStyle='none'
         margin={false}
         onClick={() => (dirty ? openModal(discardSlug) : onClose())}
+        size='large'
         tooltip={close}
         type='button'
       />

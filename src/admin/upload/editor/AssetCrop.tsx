@@ -99,21 +99,17 @@ export function EditorNumberInput({
 }
 
 export function AssetCrop({
-  active,
   controls,
   crop,
   minimum,
-  onActivate,
   onChange,
   resolveOutput,
   source,
   surface,
 }: {
-  active: boolean
   controls: HTMLElement
   crop: PercentCrop
   minimum: number
-  onActivate: () => void
   onChange: (crop: PercentCrop) => void
   resolveOutput?: (crop: PercentCrop, source: CropSource) => CropSource | undefined
   source: CropSource
@@ -121,50 +117,67 @@ export function AssetCrop({
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const [aspect, setAspect] = useState<number>()
   const [preset, setPreset] = useState('free')
+  const [customAspect, setCustomAspect] = useState<number>()
+  const aspect =
+    presets.find((option) => option.label === preset)?.ratio ??
+    (preset === 'custom' ? customAspect : undefined)
   const pixels = convertToPixelCrop(crop, source.width, source.height)
   const { width: outputWidth, height: outputHeight } =
     resolveOutput?.(crop, source) ?? editorCropPixels(crop, source)
   let divisor = outputWidth
   let remainder = outputHeight
   while (remainder) [divisor, remainder] = [remainder, divisor % remainder]
-  const updateCrop = (next: PercentCrop) => onChange(boundCrop(next, source, minimum))
+  const updateCrop = (next: PercentCrop, ratio = aspect) => {
+    if (!ratio) {
+      onChange(boundCrop(next, source, minimum))
+      return
+    }
+    const maxHeight = Math.min(source.height, source.width / ratio)
+    const minHeight = Math.min(maxHeight, Math.max(minimum, minimum / ratio))
+    const height = clamp(((next.width / 100) * source.width) / ratio, minHeight, maxHeight)
+    onChange(
+      boundCrop(
+        {
+          ...next,
+          width: ((height * ratio) / source.width) * 100,
+          height: (height / source.height) * 100,
+        },
+        source,
+        minimum
+      )
+    )
+  }
   const updatePixels = (width: number, height: number, x = pixels.x, y = pixels.y) =>
     updateCrop(
       convertToPercentCrop({ unit: 'px', x, y, width, height }, source.width, source.height)
     )
 
   const changeDimension = (dimension: 'width' | 'height', value: number) => {
-    onActivate()
-    if (!aspect) {
-      updatePixels(
-        dimension === 'width' ? value : pixels.width,
-        dimension === 'height' ? value : pixels.height
-      )
-      return
-    }
-    const maxHeight = Math.min(source.height, source.width / aspect)
-    const minHeight = Math.min(maxHeight, Math.max(minimum, minimum / aspect))
-    const height = clamp(dimension === 'width' ? value / aspect : value, minHeight, maxHeight)
-    updatePixels(height * aspect, height)
+    if (dimension === 'width') updatePixels(value, pixels.height)
+    else updatePixels(aspect ? value * aspect : pixels.width, value)
   }
 
   const choosePreset = (label: unknown) => {
-    onActivate()
     const next = presets.find((option) => option.label === label)
+    if (label === 'custom') return
     setPreset(next?.label ?? 'free')
-    setAspect(next?.ratio)
-    if (next) {
-      const height = Math.min(source.height, source.width / next.ratio)
-      const width = height * next.ratio
-      updatePixels(
+    if (!next) return
+
+    const height = Math.min(source.height, source.width / next.ratio)
+    const width = height * next.ratio
+    const selected = convertToPercentCrop(
+      {
+        unit: 'px',
+        x: pixels.x + (pixels.width - width) / 2,
+        y: pixels.y + (pixels.height - height) / 2,
         width,
         height,
-        pixels.x + (pixels.width - width) / 2,
-        pixels.y + (pixels.height - height) / 2
-      )
-    }
+      },
+      source.width,
+      source.height
+    )
+    updateCrop(selected, next.ratio)
   }
 
   return (
@@ -174,7 +187,6 @@ export function AssetCrop({
           aspect={aspect}
           className='edit-upload__reactCrop pss-editor-crop'
           crop={crop}
-          disabled={!active}
           keepSelection
           onChange={(_, next) => updateCrop(next)}
         >
@@ -185,24 +197,12 @@ export function AssetCrop({
       {createPortal(
         <>
           <div className='edit-upload__titleWrap'>
-            <h3>
-              <Button
-                buttonStyle='none'
-                className='pss-editor-mode'
-                extraButtonProps={{ 'aria-pressed': active }}
-                margin={false}
-                onClick={onActivate}
-                type='button'
-              >
-                {t('upload:crop')}
-              </Button>
-            </h3>
+            <h3>{t('upload:crop')}</h3>
             <Button
               buttonStyle='none'
               className='edit-upload__reset'
               onClick={() => {
-                onActivate()
-                setAspect(undefined)
+                setCustomAspect(undefined)
                 setPreset('free')
                 onChange(fullCrop)
               }}
@@ -247,6 +247,17 @@ export function AssetCrop({
                   value: 'free',
                 },
                 ...presets.map(({ label }) => ({ label, value: label })),
+                ...(preset === 'custom'
+                  ? [
+                      {
+                        label: sanityStorageTranslate(
+                          t as SanityStorageTranslateFn,
+                          K.cropAspectCustom
+                        ),
+                        value: 'custom',
+                      },
+                    ]
+                  : []),
               ]}
               path={`${id}-aspect`}
               value={preset}
@@ -257,9 +268,10 @@ export function AssetCrop({
               label={sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectLock)}
               name={`${id}-lock`}
               onToggle={(event) => {
-                onActivate()
-                if (event.currentTarget.checked) setAspect(pixels.width / pixels.height)
-                else choosePreset('free')
+                if (event.currentTarget.checked) {
+                  setCustomAspect(pixels.width / pixels.height)
+                  setPreset('custom')
+                } else choosePreset('free')
               }}
             />
           </div>

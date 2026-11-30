@@ -7,6 +7,7 @@ export const SANITY_STORAGE_I18N_KEYS = {
   uploadReplaceFile: `${ns}:uploadReplaceFile`,
   cropAspectRatio: `${ns}:cropAspectRatio`,
   cropAspectFree: `${ns}:cropAspectFree`,
+  cropAspectCustom: `${ns}:cropAspectCustom`,
   cropAspectLock: `${ns}:cropAspectLock`,
   cropOutputSummary: `${ns}:cropOutputSummary`,
   uploadCopyUrl: `${ns}:uploadCopyUrl`,
