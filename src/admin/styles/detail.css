@@ -378,7 +378,7 @@
 .pss-video-edit[data-detached-controls="true"] .edit-upload__crop {
   --pss-video-controls-height: 3.5rem;
   --pss-video-offset: calc(var(--pss-video-controls-height) + 0.5rem);
-  padding-bottom: calc(var(--edit-upload-cell-spacing) + var(--pss-video-offset));
+  padding-bottom: calc(var(--edit-upload-cell-spacing) + var(--pss-video-offset) + 1rem);
 }
 
 .pss-video-edit .edit-upload__focal-wrapper {
