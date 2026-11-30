@@ -16,7 +16,6 @@ export function AssetEditUpload({
   onClose,
   onCropChange,
   posterChanged = false,
-  resolveOutput,
   ...props
 }: ComponentProps<typeof EditUpload> & {
   canApply?: boolean
@@ -24,7 +23,6 @@ export function AssetEditUpload({
   minimumCropSize?: number
   onClose: () => void
   posterChanged?: boolean
-  resolveOutput?: (crop: PercentCrop, source: CropSource) => CropSource | undefined
   onCropChange?: (crop: PercentCrop) => void
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -121,7 +119,6 @@ export function AssetEditUpload({
             setCrop(next)
             onCropChange?.(next)
           }}
-          resolveOutput={resolveOutput}
           source={cropSource}
           surface={mounts.surface}
         />

@@ -520,7 +520,6 @@ function VideoPosterEditor({
           onCropChange={setEditorCrop}
           onSave={(edits) => void apply(edits)}
           posterChanged={posterChanged}
-          resolveOutput={resolveCropOutput}
           showCrop={hasCropImage}
           showFocalPoint={hasCropImage}
         />

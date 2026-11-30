@@ -187,13 +187,6 @@
   cursor: grabbing;
 }
 
-.pss-editor-crop-output {
-  margin: 0;
-  color: var(--theme-elevation-700);
-  font-size: calc(var(--base) * 0.65);
-  font-variant-numeric: tabular-nums;
-}
-
 .pss-upload-progress-toast[data-removed="true"] {
   visibility: hidden;
 }
@@ -285,7 +278,23 @@
 
 .pss-editor-crop-options {
   display: grid;
-  gap: calc(var(--base) * 0.5);
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  align-items: center;
+  gap: calc(var(--base) * 0.65);
+  padding-block-end: calc(var(--base) * 0.65);
+}
+
+.pss-editor-crop-aspect {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, max-content) minmax(3.75rem, 1fr);
+  align-items: center;
+  gap: calc(var(--base) * 0.35);
+  margin: 0;
+}
+
+.pss-editor-crop-options :is(.field-label, .checkbox-input) {
+  margin: 0;
 }
 
 .pss-asset-preview {

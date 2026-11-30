@@ -103,7 +103,6 @@ export function AssetCrop({
   crop,
   minimum,
   onChange,
-  resolveOutput,
   source,
   surface,
 }: {
@@ -111,7 +110,6 @@ export function AssetCrop({
   crop: PercentCrop
   minimum: number
   onChange: (crop: PercentCrop) => void
-  resolveOutput?: (crop: PercentCrop, source: CropSource) => CropSource | undefined
   source: CropSource
   surface: HTMLElement
 }) {
@@ -123,11 +121,6 @@ export function AssetCrop({
     presets.find((option) => option.label === preset)?.ratio ??
     (preset === 'custom' ? customAspect : undefined)
   const pixels = convertToPixelCrop(crop, source.width, source.height)
-  const { width: outputWidth, height: outputHeight } =
-    resolveOutput?.(crop, source) ?? editorCropPixels(crop, source)
-  let divisor = outputWidth
-  let remainder = outputHeight
-  while (remainder) [divisor, remainder] = [remainder, divisor % remainder]
   const updateCrop = (next: PercentCrop, ratio = aspect) => {
     if (!ratio) {
       onChange(boundCrop(next, source, minimum))
@@ -228,15 +221,9 @@ export function AssetCrop({
               value={pixels.height}
             />
           </div>
-          <p className='pss-editor-crop-output'>
-            {sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropOutputSummary, {
-              source: `${source.width} × ${source.height}`,
-              output: `${outputWidth} × ${outputHeight}`,
-              ratio: `${outputWidth / divisor}:${outputHeight / divisor}`,
-            })}
-          </p>
           <div className='pss-editor-crop-options'>
             <SelectInput
+              className='pss-editor-crop-aspect'
               isClearable={false}
               label={sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectRatio)}
               name={`${id}-aspect`}

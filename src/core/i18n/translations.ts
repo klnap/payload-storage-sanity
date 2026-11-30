@@ -7,7 +7,6 @@ const strings = {
   cropAspectFree: 'Free',
   cropAspectCustom: 'Custom',
   cropAspectLock: 'Lock proportions',
-  cropOutputSummary: 'Source {{source}} px · Output {{output}} px · {{ratio}}',
   editorDiscardHeading: 'Discard editor changes?',
   editorDiscardBody: 'Closing the editor will discard changes you haven’t applied.',
   editorKeepEditing: 'Keep editing',

@@ -9,7 +9,6 @@ export const SANITY_STORAGE_I18N_KEYS = {
   cropAspectFree: `${ns}:cropAspectFree`,
   cropAspectCustom: `${ns}:cropAspectCustom`,
   cropAspectLock: `${ns}:cropAspectLock`,
-  cropOutputSummary: `${ns}:cropOutputSummary`,
   editorDiscardHeading: `${ns}:editorDiscardHeading`,
   editorDiscardBody: `${ns}:editorDiscardBody`,
   editorKeepEditing: `${ns}:editorKeepEditing`,
