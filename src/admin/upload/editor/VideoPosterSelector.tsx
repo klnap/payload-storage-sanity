@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   useCallback,
   useEffect,
-  useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -61,8 +61,9 @@ function getVideoCrop(
 
 function formatTimestamp(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '00:00.00'
-  const minutes = Math.floor(seconds / 60)
-  const remainder = seconds % 60
+  const centiseconds = Math.round(seconds * 100)
+  const minutes = Math.floor(centiseconds / 6000)
+  const remainder = (centiseconds % 6000) / 100
   return `${String(minutes).padStart(2, '0')}:${remainder.toFixed(2).padStart(5, '0')}`
 }
 
@@ -104,7 +105,6 @@ function VideoPosterEditor({
   onCancel,
   src,
 }: Omit<VideoPosterSelectorProps, 'slug'>) {
-  const posterTimeId = useId()
   const videoRef = useRef<HTMLVideoElement>(null)
   const posterFrameCanvas = useRef<HTMLCanvasElement>(null)
   const posterPreviewRef = useRef<HTMLCanvasElement>(null)
@@ -113,7 +113,6 @@ function VideoPosterEditor({
   const cancelWait = useRef<(() => void) | undefined>(undefined)
   const [length, setLength] = useState(0)
   const [position, setPosition] = useState(0)
-  const [timestampInput, setTimestampInput] = useState('0.00')
   const [hasSelectedFrame, setHasSelectedFrame] = useState(false)
   const [previewHost, setPreviewHost] = useState<HTMLElement | null>(null)
   const [dimensions, setDimensions] = useState<FrameDimensions>()
@@ -168,7 +167,7 @@ function VideoPosterEditor({
       ?.drawImage(source, left, top, width, height, 0, 0, target.width, target.height)
   }, [previewHost])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (frame && sidebar) paintPosterPreview()
   }, [frame, paintPosterPreview, sidebar])
 
@@ -339,7 +338,6 @@ function VideoPosterEditor({
     const request = generation.current
     const target = Math.min(Math.max(next, 0), Math.max(0, knownLength - 0.05))
     setPosition(target)
-    setTimestampInput(target.toFixed(2))
     setSeeking(true)
     setFrameFailed(false)
     try {
@@ -416,27 +414,6 @@ function VideoPosterEditor({
     }
   }
 
-  const commitTimestamp = () => {
-    const requested = Number(timestampInput)
-    if (!timestampInput.trim() || !Number.isFinite(requested)) {
-      setTimestampInput(position.toFixed(2))
-      return
-    }
-    if (canSelectFrame && (timestampInput !== position.toFixed(2) || (!seeking && !canApply))) {
-      void seek(requested)
-    }
-  }
-
-  const typedTime = Number(timestampInput)
-  const stepBase =
-    timestampInput.trim() && timestampInput !== position.toFixed(2) && Number.isFinite(typedTime)
-      ? typedTime
-      : position
-  const stepTimestamp = (seconds: number) => {
-    setHasSelectedFrame(true)
-    void seek(stepBase + seconds)
-  }
-
   const retryPosterPreview = frameFailed && (
     <Button
       buttonStyle='secondary'
@@ -458,7 +435,13 @@ function VideoPosterEditor({
         previewReady &&
         createPortal(
           <div className='pss-video-editor-playback'>
-            <VideoAssetPreview Player={Player} fill poster={playbackPoster} src={src} />
+            <VideoAssetPreview
+              Player={Player}
+              fill
+              poster={playbackPoster}
+              preload='metadata'
+              src={src}
+            />
           </div>,
           previewHost
         )}
@@ -606,56 +589,6 @@ function VideoPosterEditor({
                 <span>{formatTimestamp(position)}</span>
                 <span>{formatTimestamp(length)}</span>
               </output>
-            </div>
-            <label htmlFor={posterTimeId}>Time (s)</label>
-            <div className='pss-video-poster-time'>
-              <Button
-                aria-label='Move back one second'
-                buttonStyle='none'
-                className='pss-poster-time-step'
-                disabled={!canSelectFrame || stepBase <= 0}
-                margin={false}
-                onClick={() => stepTimestamp(-1)}
-                size='small'
-                type='button'
-              >
-                −
-              </Button>
-              <div className='edit-upload__input pss-video-poster-time__field'>
-                <input
-                  className='pss-video-poster-time__input'
-                  id={posterTimeId}
-                  disabled={!canSelectFrame}
-                  max={lastTimestamp}
-                  min={0}
-                  onBlur={commitTimestamp}
-                  onChange={(event) => {
-                    setHasSelectedFrame(true)
-                    setTimestampInput(event.target.value)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      event.currentTarget.blur()
-                    }
-                  }}
-                  step={0.01}
-                  type='number'
-                  value={timestampInput}
-                />
-              </div>
-              <Button
-                aria-label='Move forward one second'
-                buttonStyle='none'
-                className='pss-poster-time-step'
-                disabled={!canSelectFrame || stepBase >= lastTimestamp}
-                margin={false}
-                onClick={() => stepTimestamp(1)}
-                size='small'
-                type='button'
-              >
-                +
-              </Button>
             </div>
           </section>,
           sidebar
