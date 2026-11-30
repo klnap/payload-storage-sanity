@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { focalObjectPosition } from '@/consumers/image/focalObjectPosition'
 import { isImageCrop, remapFocalPointToCrop } from '../physicalImageCrop'
 import { AssetPreviewSpinner } from '../preview/AssetPreviewSpinner'
 import { VideoAssetPreview, type VideoPreviewPlayerProps } from '../preview/VideoAssetPreview'
@@ -178,23 +179,7 @@ function VideoPosterEditor({
       source.width,
       source.height
     )
-    const x = (point.x / 100) * previewWidth
-    const y = (point.y / 100) * previewHeight
-    const radius = Math.min(previewWidth, previewHeight) * 0.035
-
-    // Draw the guide only on the preview canvas. The saved frame comes from the decoder.
-    context.beginPath()
-    context.arc(x, y, radius, 0, Math.PI * 2)
-    context.fillStyle = 'rgba(0, 0, 0, 0.6)'
-    context.fill()
-    context.beginPath()
-    context.moveTo(x - radius / 2, y)
-    context.lineTo(x + radius / 2, y)
-    context.moveTo(x, y - radius / 2)
-    context.lineTo(x, y + radius / 2)
-    context.lineWidth = Math.max(1, radius * 0.14)
-    context.strokeStyle = '#fff'
-    context.stroke()
+    target.style.objectPosition = focalObjectPosition({ focalX: point.x, focalY: point.y })
   }, [previewHost])
 
   useEffect(() => {
@@ -613,7 +598,7 @@ function VideoPosterEditor({
                 hidden={!previewReady}
                 ref={posterPreviewRef}
                 role='img'
-                aria-label='Selected poster frame with focal point'
+                aria-label='Selected poster frame'
               />
               {!previewReady &&
                 (retryPosterPreview || <AssetPreviewSpinner label='Loading poster preview' />)}
