@@ -3,10 +3,13 @@ media-controller:not([mediaisfullscreen]) {
   background: transparent;
 }
 
+media-controller:not([mediaisfullscreen])::part(media-layer) {
+  display: block;
+}
+
 media-controller:not([mediaisfullscreen])::part(media-layer),
 media-controller:not([mediaisfullscreen])::part(poster-layer) {
   position: absolute;
-  display: block;
   inset: 0 var(--pss-video-media-right) var(--pss-video-media-bottom) var(--pss-video-media-left);
   overflow: hidden;
 }
