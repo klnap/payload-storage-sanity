@@ -1,5 +1,5 @@
 export type VideoCropRect = { left: number; top: number; width: number; height: number }
-export const MAX_VIDEO_PROCESS_PIXELS = 9_000_000
+const MAX_VIDEO_PROCESS_PIXELS = 9_000_000
 
 export function normalizeVideoCrop(
   crop: VideoCropRect,

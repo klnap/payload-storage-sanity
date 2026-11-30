@@ -101,6 +101,7 @@ async function process(message: RequestMessage): Promise<void> {
               crop,
               width: crop.width,
               height: crop.height,
+              fit: 'fill',
               codec: 'avc',
               quality,
               allowTransformationMetadata: false,
