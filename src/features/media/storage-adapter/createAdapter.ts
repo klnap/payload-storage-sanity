@@ -12,6 +12,7 @@ import {
 } from '@/features/asset-sync'
 import { resolvePublicUrl } from '@/features/media/cdn'
 import type { SanityMediaDocument } from '@/features/media/document'
+import { verifyServerImageCropUpload } from '@/features/media/document/write/serverImageCrop'
 import { sanityMediaAdminFields } from '@/features/media/fields'
 import { hashUploadBytes, lockSanityAssetHash } from '@/features/media/lifecycle/asset-lock'
 import {
@@ -20,14 +21,14 @@ import {
   slugifyFilename,
 } from '@/features/media/storage-adapter'
 import { throwSanityUploadAPIError } from '@/features/media/storage-adapter/rollback'
-import { getSanityAssetPath } from '@/sanity/assets'
-import { fetchSanityUpstreamAsset, isSanityCompatibleHost } from '@/sanity/cdn'
-import { SANITY_IMAGE_METADATA_EXTRACT } from '@/sanity/client'
-import { mapSanityUploadResult } from './metadata'
-import { finalizeSanityUpload } from '../lifecycle/upload/finalizeSanityUpload'
 import { SANITY_UPLOAD_CONTEXT_KEY } from '@/features/media/upload-transport/finalizeExternalUpload'
 import { verifySanityClientUploadContext } from '@/features/media/upload-transport/protocol'
 import { SANITY_UPLOAD_SESSION_COLLECTION } from '@/features/media/upload-transport/sessionCollection'
+import { getSanityAssetPath } from '@/sanity/assets'
+import { fetchSanityUpstreamAsset, isSanityCompatibleHost } from '@/sanity/cdn'
+import { SANITY_IMAGE_METADATA_EXTRACT } from '@/sanity/client'
+import { finalizeSanityUpload } from '../lifecycle/upload/finalizeSanityUpload'
+import { mapSanityUploadResult } from './metadata'
 
 export type CreateSanityAdapterArgs = {
   client: SanityClient
@@ -147,6 +148,7 @@ export function createSanityAdapter({
 
         const raw = (await result) as JsonValue
         const uploaded = mapSanityUploadResult(raw)
+        verifyServerImageCropUpload(req, uploaded)
         return await finalizeSanityUpload({
           asset: uploaded,
           cdnBaseUrl,

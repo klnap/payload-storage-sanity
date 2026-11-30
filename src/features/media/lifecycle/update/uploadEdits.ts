@@ -2,6 +2,7 @@ import { APIError, type PayloadRequest } from 'payload'
 
 export type UploadEditsQuery = {
   crop?: unknown
+  sourceAssetId?: unknown
   widthInPixels?: unknown
   heightInPixels?: unknown
   focalPoint?: { x?: unknown; y?: unknown }

@@ -14,12 +14,14 @@ import {
   isFocalOnlyUploadEdits,
   uploadEditsRequireBytesReuploadFromRequest,
 } from '@/features/media/lifecycle/update'
+import { readClientUploadContext } from '@/features/media/upload-transport/finalizeExternalUpload'
 import { getSanityAssetId } from '@/sanity/assets'
 
 export const SANITY_MEDIA_REPROCESS_CONTEXT_KEY = 'sanityMediaReprocessed' as const
 
 export function createSanityMediaPersistUpstreamBeforeChangeHook(
-  mediaCollectionSlug?: string
+  mediaCollectionSlug?: string,
+  serializeImageCrop = false
 ): CollectionBeforeChangeHook {
   return async ({ data, operation, originalDoc, req }) => {
     if (!data || operation !== 'update') {
@@ -36,6 +38,9 @@ export function createSanityMediaPersistUpstreamBeforeChangeHook(
         if (id == null || !(await lockMediaRow(req, id))) {
           throw new Error('Video version restoration requires a transaction-scoped media row lock.')
         }
+      }
+      if (!restoringVideo && serializeImageCrop && previous?.id != null) {
+        await lockMediaRow(req, previous.id)
       }
       return data
     }
@@ -78,6 +83,13 @@ export function createSanityMediaPersistUpstreamBeforeChangeHook(
     const previous = originalDoc as SanityMediaDocument | undefined
     if (!previous) {
       return data
+    }
+    if (
+      serializeImageCrop &&
+      previous.id != null &&
+      (hasIncomingFile || readClientUploadContext(req) != null)
+    ) {
+      await lockMediaRow(req, previous.id)
     }
 
     const expectedPosterSourceAssetId = req.context?.[SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY]

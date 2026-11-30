@@ -22,6 +22,10 @@ import {
   type SanityMediaDocument,
 } from '@/features/media/document'
 import {
+  createServerImageCropHook,
+  verifyServerImageCrop,
+} from '@/features/media/document/write/serverImageCrop'
+import {
   appendAfterReadToUrlField,
   collectionHasAltField,
   collectionHasTitleField,
@@ -187,6 +191,17 @@ export function applySanityStorageToMediaCollection(
     const altOptions = resolveCollectionAltOptions(collOptions)
     const uploadConfig = collectionUploadConfig(collection)
     const populateResolved = resolvePopulateOptionsForCollection(options, slug)
+    const serverCrop =
+      !sharpConfigured && cloudStorageEnabled && storageMode.mode === 'full'
+        ? createServerImageCropHook({
+            projectId: options.projectId,
+            dataset: options.dataset,
+            maxSizeBytes: resolveUploadMaxSizeBytes(
+              'image',
+              mergeUploadMaxSizeConfig(pluginUploadMaxSize, collectionUploadMaxSize)
+            ),
+          })
+        : undefined
 
     const collectionEndpoints = Array.isArray(nextCollection.endpoints)
       ? nextCollection.endpoints
@@ -375,11 +390,15 @@ export function applySanityStorageToMediaCollection(
         beforeOperation: [
           markNativeMediaRestoreBeforeOperation,
           createSanityMediaBulkDeleteBeforeOperationHook(),
-          createSanityMediaEnsureCropSourceUrlBeforeOperationHook({ cdnBaseUrl }),
+          ...(sharpConfigured
+            ? [createSanityMediaEnsureCropSourceUrlBeforeOperationHook({ cdnBaseUrl })]
+            : []),
           ...(nextCollection.hooks?.beforeOperation ?? []),
+          ...(serverCrop ? [serverCrop] : []),
         ],
         beforeChange: [
           ({ data, originalDoc, req }) => {
+            verifyServerImageCrop(req, data)
             assertNativeUploadEditsSupported(req, sharpConfigured, { data, originalDoc })
           },
           createSanityMediaUploadMaxSizeBeforeChangeHook({
@@ -388,7 +407,7 @@ export function applySanityStorageToMediaCollection(
           }),
           createSanityMediaBeforeChangeHook({ localizedAltGroup }),
           ...(nextCollection.hooks?.beforeChange ?? []),
-          createSanityMediaPersistUpstreamBeforeChangeHook(slug),
+          createSanityMediaPersistUpstreamBeforeChangeHook(slug, Boolean(serverCrop)),
         ],
         afterOperation: [
           ...(nextCollection.hooks?.afterOperation ?? []),
