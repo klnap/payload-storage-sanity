@@ -1,4 +1,5 @@
 export {
+  assertNativeUploadEditsSupported,
   getUploadEditsFromRequest,
   hasUploadEditsOnRequest,
   isCloudStorageUpstreamMetadataUpdate,

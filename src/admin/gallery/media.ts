@@ -1,4 +1,4 @@
-import { classifyMedia, type MediaType } from '@/core/config'
+import { classifyMedia, type MediaType } from '@/core/config/mediaClassification'
 import { isSanityCompatibleHost } from '@/sanity/cdn'
 import { getSanityLqip } from './lqip'
 

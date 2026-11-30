@@ -242,6 +242,35 @@ describe('sanityStorage', () => {
     expect(config.collections?.find(({ slug }) => slug === 'pages')?.upload).toBeUndefined()
   })
 
+  test('does not require Sharp for default Sanity storage and rejects ignored Sharp-only options', () => {
+    const configured = sanityStorage({
+      projectId: 'demo',
+      dataset: 'production',
+      token: 'token',
+      collections: { media: true },
+    })({
+      secret: 'test',
+      db: {} as Config['db'],
+      collections: [{ slug: 'media', upload: true, fields: [] }],
+    } as Config)
+    expect(configured.collections?.find(({ slug }) => slug === 'media')?.upload).toMatchObject({
+      crop: true,
+    })
+
+    expect(() =>
+      sanityStorage({
+        projectId: 'demo',
+        dataset: 'production',
+        token: 'token',
+        collections: { media: true },
+      })({
+        secret: 'test',
+        db: {} as Config['db'],
+        collections: [{ slug: 'media', upload: { resizeOptions: { width: 400 } }, fields: [] }],
+      } as Config)
+    ).toThrow(/upload\.resizeOptions requires Payload Sharp processing/)
+  })
+
   test('limits explicit collection selection and preserves mixed options', () => {
     const config = applyPluginOptions(
       [
@@ -508,13 +537,13 @@ describe('sanityStorage', () => {
       hideRemoveFile: false,
     })
     const uploadConfig = media?.upload
-    expect((uploadConfig as { imageSizes?: unknown }).imageSizes).toEqual([])
+    expect((uploadConfig as { imageSizes?: unknown }).imageSizes).toBeUndefined()
 
     const pages = config.collections?.find((c) => c.slug === 'pages')
     expect(pages?.upload).toBeUndefined()
   })
 
-  test('forces imageSizes to [] even when the collection defines imageSizes', () => {
+  test('omits Payload image sizes when Sharp is unavailable', () => {
     const config = applyPlugin([
       {
         slug: 'media',
@@ -524,6 +553,23 @@ describe('sanityStorage', () => {
         fields: [],
       },
     ])
+    const media = config.collections?.find((c) => c.slug === 'media')
+    expect((media?.upload as { imageSizes?: unknown })?.imageSizes).toBeUndefined()
+  })
+
+  test('suppresses Payload image sizes when Sharp is configured', () => {
+    const plugin = sanityStorage({
+      projectId: 'demo',
+      dataset: 'production',
+      token: 'token',
+      collections: { media: true },
+    })
+    const config = plugin({
+      secret: 'test',
+      db: {} as Config['db'],
+      sharp: (() => ({})) as NonNullable<Config['sharp']>,
+      collections: [{ slug: 'media', upload: true, fields: [] }],
+    } as Config)
     const media = config.collections?.find((c) => c.slug === 'media')
     expect((media?.upload as { imageSizes?: unknown })?.imageSizes).toEqual([])
   })

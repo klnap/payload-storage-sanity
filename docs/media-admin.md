@@ -73,18 +73,32 @@ This is deliberate: the new cropped version becomes the active image of that med
 transformations cannot restore pixels removed by the crop. The previous asset and previously exposed
 URLs can remain available, so this is not guaranteed secure redaction.
 
-Physical cropping needs Payload's `sharp` dependency:
+Image cropping in the enhanced media editor runs in the browser with image decoding and Canvas APIs;
+the plugin does not require Payload Sharp or native image binaries for that workflow. It supports
+JPEG, PNG, and WebP input up to 50 MiB and 50 megapixels. Browser encoder availability and memory still
+apply. Canceling prevents the prepared crop from replacing the current form file. A browser decode or
+Canvas encode already in progress may finish before its resources are released. Animated images, SVG,
+and other formats remain uploadable but cannot be physically cropped by this editor. An unsupported
+crop fails without replacing the original.
 
-```ts
-import sharp from 'sharp'
+The video editor can also physically crop a video in browsers with the required WebCodecs encoders. It
+uses Mediabunny in a lazily-created browser worker, supports local files and CORS-enabled Sanity URLs,
+and currently limits source files to 1 GiB, duration to 30 minutes, and output to 128 MiB. The output
+is MP4/H.264 with compatible audio preserved or encoded as AAC. Unsupported codecs, cross-origin
+restrictions, or failed validation leave the current video and poster unchanged. Browser and host
+limits may be lower. Ordinary uploads, poster selection, and focal-point edits do not load the video
+processor.
 
-export default buildConfig({
-  sharp,
-  // ...
-})
-```
+Sharp-specific Payload upload options such as `resizeOptions`, `formatOptions`, `trimOptions`,
+`constructorOptions`, or `withMetadata` still require the host application's `sharp` configuration;
+the plugin fails early if these options are configured without it. API requests that ask Payload itself
+to crop or resize bytes also fail clearly without Sharp instead of silently storing the original bytes.
+The enhanced browser editor is the Sharp-independent physical-crop path. Existing host collections
+that use Sharp for their own processing can keep that configuration.
 
-Cropping does not delete the uncropped asset or revoke its URL. See [asset lifecycle](./asset-lifecycle.md).
+Cropping does not delete the uncropped asset or revoke its URL. Video crop also prepares a poster from
+the same selected frame and crop rectangle, remaps the shared focal point into the new coordinates,
+and stages both outputs for the normal Payload save flow. See [asset lifecycle](./asset-lifecycle.md).
 
 ## Focal point
 

@@ -1,4 +1,4 @@
-import { classifyMedia, type MediaType } from '@/core/config'
+import { classifyMedia, type MediaType } from '@/core/config/mediaClassification'
 
 /** A staged file represents the current editor choice even before its document metadata saves. */
 export function resolveUploadMediaType(

@@ -67,8 +67,9 @@ Verified on `main` at `65f1ca6` (`v0.3.4`, after PR #46 and PRs #22, #25–#44; 
   `setIfMissing` preserve existing folder identity and do not move shared,
   deduplicated assets (`src/sanity/folders/assignSanityAssetFolder.ts`).
 - Payload owns the media document. Replacing or deleting it does not delete
-  the Sanity asset. Payload crop processing uploads cropped bytes as a new
-  asset; focal-only edits update Payload metadata without re-uploading.
+  the Sanity asset. Enhanced-editor image cropping prepares a physically
+  cropped browser File for the normal Payload upload lifecycle; focal-only
+  edits update Payload metadata without re-uploading.
 - The package provides justified, grid, and native list views, image/file
   previews, access-filtered references, deletion protection, normalization,
   and Next.js image and native video consumers.
@@ -94,6 +95,35 @@ assignments apply only to future uploads. Existing assets and explicit folder
 paths remain unchanged.
 
 ## Target architecture
+
+### Browser media processing
+
+Physical image and video crops are prepared in the browser before the normal
+Payload upload lifecycle. Image processing uses `createImageBitmap` and Canvas
+for JPEG, PNG, and WebP within bounded file and decoded-pixel limits. Video
+processing is dynamically isolated in a dedicated Mediabunny/WebCodecs worker;
+it is loaded only after the editor explicitly applies a selected crop. It
+supports local files and trusted Sanity CDN URLs through range reads, subject
+to CORS, browser codec support, and the documented source/duration/output
+limits. Video crop stages the transformed video and a poster cropped from the
+same confirmed frame, and remaps the shared root focal point before normal
+Payload save/finalization.
+
+This removes the plugin's Sharp deployment dependency, but does not remove
+Sharp from a host application that uses it for its own processing. Native
+Payload API crop/resize requests remain supported when the host configures
+Sharp; without it, byte-transforming `uploadEdits` are rejected rather than
+silently persisting unchanged bytes. Sharp-specific collection upload options
+also fail early when Sharp is not configured. Ordinary upload, poster
+selection, and focal-only edits remain available without a video processor.
+
+The video crop worker currently buffers output up to 128 MiB in browser memory
+and refuses local source files above 1 GiB or duration above 30 minutes. This
+is not a promise that every browser can process those maxima; device and host
+limits can be lower. Existing remote video processing requires successful
+cross-origin range requests. There is no Cloudflare-hosted Payload deployment
+claim until its database and full runtime path are built and executed in a
+packed consumer fixture.
 
 Keep one package and preserve the existing ownership boundary:
 

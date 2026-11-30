@@ -8,6 +8,22 @@ The plugin calls Sanity's Content Lake Asset API through `@sanity/client` (`clie
 
 Replacing a file uploads the replacement. Cropping also uploads new cropped bytes and replaces the Payload row's `sanity.asset` reference; the row no longer points to the uncropped asset. The old Sanity asset is retained, but may become unreferenced from Payload. The active replacement contains only the cropped pixels, but old assets and exposed URLs may remain accessible, so physical crop is not guaranteed secure redaction. Deleting a Payload media row deletes only the Payload row; this plugin does not call the Sanity asset-delete API. Failed, replaced, or cropped uploads can leave assets that no Payload media document references. Retain or clean them through an operator-managed process that accounts for shared assets and Sanity references.
 
+Enhanced-editor image crop prepares a new browser `File` before Payload performs the normal upload and
+document save. Browser decoding/encoding limits, unsupported formats, cancellation, or remote CDN fetch
+failures leave the previous file selected. Cancellation aborts an active CDN fetch and prevents staged
+form changes; an in-flight browser decode or Canvas encode cannot be interrupted and may finish before
+its decoded resources are released. Video crop similarly processes into a temporary MP4 and stages it
+together with a poster cut from the same confirmed timestamp; neither form value changes until both
+outputs pass local validation. A canceled or failed worker job does not submit partial media. The
+subsequent video and poster uploads are still separate remote operations: Sanity writes and Payload
+database commits do not form a distributed transaction, so failed finalization may leave unreferenced
+Sanity assets, which the plugin retains rather than deleting uncertain assets.
+
+Without a host-configured Sharp instance, Payload's own API `uploadEdits` crop/resize path would skip
+byte processing in the supported Payload version. The plugin rejects byte-transforming API edit
+requests in this configuration. The enhanced browser editor's physically cropped `File` is uploaded
+normally and does not send native transform edits. Focal-only metadata edits remain supported.
+
 ## Video poster replacement
 
 A video media document owns one active poster, its source timestamp, and the shared root-level focal

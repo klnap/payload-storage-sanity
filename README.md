@@ -80,6 +80,14 @@ Images and video posters use one normalized focal point. Image crop uploads phys
 a new Sanity asset and changes the active Payload reference. The old asset and any previously exposed URL
 may remain accessible; physical cropping is not guaranteed secure redaction.
 
+The enhanced image crop uses browser image decoding and Canvas; the plugin does not require Sharp or
+native image binaries for that editor operation. Video crop uses Mediabunny and WebCodecs in a
+lazy-loaded browser worker, creating a new MP4/H.264 asset and a poster from the same cropped frame.
+These operations depend on browser codecs, CORS for existing Sanity video URLs, memory, and documented
+input/output limits. Payload API requests that ask Payload itself to crop/resize still need the host's
+Sharp configuration; without it, the plugin rejects those requests instead of accepting unchanged bytes.
+See [processing limits and crop behavior](./docs/media-admin.md#crop).
+
 ## Editorial lifecycle and references
 
 Payload remains responsible for drafts, versions, relationships, access control, and finalization.

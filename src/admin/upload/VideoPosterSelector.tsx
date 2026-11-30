@@ -2,6 +2,7 @@
 
 import { Button, Drawer, PlusIcon, XIcon } from '@payloadcms/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { VideoCropRect } from './videoCrop'
 import {
   decodedFrameMatches,
   frameCaptureMatches,
@@ -45,6 +46,8 @@ export function VideoPosterSelector({
   duration,
   fileName,
   hasPoster,
+  isProcessing,
+  processingProgress,
   initialFocalPoint,
   initialTimestamp,
   onApply,
@@ -55,9 +58,15 @@ export function VideoPosterSelector({
   duration?: number
   fileName: string
   hasPoster: boolean
+  isProcessing?: boolean
+  processingProgress?: number
   initialFocalPoint: FocalPoint
   initialTimestamp: number
-  onApply: (frame: ConfirmedPosterFrame | undefined, focalPoint: FocalPoint) => void
+  onApply: (
+    frame: ConfirmedPosterFrame | undefined,
+    focalPoint: FocalPoint,
+    crop?: { rect: VideoCropRect; sourceWidth: number; sourceHeight: number }
+  ) => void | Promise<void>
   onCancel: () => void
   slug: string
   src: string
@@ -76,6 +85,9 @@ export function VideoPosterSelector({
   const [error, setError] = useState('')
   const [seeking, setSeeking] = useState(false)
   const [applying, setApplying] = useState(false)
+  const [cropMode, setCropMode] = useState(false)
+  const [cropRect, setCropRect] = useState<VideoCropRect>()
+  const cropStart = useRef<{ x: number; y: number; pointer: number } | undefined>(undefined)
 
   const invalidate = useCallback(() => {
     generation.current++
@@ -91,6 +103,8 @@ export function VideoPosterSelector({
     setFocalPoint({ x: clampPercent(initialFocalPoint.x), y: clampPercent(initialFocalPoint.y) })
     setSeeking(false)
     setError('')
+    setCropMode(false)
+    setCropRect(undefined)
     const canvas = canvasRef.current
     if (canvas) {
       canvas.width = 0
@@ -264,9 +278,21 @@ export function VideoPosterSelector({
     })
   }
 
+  const cropPointFromPointer = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const rect = canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    return {
+      x: Math.max(0, Math.min(canvas.width, ((clientX - rect.left) / rect.width) * canvas.width)),
+      y: Math.max(0, Math.min(canvas.height, ((clientY - rect.top) / rect.height) * canvas.height)),
+    }
+  }
+
   const apply = async () => {
     if (seeking || applying || !frameReadyForSource(readySource, src)) return
-    const shouldCapturePoster = !hasPoster || Math.abs(position - initialTimestamp) > 0.05
+    const shouldCapturePoster =
+      cropMode || !hasPoster || Math.abs(position - initialTimestamp) > 0.05
     const canvas = canvasRef.current
     const video = videoRef.current
     let frame: ConfirmedPosterFrame | undefined
@@ -321,7 +347,25 @@ export function VideoPosterSelector({
       setApplying(false)
     }
 
-    onApply(frame, focalPoint)
+    const crop =
+      cropMode && cropRect && canvas
+        ? { rect: cropRect, sourceWidth: canvas.width, sourceHeight: canvas.height }
+        : undefined
+    if (cropMode && !crop) {
+      setError('Select a crop area on the video frame, or turn off video cropping.')
+      return
+    }
+    setApplying(true)
+    setError('')
+    try {
+      await onApply(frame, focalPoint, crop)
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
+        setError(cause instanceof Error ? cause.message : 'Could not apply the selected changes.')
+      }
+    } finally {
+      setApplying(false)
+    }
   }
 
   const setCoordinate = (axis: keyof FocalPoint, value: string) => {
@@ -353,7 +397,7 @@ export function VideoPosterSelector({
             <Button
               aria-label='Apply video poster and focal point changes'
               buttonStyle='primary'
-              disabled={!applyReady}
+              disabled={!applyReady || isProcessing}
               margin={false}
               onClick={() => void apply()}
               type='button'
@@ -414,13 +458,58 @@ export function VideoPosterSelector({
         <div className='pss-video-poster-editor__workspace'>
           <main className='pss-video-poster-editor__main'>
             <div className='pss-video-poster-editor__preview'>
-              <div className='pss-video-poster-editor__frame'>
+              <div
+                className='pss-video-poster-editor__frame'
+                onPointerDown={(event) => {
+                  if (!cropMode || !frameReadyForSource(readySource, src)) return
+                  const point = cropPointFromPointer(event.clientX, event.clientY)
+                  if (!point) return
+                  event.preventDefault()
+                  event.currentTarget.setPointerCapture(event.pointerId)
+                  cropStart.current = { ...point, pointer: event.pointerId }
+                  setCropRect({ left: point.x, top: point.y, width: 0, height: 0 })
+                }}
+                onPointerMove={(event) => {
+                  if (cropStart.current?.pointer !== event.pointerId) return
+                  const point = cropPointFromPointer(event.clientX, event.clientY)
+                  if (!point) return
+                  const start = cropStart.current
+                  setCropRect({
+                    left: Math.min(start.x, point.x),
+                    top: Math.min(start.y, point.y),
+                    width: Math.abs(point.x - start.x),
+                    height: Math.abs(point.y - start.y),
+                  })
+                }}
+                onPointerUp={(event) => {
+                  if (cropStart.current?.pointer === event.pointerId) cropStart.current = undefined
+                }}
+                onPointerCancel={() => {
+                  cropStart.current = undefined
+                }}
+                style={{
+                  cursor: cropMode ? 'crosshair' : undefined,
+                  touchAction: cropMode ? 'none' : undefined,
+                }}
+              >
                 <canvas
                   aria-label='Decoded video frame'
                   className='pss-video-poster-editor__canvas'
                   ref={canvasRef}
                 />
-                {frameReadyForSource(readySource, src) ? (
+                {cropRect && cropMode ? (
+                  <div
+                    aria-hidden='true'
+                    className='pss-video-poster-editor__crop-selection'
+                    style={{
+                      left: `${(cropRect.left / (canvasRef.current?.width || 1)) * 100}%`,
+                      top: `${(cropRect.top / (canvasRef.current?.height || 1)) * 100}%`,
+                      width: `${(cropRect.width / (canvasRef.current?.width || 1)) * 100}%`,
+                      height: `${(cropRect.height / (canvasRef.current?.height || 1)) * 100}%`,
+                    }}
+                  />
+                ) : null}
+                {frameReadyForSource(readySource, src) && !cropMode ? (
                   <button
                     aria-label={`Focal point ${focalPoint.x.toFixed(0)} percent across and ${focalPoint.y.toFixed(0)} percent down. Drag to reposition.`}
                     className='pss-video-poster-editor__focal-marker'
@@ -437,6 +526,7 @@ export function VideoPosterSelector({
                     }}
                     onPointerDown={(event) => {
                       event.preventDefault()
+                      event.stopPropagation()
                       dragPointer.current = event.pointerId
                       event.currentTarget.setPointerCapture(event.pointerId)
                       setFocalFromPointer(event.clientX, event.clientY)
@@ -493,10 +583,40 @@ export function VideoPosterSelector({
                   {error}
                 </p>
               ) : null}
+              {isProcessing ? (
+                <p className='pss-video-poster-editor__status' role='status'>
+                  Cropping video… {Math.round((processingProgress ?? 0) * 100)}%
+                </p>
+              ) : null}
             </div>
           </main>
 
           <aside aria-label='Video editing tools' className='pss-video-poster-editor__sidebar'>
+            <section className='pss-video-poster-editor__group'>
+              <div className='pss-video-poster-editor__group-heading'>
+                <h3>Video crop</h3>
+                <Button
+                  buttonStyle={cropMode ? 'primary' : 'secondary'}
+                  disabled={!frameReadyForSource(readySource, src) || applying}
+                  onClick={() => {
+                    setCropMode((active) => !active)
+                    setCropRect(undefined)
+                  }}
+                  type='button'
+                >
+                  {cropMode ? 'Cancel crop' : 'Select crop'}
+                </Button>
+              </div>
+              <p>
+                Drag over the frame to select the pixels to keep. Applying will re-encode this
+                video.
+              </p>
+              {cropMode && cropRect ? (
+                <Button buttonStyle='none' onClick={() => setCropRect(undefined)} type='button'>
+                  Reset crop
+                </Button>
+              ) : null}
+            </section>
             <section className='pss-video-poster-editor__group'>
               <div className='pss-video-poster-editor__group-heading'>
                 <h3>Poster</h3>

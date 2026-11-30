@@ -7,8 +7,8 @@ import {
   classifyUploadMediaKind,
   computeMaxUploadByteLimit,
   mergeUploadMaxSizeConfig,
-  resolveUploadMaxSizeBytes,
   resolveSanityStorageMode,
+  resolveUploadMaxSizeBytes,
   validateSanityStoragePluginOptions,
   warnSanityStorageConfig,
 } from '@/core/config'
@@ -19,16 +19,16 @@ import {
   resolveSanitySyncConfig,
 } from '@/features/asset-sync'
 import { getLocalizationLocales } from '@/features/media/fields'
-import { createSanityUploadTransportEndpoints } from '@/features/media/upload-transport'
-import {
-  SANITY_UPLOAD_SESSION_COLLECTION,
-  sanityUploadSessionCollection,
-} from '@/features/media/upload-transport'
 import {
   applyMediaRelationshipReferenceHooks,
   applyRichTextReferenceHooks,
 } from '@/features/media/lifecycle/reference'
 import { createSanityAdapter } from '@/features/media/storage-adapter'
+import {
+  createSanityUploadTransportEndpoints,
+  SANITY_UPLOAD_SESSION_COLLECTION,
+  sanityUploadSessionCollection,
+} from '@/features/media/upload-transport'
 import { createSanityClient } from '@/sanity/client'
 import { applySanityStorageToMediaCollection } from './apply-sanity-media-collection'
 
@@ -125,6 +125,24 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
   return (incomingConfig: Config): Config => {
     const collections = resolveCollections(options, incomingConfig, cloudStorageEnabled)
     const configuredMediaSlugs = new Set(Object.keys(collections))
+    const sharpConfigured = typeof incomingConfig.sharp === 'function'
+    if (!sharpConfigured) {
+      for (const slug of configuredMediaSlugs) {
+        const collection = incomingConfig.collections?.find((entry) => entry.slug === slug)
+        const collectionUpload = collection?.upload
+        if (!collection || typeof collectionUpload !== 'object' || collectionUpload === null)
+          continue
+        const sharpOptions = ['resizeOptions', 'formatOptions', 'trimOptions', 'constructorOptions']
+        const configuredSharpOption = sharpOptions.find(
+          (key) => collectionUpload[key as keyof typeof collectionUpload] != null
+        )
+        if (configuredSharpOption || collectionUpload.withMetadata) {
+          throw new Error(
+            `payload-storage-sanity: collections.${slug}.upload.${configuredSharpOption ?? 'withMetadata'} requires Payload Sharp processing. Configure sharp in the host Payload config or remove the Sharp-specific upload option.`
+          )
+        }
+      }
+    }
     const uploadTransport = options.upload?.transport
     if (uploadTransport && !cloudStorageEnabled) {
       throw new Error('payload-storage-sanity: `upload.transport` requires storage mode "full".')
@@ -408,6 +426,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
           cloudStorageEnabled,
           storageMode,
           cdnBaseUrl,
+          sharpConfigured,
         })
       ),
     }

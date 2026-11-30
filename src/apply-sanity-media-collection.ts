@@ -13,10 +13,6 @@ import {
 } from '@/core/config'
 import { SANITY_ADMIN_THUMBNAIL_WIDTH, sanityAdminThumbnail } from '@/features/media/cdn'
 import {
-  clearNativeMediaRestoreAfterOperation,
-  markNativeMediaRestoreBeforeOperation,
-} from '@/features/media/internalRequestMarkers'
-import {
   createSanityMediaAfterReadHook,
   createSanityMediaBeforeChangeHook,
   createSanityMediaEnsureCropSourceUrlBeforeOperationHook,
@@ -43,6 +39,10 @@ import {
   resolveCollectionAltOptions,
 } from '@/features/media/fields'
 import {
+  clearNativeMediaRestoreAfterOperation,
+  markNativeMediaRestoreBeforeOperation,
+} from '@/features/media/internalRequestMarkers'
+import {
   createMediaDedupeAfterOperationHook,
   createMediaDedupeBeforeChangeHook,
 } from '@/features/media/lifecycle/dedupe'
@@ -51,6 +51,7 @@ import {
   createSanityMediaBulkDeleteBeforeOperationHook,
   createSanityMediaDeleteAfterOperationHook,
 } from '@/features/media/lifecycle/delete'
+import { assertNativeUploadEditsSupported } from '@/features/media/lifecycle/update/uploadEdits'
 import {
   createSanityMediaUploadMaxSizeBeforeChangeHook,
   createSanityUploadAfterChangeChain,
@@ -150,6 +151,7 @@ export type ApplySanityMediaCollectionContext = {
   cloudStorageEnabled: boolean
   storageMode: SanityStorageModeResolution
   cdnBaseUrl?: string
+  sharpConfigured: boolean
 }
 
 /** Applies Sanity storage fields, hooks, upload config, and lifecycle guards to one media collection. */
@@ -172,6 +174,7 @@ export function applySanityStorageToMediaCollection(
     cloudStorageEnabled,
     storageMode,
     cdnBaseUrl,
+    sharpConfigured,
   } = ctx
 
   if (configuredMediaSlugs.has(slug) && collection.upload) {
@@ -210,7 +213,12 @@ export function applySanityStorageToMediaCollection(
     const upload: UploadConfig = {
       ...uploadConfig,
       disableLocalStorage: collOptions === true ? true : (collOptions.disableLocalStorage ?? true),
-      imageSizes: [],
+      // Payload treats even an empty imageSizes array as enabled and warns when
+      // Sharp is absent. The plugin does not generate Payload image sizes; when
+      // the host has Sharp, keep the empty override to suppress configured
+      // sizes. Without Sharp, omit the property entirely so ordinary uploads
+      // do not advertise a native resize path that cannot run.
+      ...(sharpConfigured ? { imageSizes: [] } : { imageSizes: undefined }),
       crop: uploadConfig.crop ?? true,
       focalPoint: uploadConfig.focalPoint ?? true,
       hideRemoveFile: uploadConfig.hideRemoveFile ?? false,
@@ -371,6 +379,9 @@ export function applySanityStorageToMediaCollection(
           ...(nextCollection.hooks?.beforeOperation ?? []),
         ],
         beforeChange: [
+          ({ req }) => {
+            assertNativeUploadEditsSupported(req, sharpConfigured)
+          },
           createSanityMediaUploadMaxSizeBeforeChangeHook({
             plugin: pluginUploadMaxSize,
             collection: collectionUploadMaxSize,

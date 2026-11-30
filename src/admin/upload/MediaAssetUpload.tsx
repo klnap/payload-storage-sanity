@@ -44,10 +44,18 @@ import { FileTypeIcon } from '../file-type/FileTypeIcon'
 import { MetaIcon, type MetaIconName } from '../file-type/MetaIcon'
 import { presentMedia } from '../gallery/media'
 import { resolveUploadMediaType } from './mediaType'
+import {
+  createPhysicallyCroppedImage,
+  hasPhysicalImageCrop,
+  isImageCrop,
+  MAX_CROP_SOURCE_BYTES,
+  remapFocalPointToCrop,
+} from './physicalImageCrop'
 import { type LocalPosterPreview, resolvePosterPreviewUrl } from './posterPreview'
 import { canBindPosterSource, isPosterSourceCurrent, type PendingPoster } from './posterSource'
 import { safeAssetHref } from './safe-asset-href'
 import { type ConfirmedPosterFrame, VideoPosterSelector } from './VideoPosterSelector'
+import { cropVideoFile, type VideoCropRect } from './videoCrop'
 import { resolveSanityVideoUrl } from './videoUrl'
 
 type UploadConfig = Exclude<SanitizedCollectionConfig['upload'], undefined | boolean>
@@ -91,6 +99,38 @@ export function canReplaceAssetFile(
 
 export function extractDuplicateMediaId(message: string | undefined): string | undefined {
   return message?.match(/^This file is already in your media library \(ID ([^)]+)\)\./)?.[1]
+}
+
+async function readBoundedImageResponse(response: Response, signal?: AbortSignal): Promise<Blob> {
+  if (signal?.aborted) throw new DOMException('Image processing cancelled.', 'AbortError')
+  const declaredSize = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declaredSize) && declaredSize > MAX_CROP_SOURCE_BYTES) {
+    throw new Error('This image is too large for browser cropping. The original file is unchanged.')
+  }
+  if (!response.body) throw new Error('The image response did not contain readable bytes.')
+  const reader = response.body.getReader()
+  const chunks: ArrayBuffer[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (signal?.aborted) throw new DOMException('Image processing cancelled.', 'AbortError')
+      size += value.byteLength
+      if (size > MAX_CROP_SOURCE_BYTES) {
+        await reader.cancel('Image exceeds the browser crop limit.')
+        throw new Error(
+          'This image is too large for browser cropping. The original file is unchanged.'
+        )
+      }
+      const copy = new Uint8Array(value.byteLength)
+      copy.set(value)
+      chunks.push(copy.buffer)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return new Blob(chunks, { type: response.headers.get('content-type')?.split(';', 1)[0] })
 }
 
 const previewMimes = new Set([
@@ -487,11 +527,20 @@ export function MediaAssetUpload({
   const { uploadEdits, resetUploadEdits, updateUploadEdits } = useUploadEdits()
   const { getData, setModified } = useForm()
   const { openModal, closeModal } = useModal()
+  const imageEditDrawerSlug = useDrawerSlug('sanity-image-edit')
   const videoPosterDrawerSlug = useDrawerSlug('sanity-video-poster')
   const focalX = useField<number>({ path: 'focalX' })
   const focalY = useField<number>({ path: 'focalY' })
   const formModified = useFormModified()
   const [replacingFile, setReplacingFile] = useState(false)
+  const [imageProcessing, setImageProcessing] = useState(false)
+  const [imageProcessingError, setImageProcessingError] = useState('')
+  const imageProcessingAbort = useRef<AbortController | undefined>(undefined)
+  const imageSourceRef = useRef<File | string | undefined>(undefined)
+  const [videoProcessing, setVideoProcessing] = useState(false)
+  const [videoProcessingProgress, setVideoProcessingProgress] = useState(0)
+  const videoProcessingAbort = useRef<AbortController | undefined>(undefined)
+  const activeVideoSourceRef = useRef<string | undefined>(undefined)
   const [uploadKey, setUploadKey] = useState(0)
   const {
     errorMessage,
@@ -590,6 +639,9 @@ export function MediaAssetUpload({
   const duplicateId = showError ? extractDuplicateMediaId(errorMessage) : undefined
   const selectedFile =
     typeof File !== 'undefined' && fileValue instanceof File ? fileValue : undefined
+  const imageProcessingSource =
+    selectedFile ?? (typeof data?.url === 'string' ? data.url : undefined)
+  const imageProcessingSourceRef = useRef(imageProcessingSource)
   const localPreviewSrc = useLocalImagePreview(selectedFile)
   const localVideoPreviewSrc = useLocalVideoPreview(selectedFile)
   const [pendingPoster, setPendingPoster] = useState<PendingPoster>()
@@ -602,12 +654,8 @@ export function MediaAssetUpload({
   const dataBeforeReplace = useRef('')
   const savedUpdatedAt = useRef(data?.updatedAt)
   const openNativeEditor = useCallback(() => {
-    if (id != null && localPreviewSrc) {
-      openModal('sanity-replacement-edit')
-      return
-    }
-    uploadRoot.current?.querySelector<HTMLButtonElement>('.file-field__edit')?.click()
-  }, [id, localPreviewSrc, openModal])
+    openModal(imageEditDrawerSlug)
+  }, [imageEditDrawerSlug, openModal])
   const openFileReplacement = useCallback(() => {
     if (replacingFile && id != null) {
       const { file: _file, ...otherData } = getData()
@@ -706,11 +754,21 @@ export function MediaAssetUpload({
     },
     [localPosterPreview]
   )
+  useEffect(() => () => videoProcessingAbort.current?.abort(), [])
+  useEffect(() => () => imageProcessingAbort.current?.abort(), [])
+  useEffect(() => {
+    if (imageProcessingSourceRef.current !== imageProcessingSource) {
+      imageProcessingSourceRef.current = imageProcessingSource
+      imageProcessingAbort.current?.abort()
+    }
+  }, [imageProcessingSource])
 
   if (!collectionSlug) return null
 
   const mime = typeof data?.mimeType === 'string' ? data.mimeType.toLowerCase() : ''
   const videoUrl = resolveSanityVideoUrl(data?.url, cdnBaseUrl)
+  const activeVideoSource = localVideoPreviewSrc ?? videoUrl
+  activeVideoSourceRef.current = activeVideoSource
   const uploadMediaType = resolveUploadMediaType(selectedFile, data?.mediaMetadata?.mediaType)
   const isVideo = uploadMediaType === 'video'
   const isAudio = uploadMediaType === 'audio'
@@ -740,6 +798,92 @@ export function MediaAssetUpload({
           ...(cropRect ? { rect: cropRect } : {}),
         })
       : original
+  const imageEditorSource =
+    localPreviewSrc ??
+    (typeof original === 'string' && isSanityCompatibleHost(original, { cdnBaseUrl })
+      ? original
+      : undefined)
+  imageSourceRef.current = selectedFile ?? imageEditorSource
+  const saveImageEdits = async (edits: UploadEdits) => {
+    // Do not allow a second Apply (including a focal-only/reset edit) to mutate
+    // form state while a previous physical crop is still being prepared.
+    if (imageProcessingAbort.current) return
+    setImageProcessingError('')
+    const cropValue = edits.crop
+    if (cropValue != null && !isImageCrop(cropValue)) {
+      setImageProcessingError('The selected crop is invalid. The original file is unchanged.')
+      return
+    }
+    const crop = isImageCrop(cropValue) ? cropValue : undefined
+    const focal = {
+      x: typeof edits.focalPoint?.x === 'number' ? edits.focalPoint.x : 50,
+      y: typeof edits.focalPoint?.y === 'number' ? edits.focalPoint.y : 50,
+    }
+
+    if (!hasPhysicalImageCrop(crop)) {
+      focalX.setValue(focal.x)
+      focalY.setValue(focal.y)
+      setModified(true)
+      closeModal(imageEditDrawerSlug)
+      return
+    }
+
+    setImageProcessing(true)
+    const controller = new AbortController()
+    imageProcessingAbort.current = controller
+    const sourceIdentity = selectedFile ?? imageEditorSource
+    try {
+      let source: Blob | undefined = selectedFile
+      const filename = selectedFile?.name ?? String(data?.filename ?? 'image')
+      if (!source) {
+        if (typeof original !== 'string' || !isSanityCompatibleHost(original, { cdnBaseUrl })) {
+          throw new Error('The current Sanity image URL is not trusted for cropping.')
+        }
+        const response = await fetch(original, {
+          credentials: 'omit',
+          redirect: 'error',
+          signal: controller.signal,
+        })
+        if (controller.signal.aborted) {
+          throw new DOMException('Image processing cancelled.', 'AbortError')
+        }
+        if (!response.ok) throw new Error(`Could not load the original image (${response.status}).`)
+        source = await readBoundedImageResponse(response, controller.signal)
+      }
+      const cropped = await createPhysicallyCroppedImage(source, filename, crop, controller.signal)
+      if (controller.signal.aborted) {
+        throw new DOMException('Image processing cancelled.', 'AbortError')
+      }
+      if (imageProcessingAbort.current !== controller) {
+        throw new DOMException('Image processing cancelled.', 'AbortError')
+      }
+      if (!sourceIdentity || imageSourceRef.current !== sourceIdentity) {
+        throw new Error('The image source changed during processing. Select the crop again.')
+      }
+      const nextFocal = remapFocalPointToCrop(
+        focal,
+        crop,
+        cropped.sourceDimensions.width,
+        cropped.sourceDimensions.height
+      )
+      setFileValue(cropped.file, true)
+      focalX.setValue(nextFocal.x)
+      focalY.setValue(nextFocal.y)
+      resetUploadEdits()
+      setModified(true)
+      closeModal(imageEditDrawerSlug)
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === 'AbortError') return
+      setImageProcessingError(
+        cause instanceof Error
+          ? cause.message
+          : 'Image processing failed. The original file is unchanged.'
+      )
+    } finally {
+      if (imageProcessingAbort.current === controller) imageProcessingAbort.current = undefined
+      setImageProcessing(false)
+    }
+  }
   const replaceFileLabel = sanityStorageTranslate(
     t as SanityStorageTranslateFn,
     SANITY_STORAGE_I18N_KEYS.uploadReplaceFile
@@ -756,10 +900,13 @@ export function MediaAssetUpload({
       filesize: data?.filesize,
       selectedFile,
     })
-  const activeVideoSource = localVideoPreviewSrc ?? videoUrl
   const pendingPosterMatchesSource = Boolean(
     pendingPoster &&
-      (pendingPoster.sourceUrl === activeVideoSource ||
+      ((pendingPoster.sourceFile === selectedFile &&
+        pendingPoster.sourceFileName === selectedFile?.name &&
+        pendingPoster.sourceFileSize === selectedFile?.size &&
+        pendingPoster.sourceFileLastModified === selectedFile?.lastModified) ||
+        pendingPoster.sourceUrl === activeVideoSource ||
         isPosterSourceCurrent(pendingPoster, {
           assetId: currentVideoAssetId,
           url: videoUrl,
@@ -926,6 +1073,8 @@ export function MediaAssetUpload({
         duration={data?.mediaMetadata?.duration ?? undefined}
         fileName={selectedFile?.name ?? String(data?.filename ?? 'video')}
         hasPoster={hasCurrentPoster}
+        isProcessing={videoProcessing}
+        processingProgress={videoProcessingProgress}
         initialFocalPoint={{
           x: typeof focalX.value === 'number' ? focalX.value : (data?.focalX ?? 50),
           y: typeof focalY.value === 'number' ? focalY.value : (data?.focalY ?? 50),
@@ -933,10 +1082,93 @@ export function MediaAssetUpload({
         initialTimestamp={currentPosterTimestamp}
         slug={videoPosterDrawerSlug}
         src={localVideoPreviewSrc ?? videoUrl ?? ''}
-        onCancel={() => closeModal(videoPosterDrawerSlug)}
-        onApply={(frame: ConfirmedPosterFrame | undefined, point) => {
-          const currentFrameSource = localVideoPreviewSrc ?? videoUrl
+        onCancel={() => {
+          videoProcessingAbort.current?.abort()
+          closeModal(videoPosterDrawerSlug)
+        }}
+        onApply={async (
+          frame: ConfirmedPosterFrame | undefined,
+          point,
+          crop?: { rect: VideoCropRect; sourceWidth: number; sourceHeight: number }
+        ) => {
+          const currentFrameSource = activeVideoSource
           if (frame && (!currentFrameSource || frame.source !== currentFrameSource)) return
+          if (crop) {
+            if (!frame || !currentFrameSource)
+              throw new Error('Select a poster frame before cropping.')
+            const controller = new AbortController()
+            videoProcessingAbort.current = controller
+            setVideoProcessing(true)
+            setVideoProcessingProgress(0)
+            try {
+              const processed = await cropVideoFile({
+                source: selectedFile ?? { url: currentFrameSource },
+                crop: crop.rect,
+                signal: controller.signal,
+                onProgress: ({ progress }) => setVideoProcessingProgress(progress),
+              })
+              if (controller.signal.aborted) {
+                throw new DOMException('Video processing cancelled.', 'AbortError')
+              }
+              if (activeVideoSourceRef.current !== currentFrameSource) {
+                throw new Error(
+                  'The video source changed during processing. Select the crop again.'
+                )
+              }
+              const poster = await createPhysicallyCroppedImage(
+                frame.blob,
+                'poster.jpg',
+                {
+                  unit: 'px',
+                  x: processed.crop.left,
+                  y: processed.crop.top,
+                  width: processed.crop.width,
+                  height: processed.crop.height,
+                },
+                controller.signal
+              )
+              if (controller.signal.aborted) {
+                throw new DOMException('Video processing cancelled.', 'AbortError')
+              }
+              if (activeVideoSourceRef.current !== currentFrameSource) {
+                throw new Error(
+                  'The video source changed during processing. Select the crop again.'
+                )
+              }
+              const nextPoint = remapFocalPointToCrop(
+                point,
+                {
+                  unit: 'px',
+                  x: processed.crop.left,
+                  y: processed.crop.top,
+                  width: processed.crop.width,
+                  height: processed.crop.height,
+                },
+                crop.sourceWidth,
+                crop.sourceHeight
+              )
+              setFileValue(processed.file, true)
+              focalX.setValue(nextPoint.x)
+              focalY.setValue(nextPoint.y)
+              setPendingPoster({
+                blob: poster.file,
+                timestamp: frame.timestamp,
+                sourceFile: processed.file,
+                sourceFileName: processed.file.name,
+                sourceFileSize: processed.file.size,
+                sourceFileLastModified: processed.file.lastModified,
+                priorAssetId: currentVideoAssetId ?? undefined,
+              })
+              setPosterError('')
+              setModified(true)
+              closeModal(videoPosterDrawerSlug)
+            } finally {
+              if (videoProcessingAbort.current === controller)
+                videoProcessingAbort.current = undefined
+              setVideoProcessing(false)
+            }
+            return
+          }
           if (frame && currentFrameSource) {
             setPendingPoster({
               blob: frame.blob,
@@ -1152,28 +1384,41 @@ export function MediaAssetUpload({
       {(id == null && selectedFile) || (replacingFile && selectedFile) ? (
         <AssetMetadata selectedFile={selectedFile} />
       ) : null}
-      {id != null && localPreviewSrc && selectedFile ? (
-        <Drawer Header={null} slug='sanity-replacement-edit'>
+      {imageEditorSource ? (
+        <Drawer Header={null} slug={imageEditDrawerSlug}>
           <div
             onClickCapture={(event) => {
               if ((event.target as HTMLElement).closest('.edit-upload__cancel')) {
-                closeModal('sanity-replacement-edit')
+                imageProcessingAbort.current?.abort()
+                setImageProcessingError('')
+                closeModal(imageEditDrawerSlug)
               }
             }}
           >
+            {imageProcessing ? (
+              <p className='m-0 p-6 text-(--theme-elevation-700)' role='status'>
+                Processing cropped image…
+              </p>
+            ) : null}
             <EditUpload
-              fileName={selectedFile.name}
-              fileSrc={localPreviewSrc}
+              fileName={selectedFile?.name ?? String(data?.filename ?? 'image')}
+              fileSrc={imageEditorSource}
               initialCrop={uploadEdits?.crop ?? undefined}
-              initialFocalPoint={uploadEdits?.focalPoint ?? { x: 50, y: 50 }}
-              onSave={(edits) => {
-                setModified(true)
-                updateUploadEdits(edits)
-                closeModal('sanity-replacement-edit')
-              }}
+              initialFocalPoint={
+                uploadEdits?.focalPoint ?? {
+                  x: typeof focalX.value === 'number' ? focalX.value : (data?.focalX ?? 50),
+                  y: typeof focalY.value === 'number' ? focalY.value : (data?.focalY ?? 50),
+                }
+              }
+              onSave={(edits) => void saveImageEdits(edits)}
               showCrop={uploadConfig.crop !== false}
               showFocalPoint={Boolean(uploadConfig.focalPoint)}
             />
+            {imageProcessingError ? (
+              <p className='m-0 p-4 text-(--theme-error-500)' role='alert'>
+                {imageProcessingError}
+              </p>
+            ) : null}
           </div>
         </Drawer>
       ) : null}

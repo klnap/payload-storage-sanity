@@ -88,6 +88,13 @@
     justify-content: center;
   }
 
+  .pss-video-poster-editor__crop-selection {
+    position: absolute;
+    border: 2px solid var(--theme-success-500);
+    background: color-mix(in srgb, var(--theme-success-500) 12%, transparent);
+    pointer-events: none;
+  }
+
   .pss-video-poster-editor__canvas {
     display: block;
     width: auto;

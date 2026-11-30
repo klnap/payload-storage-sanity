@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  assertNativeUploadEditsSupported,
   hasUploadEditsOnRequest,
   isCloudStorageUpstreamMetadataUpdate,
   isDefaultFullCrop,
@@ -61,6 +62,25 @@ describe('uploadEdits helpers', () => {
         { docWidth: 600, docHeight: 400 }
       )
     ).toBe(true)
+  })
+
+  test('rejects byte-transforming API edits without Sharp while allowing focal-only edits', () => {
+    const request = (uploadEdits: unknown) => ({ query: { uploadEdits } }) as never
+    expect(() =>
+      assertNativeUploadEditsSupported(
+        request({ crop: { unit: '%', x: 0, y: 0, width: 50, height: 100 } }),
+        false
+      )
+    ).toThrow('require the host application to configure Sharp')
+    expect(() =>
+      assertNativeUploadEditsSupported(request({ focalPoint: { x: 10, y: 20 } }), false)
+    ).not.toThrow()
+    expect(() =>
+      assertNativeUploadEditsSupported(
+        request({ crop: { unit: '%', x: 0, y: 0, width: 50, height: 100 } }),
+        true
+      )
+    ).not.toThrow()
   })
 
   test('isFocalOnlyUploadEdits when query has default crop only', () => {
