@@ -160,6 +160,49 @@
   margin-block-start: 8px;
 }
 
+.pss-asset-edit-upload .pss-editor-crop {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
+.pss-editor-crop > .ReactCrop__child-wrapper,
+.pss-editor-crop-surface {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pss-image-editor-body .edit-upload__crop:has(.pss-editor-crop) {
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+}
+
+.pss-image-editor-body .edit-upload__focal-wrapper:has(> .pss-editor-crop) {
+  width: min(100cqw, calc(100cqh * var(--pss-editor-source-ratio)));
+  height: min(100cqh, calc(100cqw / var(--pss-editor-source-ratio)));
+}
+
+.pss-image-editor-body .edit-upload__focal-wrapper:where(:has(> .pss-editor-crop)) > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pss-asset-edit-upload .edit-upload__draggable-container {
+  z-index: 2;
+}
+
+.pss-editor-crop-options {
+  display: grid;
+  gap: calc(var(--base) * 0.5);
+}
+
 .pss-asset-preview {
   position: relative;
   isolation: isolate;
@@ -388,11 +431,11 @@
 }
 
 @media (max-width: 1024px) {
-  .pss-video-edit .edit-upload__toolWrap {
+  .pss-asset-edit-upload .edit-upload__toolWrap {
     height: auto;
   }
 
-  .pss-video-edit .edit-upload__crop {
+  .pss-asset-edit-upload .edit-upload__crop {
     height: clamp(12rem, 55dvh, 30rem);
     flex-shrink: 0;
   }
@@ -434,18 +477,19 @@
   z-index: 1;
 }
 
-.pss-video-edit .edit-upload__reactCrop,
-.pss-video-edit .ReactCrop__child-wrapper,
-.pss-video-edit .ReactCrop__child-wrapper > img {
+.pss-video-edit .edit-upload__focal-wrapper > img {
+  display: block;
   width: 100%;
   height: 100%;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .pss-video-edit[data-detached-controls="false"] .edit-upload__reactCrop {
   pointer-events: none;
 }
 
-.pss-video-edit[data-detached-controls="false"] .ReactCrop__child-wrapper > img {
+.pss-video-edit[data-detached-controls="false"] .pss-editor-crop-surface {
   clip-path: inset(0 0 min(3.5rem, 100%) 0);
   pointer-events: auto;
 }
@@ -468,10 +512,6 @@
   transform: translateX(-50%);
 }
 
-.pss-video-edit .edit-upload__draggable-container {
-  z-index: 2;
-}
-
 .pss-video-edit[data-preview-ready="false"]
   :is(.edit-upload__reactCrop, .edit-upload__draggable-container) {
   visibility: hidden;
@@ -492,6 +532,7 @@
 
 .pss-video-poster-frame {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
 }
 

@@ -3,6 +3,9 @@ import { PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE } from './constants'
 const strings = {
   uploadBusy: 'Uploading…',
   uploadReplaceFile: 'Replace file',
+  cropAspectRatio: 'Aspect ratio',
+  cropAspectFree: 'Free',
+  cropAspectLock: 'Lock proportions',
   usageType: 'Type',
   usageModel: 'Model',
   usageStatus: 'Status',

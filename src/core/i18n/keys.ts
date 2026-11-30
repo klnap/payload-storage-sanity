@@ -5,6 +5,9 @@ const ns = PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE
 export const SANITY_STORAGE_I18N_KEYS = {
   uploadBusy: `${ns}:uploadBusy`,
   uploadReplaceFile: `${ns}:uploadReplaceFile`,
+  cropAspectRatio: `${ns}:cropAspectRatio`,
+  cropAspectFree: `${ns}:cropAspectFree`,
+  cropAspectLock: `${ns}:cropAspectLock`,
   usageType: `${ns}:usageType`,
   usageModel: `${ns}:usageModel`,
   usageStatus: `${ns}:usageStatus`,

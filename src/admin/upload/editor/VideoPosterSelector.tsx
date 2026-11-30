@@ -116,6 +116,7 @@ function VideoPosterEditor({
   const [hasSelectedFrame, setHasSelectedFrame] = useState(false)
   const [previewHost, setPreviewHost] = useState<HTMLElement | null>(null)
   const [dimensions, setDimensions] = useState<FrameDimensions>()
+  const [editorCrop, setEditorCrop] = useState<UploadEdits['crop']>()
   const [cropImageSrc, setCropImageSrc] = useState<string>()
   const [loadedCropImageSrc, setLoadedCropImageSrc] = useState<string>()
   const [playbackPoster, setPlaybackPoster] = useState<string>()
@@ -135,29 +136,18 @@ function VideoPosterEditor({
     }
   }, [cropImageSrc, currentFrameReady, loadedCropImageSrc])
 
-  const paintPosterPreview = useCallback(() => {
+  useLayoutEffect(() => {
     const source = posterFrameCanvas.current
     const target = posterPreviewRef.current
-    if (!source || !target) return
+    if (!source || !target || !frame || !sidebar || !dimensions) return
 
-    const bounds = previewHost?.getBoundingClientRect()
-    const selection = previewHost
-      ?.querySelector('.ReactCrop__crop-selection')
-      ?.getBoundingClientRect()
-    let left = 0
-    let top = 0
-    let width = source.width
-    let height = source.height
-    if (selection && bounds?.width && bounds.height) {
-      const scaleX = source.width / bounds.width
-      const scaleY = source.height / bounds.height
-      left = Math.max(0, (selection.left - bounds.left) * scaleX)
-      top = Math.max(0, (selection.top - bounds.top) * scaleY)
-      width = Math.min(selection.width * scaleX, source.width - left)
-      height = Math.min(selection.height * scaleY, source.height - top)
-      if (width <= 0 || height <= 0) return
-    }
-
+    const crop = getVideoCrop(editorCrop, dimensions)?.rect
+    const scaleX = source.width / dimensions.width
+    const scaleY = source.height / dimensions.height
+    const left = crop ? crop.left * scaleX : 0
+    const top = crop ? crop.top * scaleY : 0
+    const width = crop ? crop.width * scaleX : source.width
+    const height = crop ? crop.height * scaleY : source.height
     const previewWidth = Math.max(1, Math.round(width))
     const previewHeight = Math.max(1, Math.round(height))
     if (target.width !== previewWidth) target.width = previewWidth
@@ -165,32 +155,7 @@ function VideoPosterEditor({
     target
       .getContext('2d')
       ?.drawImage(source, left, top, width, height, 0, 0, target.width, target.height)
-  }, [previewHost])
-
-  useLayoutEffect(() => {
-    if (frame && sidebar) paintPosterPreview()
-  }, [frame, paintPosterPreview, sidebar])
-
-  useEffect(() => {
-    if (!hasCropImage) return
-    const cropTool = previewHost?.querySelector('.edit-upload__reactCrop')
-    if (!cropTool) return
-
-    // Payload updates the native crop geometry without a public change callback.
-    let repaint = 0
-    const observer = new MutationObserver(() => {
-      if (repaint) return
-      repaint = window.requestAnimationFrame(() => {
-        repaint = 0
-        paintPosterPreview()
-      })
-    })
-    observer.observe(cropTool, { attributeFilter: ['style'], childList: true, subtree: true })
-    return () => {
-      observer.disconnect()
-      window.cancelAnimationFrame(repaint)
-    }
-  }, [hasCropImage, paintPosterPreview, previewHost])
+  }, [dimensions, editorCrop, frame, sidebar])
 
   useEffect(() => {
     setPreviewHost(
@@ -547,6 +512,8 @@ function VideoPosterEditor({
           fileSrc={cropImageSrc ?? EMPTY_FRAME_SRC}
           initialCrop={initialCrop}
           initialFocalPoint={initialFocalPoint}
+          minimumCropSize={2}
+          onCropChange={setEditorCrop}
           onSave={(edits) => void apply(edits)}
           showCrop={hasCropImage}
           showFocalPoint={hasCropImage}
