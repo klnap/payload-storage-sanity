@@ -207,16 +207,7 @@
 }
 
 .pss-editor-focal-inputs .edit-upload__input {
-  display: grid;
   min-width: 0;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: center;
-  gap: calc(var(--base) * 0.35);
-}
-
-.pss-asset-edit-upload .pss-editor-focal-inputs .edit-upload__input > input {
-  min-width: 0;
-  margin-block-start: 0;
 }
 
 .pss-asset-edit-upload .pss-editor-crop {
@@ -279,21 +270,19 @@
 .pss-editor-crop-options {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
-  align-items: center;
+  align-items: end;
   gap: calc(var(--base) * 0.65);
   padding-block-end: calc(var(--base) * 0.65);
 }
 
 .pss-editor-crop-aspect {
-  display: grid;
   min-width: 0;
-  grid-template-columns: minmax(0, max-content) minmax(3.75rem, 1fr);
-  align-items: center;
-  gap: calc(var(--base) * 0.35);
   margin: 0;
 }
 
-.pss-editor-crop-options :is(.field-label, .checkbox-input) {
+.pss-editor-crop-options > .checkbox-input {
+  min-height: calc(var(--base) * 2);
+  align-items: center;
   margin: 0;
 }
 
