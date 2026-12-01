@@ -1,3 +1,6 @@
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { MediaError } from '../../mediaError'
+
 export type SendExternalAssetFile = (
   endpoint: string,
   request: { body: File; headers: Record<string, string> }
@@ -42,7 +45,7 @@ export function createExternalAssetUploadHandler(
       }),
     })
     if (!ticketResponse.ok) {
-      throw new Error(`Upload ticket request failed (${ticketResponse.status}).`)
+      throw new MediaError(K.externalUploadTicketFailed, { status: String(ticketResponse.status) })
     }
     const ticket = (await ticketResponse.json()) as {
       endpoint?: unknown
@@ -55,7 +58,7 @@ export function createExternalAssetUploadHandler(
       ticket.protocolVersion !== options.protocolVersion ||
       typeof ticket.ticket !== 'string'
     ) {
-      throw new Error('Upload ticket response does not match the configured transport.')
+      throw new MediaError(K.externalUploadTicketMismatch)
     }
     const request = {
       headers: { Authorization: `Bearer ${ticket.ticket}`, 'Content-Type': mimeType },
@@ -65,11 +68,13 @@ export function createExternalAssetUploadHandler(
       ? await options.sendFile(options.endpoint, request)
       : await fetcher(options.endpoint, { ...request, method: 'POST', redirect: 'error' })
     if (!uploadResponse.ok) {
-      throw new Error(`External upload failed (${uploadResponse.status}).`)
+      throw new MediaError(K.externalUploadResponseFailed, {
+        status: String(uploadResponse.status),
+      })
     }
     const result = (await uploadResponse.json()) as { receipt?: unknown }
     if (typeof result.receipt !== 'string') {
-      throw new Error('External upload response has no signed receipt.')
+      throw new MediaError(K.externalUploadReceiptMissing)
     }
     const context = {
       sanityUpload: {

@@ -5,6 +5,9 @@ import type { FocalPoint } from 'payload'
 import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { convertToPercentCrop, type PercentCrop } from 'react-image-crop'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { useMediaTranslation } from '../../useMediaTranslation'
+import { AssetPreviewSpinner } from '../preview/AssetPreviewSpinner'
 import { AssetCrop, boundCrop, type CropSource, editorCropPixels, fullCrop } from './AssetCrop'
 import { AssetEditorActions } from './AssetEditorActions'
 import { AssetFocalPoint, keepFocalInBounds } from './AssetFocalPoint'
@@ -16,6 +19,7 @@ export function AssetEditUpload({
   onClose,
   onCropChange,
   posterChanged = false,
+  waitForImage = false,
   ...props
 }: ComponentProps<typeof EditUpload> & {
   canApply?: boolean
@@ -24,9 +28,12 @@ export function AssetEditUpload({
   onClose: () => void
   posterChanged?: boolean
   onCropChange?: (crop: PercentCrop) => void
+  waitForImage?: boolean
 }) {
+  const mt = useMediaTranslation()
   const root = useRef<HTMLDivElement>(null)
   const [header, setHeader] = useState<HTMLElement | null>(null)
+  const [preview, setPreview] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [mounts, setMounts] = useState<{
     surface: HTMLElement
     crop?: HTMLElement
@@ -52,7 +59,7 @@ export function AssetEditUpload({
     cropChanged ||
     posterChanged ||
     (Boolean(props.showFocalPoint) && (focal.x !== initialFocal.x || focal.y !== initialFocal.y))
-  const ready = source?.src === props.fileSrc
+  const ready = source?.src === props.fileSrc && (!waitForImage || preview === 'ready')
 
   useLayoutEffect(() => {
     setHeader(root.current?.querySelector<HTMLElement>('.edit-upload__header') ?? null)
@@ -84,6 +91,16 @@ export function AssetEditUpload({
   return (
     <div
       className='pss-asset-edit-upload'
+      data-preview={waitForImage ? preview : 'ready'}
+      onErrorCapture={({ target }) => {
+        if (
+          waitForImage &&
+          target instanceof HTMLImageElement &&
+          target.getAttribute('src') === props.fileSrc
+        ) {
+          setPreview('failed')
+        }
+      }}
       onLoadCapture={({ target }) => {
         if (!(target instanceof HTMLImageElement) || target.getAttribute('src') !== props.fileSrc) {
           return
@@ -100,6 +117,15 @@ export function AssetEditUpload({
           setCrop(nextCrop)
           onCropChange?.(nextCrop)
         }
+        if (!waitForImage) return
+        void target.decode().then(
+          () => {
+            if (target.isConnected) setPreview('ready')
+          },
+          () => {
+            if (target.isConnected) setPreview('failed')
+          }
+        )
       }}
       ref={root}
       style={
@@ -136,6 +162,15 @@ export function AssetEditUpload({
           }
           surface={mounts.surface}
         />
+      )}
+      {waitForImage && preview !== 'ready' && (
+        <div className='pss-image-editor-placeholder'>
+          {preview === 'loading' ? (
+            <AssetPreviewSpinner label={mt(K.uploadImageLoading)} />
+          ) : (
+            <p role='alert'>{mt(K.uploadImageUnavailable)}</p>
+          )}
+        </div>
       )}
       {header &&
         createPortal(

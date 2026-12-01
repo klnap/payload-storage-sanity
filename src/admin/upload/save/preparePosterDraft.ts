@@ -1,6 +1,8 @@
 import { sha1 } from '@noble/hashes/legacy'
 import { bytesToHex } from '@noble/hashes/utils'
 import { MAX_POSTER_DRAFT_BYTES, type PosterDraft } from '@/core/contracts'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { MediaError } from '../../mediaError'
 
 const videoHashes = new WeakMap<File, Promise<string>>()
 const HASH_CHUNK_BYTES = 1024 * 1024
@@ -13,7 +15,7 @@ async function preparePosterForSave(blob: Blob): Promise<Blob> {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')
   try {
-    if (!context) throw new Error('Could not prepare the poster.')
+    if (!context) throw new MediaError(K.posterPreparationFailed)
     for (const maxEdge of [1280, 960, 640]) {
       const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height))
       canvas.width = Math.max(1, Math.round(bitmap.width * scale))
@@ -24,7 +26,7 @@ async function preparePosterForSave(blob: Blob): Promise<Blob> {
       )
       if (jpeg && jpeg.size <= targetBytes) return jpeg
     }
-    throw new Error('The selected poster is too large.')
+    throw new MediaError(K.posterFileLimit)
   } finally {
     bitmap.close()
   }
@@ -66,19 +68,35 @@ export async function createPosterDraft(
   source: File | string,
   signal?: AbortSignal
 ) {
-  if (blob.size > MAX_POSTER_DRAFT_BYTES) throw new Error('The selected poster is too large.')
+  if (blob.size > MAX_POSTER_DRAFT_BYTES) throw new MediaError(K.posterFileLimit)
   signal?.throwIfAborted()
   const poster = await preparePosterForSave(blob)
   signal?.throwIfAborted()
   const jpeg = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
+    const abort = () => reader.abort()
+    const cleanup = () => signal?.removeEventListener('abort', abort)
     reader.onload = () => {
+      cleanup()
       if (typeof reader.result !== 'string')
-        return reject(new Error('Could not prepare the poster.'))
+        return reject(new MediaError(K.posterPreparationFailed))
       resolve(reader.result.slice(reader.result.indexOf(',') + 1))
     }
-    reader.onerror = () => reject(new Error('Could not prepare the poster.'))
-    reader.readAsDataURL(poster)
+    reader.onerror = () => {
+      cleanup()
+      reject(new MediaError(K.posterPreparationFailed))
+    }
+    reader.onabort = () => {
+      cleanup()
+      reject(signal?.reason ?? new DOMException('Processing cancelled.', 'AbortError'))
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    try {
+      reader.readAsDataURL(poster)
+    } catch (error) {
+      cleanup()
+      reject(error)
+    }
   })
   signal?.throwIfAborted()
   const draft: PosterDraft =

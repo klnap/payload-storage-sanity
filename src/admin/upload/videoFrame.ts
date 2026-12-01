@@ -1,3 +1,6 @@
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { MediaError } from '../mediaError'
+
 const VIDEO_FRAME_TOLERANCE_SECONDS = 0.15
 
 export function drawVideoFrame(
@@ -7,7 +10,7 @@ export function drawVideoFrame(
 ): void {
   const { videoWidth, videoHeight } = video
   if (videoWidth === 0 || videoHeight === 0) {
-    throw new Error('No decoded video frame is available.')
+    throw new MediaError(K.videoFrameUnavailable)
   }
   const scale = Math.min(1, maxEdge / Math.max(videoWidth, videoHeight))
   const width = Math.max(1, Math.round(videoWidth * scale))
@@ -15,7 +18,7 @@ export function drawVideoFrame(
   if (canvas.width !== width) canvas.width = width
   if (canvas.height !== height) canvas.height = height
   const context = canvas.getContext('2d')
-  if (!context) throw new Error('This browser cannot draw the selected frame.')
+  if (!context) throw new MediaError(K.videoFrameDrawFailed)
   context.drawImage(video, 0, 0, width, height)
 }
 
@@ -25,7 +28,7 @@ export async function capturePoster(video: HTMLVideoElement, maxEdge?: number): 
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, 'image/jpeg', 0.92)
   )
-  if (!blob) throw new Error('This browser could not export the selected frame.')
+  if (!blob) throw new MediaError(K.videoFrameExportFailed)
   return blob
 }
 
@@ -46,7 +49,7 @@ function waitForVideo(
       else resolve()
     }
     const onReady = () => finish()
-    const onError = () => finish(new Error('Could not read the video preview.'))
+    const onError = () => finish(new MediaError(K.videoFrameReadFailed))
     const onAbort = () => finish(signal?.reason)
     const timeout = setTimeout(onError, 10_000)
     video.addEventListener(event, onReady)
@@ -89,8 +92,11 @@ async function readLocalVideo<T>(
   }
 }
 
-export function captureFirstVideoFrame(file: File): Promise<Blob> {
-  return readLocalVideo(file, 'loadeddata', (video) => capturePoster(video, 1280))
+export function captureFirstVideoFrame(file: File) {
+  return readLocalVideo(file, 'loadeddata', async (video) => ({
+    frame: await capturePoster(video, 1280),
+    dimensions: { width: video.videoWidth, height: video.videoHeight },
+  }))
 }
 
 export function captureVideoFrameAt(file: File, timestamp: number, signal: AbortSignal) {
@@ -116,10 +122,9 @@ export function captureVideoFrameAt(file: File, timestamp: number, signal: Abort
 }
 
 export function readLocalVideoMetadata(file: File) {
-  return readLocalVideo(file, 'loadedmetadata', (video) => ({
-    width: video.videoWidth || null,
-    height: video.videoHeight || null,
-  }))
+  return readLocalVideo(file, 'loadedmetadata', ({ videoWidth: width, videoHeight: height }) =>
+    width > 0 && height > 0 ? { width, height } : undefined
+  )
 }
 
 export function decodedFrameMatches(

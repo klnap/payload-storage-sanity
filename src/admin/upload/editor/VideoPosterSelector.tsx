@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, Drawer, toast, useTranslation } from '@payloadcms/ui'
+import { Button, Drawer, toast } from '@payloadcms/ui'
 import type { UploadEdits } from 'payload'
 import {
   type ComponentType,
@@ -12,11 +12,9 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  SANITY_STORAGE_I18N_KEYS as K,
-  type SanityStorageTranslateFn,
-  sanityStorageTranslate,
-} from '@/core/i18n'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { MediaError, mediaErrorText } from '../../mediaError'
+import { useMediaTranslation } from '../../useMediaTranslation'
 import { isImageCrop } from '../physicalImageCrop'
 import { AssetPreviewSpinner } from '../preview/AssetPreviewSpinner'
 import { VideoAssetPreview, type VideoPreviewPlayerProps } from '../preview/VideoAssetPreview'
@@ -29,7 +27,6 @@ import {
   frameCaptureMatches,
   isCurrentVideoEvent,
 } from '../videoFrame'
-import { VideoProcessingError } from '../videoOptimization'
 import { AssetEditUpload } from './AssetEditUpload'
 
 type FrameCallback = (now: number, metadata: { mediaTime: number }) => void
@@ -111,7 +108,7 @@ type VideoPosterSelectorProps = {
 
 export function VideoPosterSelector({ slug, ...props }: VideoPosterSelectorProps) {
   return (
-    <Drawer Header={null} slug={slug}>
+    <Drawer className='pss-media-editor-drawer' Header={null} slug={slug}>
       <VideoPosterEditor key={props.src} {...props} slug={slug} />
     </Drawer>
   )
@@ -132,7 +129,7 @@ function VideoPosterEditor({
   slug,
   src,
 }: VideoPosterSelectorProps) {
-  const { t } = useTranslation()
+  const mt = useMediaTranslation()
   const [applyError, setApplyError] = useState<string>()
   const videoRef = useRef<HTMLVideoElement>(null)
   const posterFrameCanvas = useRef<HTMLCanvasElement>(null)
@@ -228,15 +225,18 @@ function VideoPosterEditor({
       invalidate()
       setSeeking(false)
       setFrameFailed(true)
-      toast.error('The video did not load in time. Try again.')
+      toast.error(mt(K.uploadVideoLoadTimeout))
     }, 15_000)
     return () => window.clearTimeout(timer)
-  }, [frame, frameFailed, invalidate, previewHost])
+  }, [frame, frameFailed, invalidate, mt, previewHost])
 
   const waitForSeek = (video: HTMLVideoElement, target: number, request: number) =>
     new Promise<void>((resolve, reject) => {
       let settled = false
-      const timeout = window.setTimeout(() => finish(new Error('Seeking timed out.')), 8000)
+      const timeout = window.setTimeout(
+        () => finish(new MediaError(K.uploadVideoSeekTimeout)),
+        8000
+      )
       const cleanup = () => {
         window.clearTimeout(timeout)
         video.removeEventListener('seeked', onSeeked)
@@ -260,7 +260,7 @@ function VideoPosterEditor({
         video.currentTime = target
         onSeeked()
       } catch {
-        finish(new Error('This video could not seek to that frame.'))
+        finish(new MediaError(K.uploadVideoCannotSeek))
       }
     })
 
@@ -271,7 +271,7 @@ function VideoPosterEditor({
       let frameId: number | undefined
       let animationFrame: number | undefined
       const timeout = window.setTimeout(
-        () => finish(undefined, new Error('Frame decoding timed out.')),
+        () => finish(undefined, new MediaError(K.uploadVideoDecodeTimeout)),
         8000
       )
       const cleanup = () => {
@@ -344,7 +344,7 @@ function VideoPosterEditor({
         !Number.isFinite(mediaTime) ||
         !decodedFrameMatches(target, video.currentTime, mediaTime)
       ) {
-        throw new Error('The decoded frame did not match the selected time.')
+        throw new MediaError(K.uploadVideoFrameMismatch)
       }
       posterFrameCanvas.current ??= document.createElement('canvas')
       const preview = posterFrameCanvas.current
@@ -355,7 +355,7 @@ function VideoPosterEditor({
     } catch (cause) {
       if (request === generation.current && videoRef.current === video) {
         setFrameFailed(true)
-        toast.error(cause instanceof Error ? cause.message : 'Could not decode this frame.')
+        toast.error(mediaErrorText(mt, cause, K.uploadVideoDecodeFailed))
       }
     } finally {
       if (request === generation.current && videoRef.current === video) {
@@ -365,8 +365,6 @@ function VideoPosterEditor({
   }
 
   const canSelectFrame = lastTimestamp > 0 && !applying && !isProcessing
-  const tr = (key: Parameters<typeof sanityStorageTranslate>[1], vars?: Record<string, string>) =>
-    sanityStorageTranslate(t as SanityStorageTranslateFn, key, vars)
   const posterChanged =
     hasSelectedFrame &&
     (!hasPoster || Math.abs(position - Math.min(initialTimestamp, lastTimestamp)) >= 0.005)
@@ -412,11 +410,7 @@ function VideoPosterEditor({
       await onApply(poster, focalPoint ?? initialFocalPoint, edits)
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
-        setApplyError(
-          cause instanceof VideoProcessingError
-            ? tr(cause.key, cause.vars)
-            : tr(K.videoProcessingFailed)
-        )
+        setApplyError(mediaErrorText(mt, cause, K.videoProcessingFailed))
       }
     } finally {
       setApplying(false)
@@ -434,7 +428,7 @@ function VideoPosterEditor({
       size='small'
       type='button'
     >
-      Retry poster preview
+      {mt(K.uploadRetryPosterPreview)}
     </Button>
   )
 
@@ -459,7 +453,7 @@ function VideoPosterEditor({
         !frameFailed &&
         createPortal(
           <div className='pss-video-editor-loading'>
-            <AssetPreviewSpinner label='Loading video preview' />
+            <AssetPreviewSpinner label={mt(K.uploadVideoLoading)} />
           </div>,
           previewHost
         )}
@@ -485,8 +479,8 @@ function VideoPosterEditor({
               setFrameFailed(true)
               toast.error(
                 event.currentTarget.error?.code === 3
-                  ? 'The browser could not decode the video.'
-                  : 'The video could not be loaded from its source.'
+                  ? mt(K.uploadVideoDecodeError)
+                  : mt(K.uploadVideoLoadError)
               )
             }}
             onLoadedMetadata={(event) => {
@@ -559,16 +553,16 @@ function VideoPosterEditor({
         createPortal(
           <section className='edit-upload__groupWrap pss-video-poster-group'>
             <div className='edit-upload__titleWrap'>
-              <h3>Poster Frame</h3>
+              <h3>{mt(K.uploadPosterFrame)}</h3>
             </div>
             {isProcessing && (
               <div className='pss-video-processing__progress'>
                 <span>
                   {progress === undefined
-                    ? tr(K.videoProcessingPreparing)
-                    : tr(K.videoProcessingProgress, { percent: String(progress) })}
+                    ? mt(K.videoProcessingPreparing)
+                    : mt(K.videoProcessingProgress, { percent: String(progress) })}
                 </span>
-                <progress aria-label={tr(K.videoProcessingPreparing)} max={100} value={progress} />
+                <progress aria-label={mt(K.videoProcessingPreparing)} max={100} value={progress} />
                 <Button
                   buttonStyle='secondary'
                   margin={false}
@@ -576,7 +570,7 @@ function VideoPosterEditor({
                   size='small'
                   type='button'
                 >
-                  {tr(K.videoCancelProcessing)}
+                  {mt(K.videoCancelProcessing)}
                 </Button>
               </div>
             )}
@@ -591,14 +585,14 @@ function VideoPosterEditor({
                 hidden={!previewReady}
                 ref={posterPreviewRef}
                 role='img'
-                aria-label='Selected poster frame'
+                aria-label={mt(K.uploadPosterSelectedFrame)}
               />
               {!previewReady &&
-                (retryPosterPreview || <AssetPreviewSpinner label='Loading poster preview' />)}
+                (retryPosterPreview || <AssetPreviewSpinner label={mt(K.uploadPosterLoading)} />)}
             </div>
             <div className='pss-video-poster-timeline'>
               <input
-                aria-label='Poster frame timeline'
+                aria-label={mt(K.uploadPosterTimeline)}
                 className='pss-video-poster-timeline__input'
                 disabled={!canSelectFrame}
                 max={lastTimestamp}

@@ -9,6 +9,10 @@ import {
   type VideoUploadMeasurement,
 } from '@/core/contracts'
 
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { mediaErrorText } from '../../mediaError'
+import { useMediaTranslation } from '../../useMediaTranslation'
+
 export function MediaSavePreparation({
   prepare,
 }: {
@@ -25,6 +29,7 @@ export function MediaSavePreparation({
     | undefined
   >
 }) {
+  const mt = useMediaTranslation()
   const form = useForm()
   const processing = useFormProcessing()
   const { setUploadStatus } = useDocumentInfo()
@@ -47,10 +52,17 @@ export function MediaSavePreparation({
     const createFormData = form.createFormData
     const withMediaPreparation: typeof createFormData = async (overrides, options) => {
       const data = options?.data ?? form.getData()
-      const prepared = await prepare(
-        data.file,
-        Boolean(overrides?.[POSTER_DRAFT_FIELD] ?? data[POSTER_DRAFT_FIELD])
-      )
+      const posterDraft =
+        options?.mergeOverrideData === false ||
+        (overrides && Object.hasOwn(overrides, POSTER_DRAFT_FIELD))
+          ? overrides?.[POSTER_DRAFT_FIELD]
+          : data[POSTER_DRAFT_FIELD]
+      const prepared = await prepare(data.file, Boolean(posterDraft)).catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          throw new DOMException(mt(K.uploadProcessingCancelled), 'AbortError')
+        }
+        throw new Error(mediaErrorText(mt, error, K.videoCropWorkerFailed), { cause: error })
+      })
       if (!prepared) return createFormData(overrides, options)
       const { file, point, poster, measurement } = prepared
       if (file && setUploadStatus) {

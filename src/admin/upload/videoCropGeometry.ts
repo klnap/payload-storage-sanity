@@ -1,3 +1,5 @@
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { MediaError } from '../mediaError'
 export type VideoCropRect = { left: number; top: number; width: number; height: number }
 const MAX_VIDEO_PROCESS_PIXELS = 9_000_000
 
@@ -30,10 +32,10 @@ export function normalizeVideoCrop(
     sourceWidth <= 0 ||
     sourceHeight <= 0
   ) {
-    throw new Error('Video crop dimensions must be finite positive pixel values.')
+    throw new MediaError(K.videoCropInvalidDimensions)
   }
   if (sourceWidth * sourceHeight > MAX_VIDEO_PROCESS_PIXELS) {
-    throw new Error('Video cropping supports source frames up to approximately 4K resolution.')
+    throw new MediaError(K.videoCropSourcePixelLimit)
   }
   const left = Math.floor(crop.left)
   const top = Math.floor(crop.top)
@@ -56,10 +58,10 @@ export function normalizeVideoCrop(
     width < 2 ||
     height < 2
   ) {
-    throw new Error('The selected video crop must be a non-empty rectangle inside the video frame.')
+    throw new MediaError(K.videoCropBounds)
   }
   if (width * height > MAX_VIDEO_PROCESS_PIXELS) {
-    throw new Error('The selected video crop exceeds the browser processing pixel limit.')
+    throw new MediaError(K.videoCropOutputPixelLimit)
   }
   return { left: alignedLeft, top: alignedTop, width, height }
 }

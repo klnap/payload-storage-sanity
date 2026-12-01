@@ -22,10 +22,12 @@ function dimensions(record: Record<string, unknown> | undefined) {
 
 export function resolveVideoDimensions(doc: Record<string, unknown> | null | undefined) {
   const metadata = object(doc?.metadata)
+  const asset = object(object(doc?.sanity)?.asset)
   const posterAsset = object(object(object(doc?.poster)?.sanity)?.asset)
   const known =
     dimensions(doc ?? undefined) ??
     dimensions(metadata) ??
+    dimensions(object(object(asset?.metadata)?.dimensions)) ??
     dimensions(object(object(posterAsset?.metadata)?.dimensions))
   if (known) return known
 

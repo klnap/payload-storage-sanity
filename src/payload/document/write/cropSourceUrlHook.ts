@@ -1,11 +1,12 @@
-import { uploadEditsRequireBytesReupload } from '@/assets/uploadEdits'
 import { APIError, type CollectionBeforeOperationHook } from 'payload'
-
 import { resolvePublicUrl } from '@/assets/delivery'
 import type { SanityMediaDocument } from '@/assets/document'
-import { requestWithoutUploadEdits } from '../uploadContext'
+import { uploadEditsRequireBytesReupload } from '@/assets/uploadEdits'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { mediaRequestText } from '@/core/i18n/translate'
 import { getUploadEditsFromRequest } from '@/payload/lifecycle/update'
 import { getSanityAssetId, getSanityAssetMetadata } from '@/sanity/assets'
+import { requestWithoutUploadEdits } from '../uploadContext'
 
 /** Persists top-level `url` / dimensions before Payload fetches the file for crop (uses `originalDoc`). */
 export function createSanityMediaEnsureCropSourceUrlBeforeOperationHook(options?: {
@@ -44,7 +45,7 @@ export function createSanityMediaEnsureCropSourceUrlBeforeOperationHook(options?
     }
 
     if (edits.sourceAssetId != null && edits.sourceAssetId !== getSanityAssetId(doc)) {
-      throw new APIError('The original image changed. Reload the media and select a new crop.', 409)
+      throw new APIError(mediaRequestText(req, K.imageCropOriginalChanged), 409)
     }
 
     if (

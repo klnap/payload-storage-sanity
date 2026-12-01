@@ -1,10 +1,11 @@
 import { APIError, type PayloadRequest } from 'payload'
-
 import {
   resolveUploadEditsBytesContext,
   type UploadEditsQuery,
   uploadEditsRequireBytesReupload,
 } from '@/assets/uploadEdits'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { mediaRequestText } from '@/core/i18n/translate'
 
 export function getUploadEditsFromRequest(req: PayloadRequest): UploadEditsQuery | undefined {
   const raw = req.query?.uploadEdits
@@ -40,10 +41,7 @@ export function assertNativeUploadEditsSupported(
   } = {}
 ): void {
   if (sharpConfigured || !uploadEditsRequireBytesReuploadFromRequest(req, args)) return
-  throw new APIError(
-    'Payload API crop and resize requests require the host application to configure Sharp. Use the media editor to physically crop images in the browser.',
-    400
-  )
+  throw new APIError(mediaRequestText(req, K.imageCropSharpRequired), 400)
 }
 
 /** Edit-upload save that only updates focal (or noop default crop); must not call Sanity upload. */

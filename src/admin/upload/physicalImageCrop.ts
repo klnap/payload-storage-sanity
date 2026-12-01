@@ -1,3 +1,5 @@
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { MediaError } from '../mediaError'
 export type ImageCrop = {
   unit?: string
   x: number
@@ -88,11 +90,11 @@ export function rasterHeader(bytes: Uint8Array): RasterHeader {
       }
     }
   }
-  throw new Error('The image format could not be safely identified for physical cropping.')
+  throw new MediaError(K.imageCropUnsupportedFormat)
 }
 
 function finite(value: number, label: string): number {
-  if (!Number.isFinite(value)) throw new Error(`Image crop ${label} must be a finite number.`)
+  if (!Number.isFinite(value)) throw new MediaError(K.imageCropNonFinite, { field: label })
   return value
 }
 
@@ -103,15 +105,16 @@ export function resolvePhysicalImageCrop(
   maxPixels = MAX_DECODED_PIXELS
 ): PixelCrop {
   if (!Number.isSafeInteger(sourceWidth) || sourceWidth <= 0) {
-    throw new Error('The source image has invalid pixel dimensions.')
+    throw new MediaError(K.imageCropInvalidDimensions)
   }
   if (!Number.isSafeInteger(sourceHeight) || sourceHeight <= 0) {
-    throw new Error('The source image has invalid pixel dimensions.')
+    throw new MediaError(K.imageCropInvalidDimensions)
   }
 
   const unitScale =
     crop.unit === 'px' ? 1 : crop.unit == null || crop.unit === '%' ? undefined : null
-  if (unitScale === null) throw new Error(`Image crop unit "${crop.unit}" is not supported.`)
+  if (unitScale === null)
+    throw new MediaError(K.imageCropUnsupportedUnit, { unit: crop.unit ?? '' })
 
   const x = finite(crop.x, 'x')
   const y = finite(crop.y, 'y')
@@ -132,11 +135,11 @@ export function resolvePhysicalImageCrop(
     left + pixelWidth > sourceWidth ||
     top + pixelHeight > sourceHeight
   ) {
-    throw new Error('The selected crop must be a non-empty rectangle inside the source image.')
+    throw new MediaError(K.imageCropBounds)
   }
 
   if (pixelWidth * pixelHeight > maxPixels) {
-    throw new Error('This image is too large to crop safely in this browser.')
+    throw new MediaError(K.imageCropPixelLimit)
   }
 
   return { left, top, width: pixelWidth, height: pixelHeight }
@@ -153,13 +156,13 @@ export function remapFocalPointToCrop(
   const scaleX = crop.unit === 'px' ? 100 / (sourceWidth ?? 0) : 1
   const scaleY = crop.unit === 'px' ? 100 / (sourceHeight ?? 0) : 1
   if (crop.unit === 'px' && (!sourceWidth || !sourceHeight)) {
-    throw new Error('Source dimensions are required to remap a pixel crop.')
+    throw new MediaError(K.imageCropMissingDimensions)
   }
   const cropX = crop.x * scaleX
   const cropY = crop.y * scaleY
   const cropWidth = crop.width * scaleX
   const cropHeight = crop.height * scaleY
-  if (cropWidth <= 0 || cropHeight <= 0) throw new Error('The selected crop is invalid.')
+  if (cropWidth <= 0 || cropHeight <= 0) throw new MediaError(K.uploadInvalidCrop)
   return {
     x: Math.min(100, Math.max(0, ((x - cropX) / cropWidth) * 100)),
     y: Math.min(100, Math.max(0, ((y - cropY) / cropHeight) * 100)),
@@ -195,7 +198,7 @@ function canvasBlob(
   if ('convertToBlob' in canvas) return canvas.convertToBlob({ type, quality })
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('Image encoding failed.'))),
+      (blob) => (blob ? resolve(blob) : reject(new MediaError(K.imageCropEncodingFailed))),
       type,
       quality
     )
@@ -214,15 +217,13 @@ export async function createPhysicallyCroppedImage(
 }> {
   if (signal?.aborted) throw new DOMException('Image processing cancelled.', 'AbortError')
   if (source.size > MAX_CROP_SOURCE_BYTES) {
-    throw new Error('This image is too large for browser cropping. The original file is unchanged.')
+    throw new MediaError(K.imageCropFileLimit)
   }
   const header = rasterHeader(
     new Uint8Array(await source.slice(0, Math.min(source.size, 64 * 1024)).arrayBuffer())
   )
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(header.mimeType)) {
-    throw new Error(
-      `Physical cropping does not support ${header.mimeType}. The original file is unchanged.`
-    )
+    throw new MediaError(K.imageCropUnsupportedMime, { mimeType: header.mimeType })
   }
   const declaredMimeType = source.type.toLowerCase()
   if (
@@ -230,16 +231,14 @@ export async function createPhysicallyCroppedImage(
     declaredMimeType !== 'application/octet-stream' &&
     declaredMimeType !== header.mimeType
   ) {
-    throw new Error(
-      'The image content does not match its declared MIME type. The original is unchanged.'
-    )
+    throw new MediaError(K.imageCropMimeMismatch)
   }
   if (
     header.width <= 0 ||
     header.height <= 0 ||
     header.width * header.height > MAX_DECODED_PIXELS
   ) {
-    throw new Error('This image is too large to crop safely in this browser.')
+    throw new MediaError(K.imageCropPixelLimit)
   }
   return renderRasterImage(source, filename, header.mimeType, {
     crop,
@@ -277,13 +276,13 @@ export async function renderRasterImage(
   }
 ) {
   if (typeof createImageBitmap !== 'function') {
-    throw new Error('This browser does not support image preparation. Try another browser.')
+    throw new MediaError(K.imageCropUnsupportedBrowser)
   }
   const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' })
   try {
     if (signal?.aborted) throw new DOMException('Image processing cancelled.', 'AbortError')
     if (bitmap.width * bitmap.height > maxPixels) {
-      throw new Error('This image is too large to crop safely in this browser.')
+      throw new MediaError(K.imageCropPixelLimit)
     }
     if (
       expectedDimensions &&
@@ -303,7 +302,7 @@ export async function renderRasterImage(
             height: dimensions.height,
           })
     const context = canvas.getContext('2d', { colorSpace: 'srgb' })
-    if (!context) throw new Error('This browser could not prepare the cropped image.')
+    if (!context) throw new MediaError(K.imageCropPreparationFailed)
     context.imageSmoothingQuality = 'high'
     context.drawImage(
       bitmap,
@@ -319,7 +318,7 @@ export async function renderRasterImage(
     const blob = await canvasBlob(canvas, mimeType, quality)
     if (signal?.aborted) throw new DOMException('Image processing cancelled.', 'AbortError')
     if (blob.type !== mimeType) {
-      throw new Error(`This browser cannot encode ${mimeType} without changing its format.`)
+      throw new MediaError(K.imageCropUnsupportedEncoder, { mimeType })
     }
     const extension = mimeType === 'image/jpeg' ? 'jpg' : mimeType.slice('image/'.length)
     const stem = filename.replace(/\.[^.]+$/, '') || 'image'

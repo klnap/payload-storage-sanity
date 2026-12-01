@@ -1,8 +1,9 @@
 export type { VideoCropRect } from './videoCropGeometry'
 
 import type { ResolvedVideoOptimization } from '@/core/config/assetOptimization'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { MediaError } from '../mediaError'
 import type { VideoCropRect } from './videoCropGeometry'
-import { VideoProcessingError } from './videoOptimization'
 
 export { normalizeVideoCrop } from './videoCropGeometry'
 
@@ -30,7 +31,7 @@ type WorkerResponse =
       duration: number
       crop?: VideoCropRect
     }
-  | { id: number; type: 'error'; key: VideoProcessingError['key']; vars?: Record<string, string> }
+  | { id: number; type: 'error'; key: MediaError['key']; vars?: Record<string, string> }
 
 export type VideoProcessingResult =
   | { file: File; width: number; height: number; duration: number; crop?: VideoCropRect }
@@ -46,7 +47,7 @@ export function cropVideoFile({
   signal,
 }: CropRequest): Promise<VideoProcessingResult> {
   if (typeof Worker === 'undefined') {
-    return Promise.reject(new Error('This browser does not support isolated video processing.'))
+    return Promise.reject(new MediaError(K.videoCropWorkerUnavailable))
   }
   if (signal?.aborted)
     return Promise.reject(new DOMException('Processing cancelled.', 'AbortError'))
@@ -65,14 +66,12 @@ export function cropVideoFile({
       cleanup()
       if (error) reject(error)
       else if (result) resolve(result)
-      else reject(new Error('Video processing returned no result.'))
+      else reject(new MediaError(K.videoCropMissingResult))
     }
     const abort = () => finish(new DOMException('Processing cancelled.', 'AbortError'))
     signal?.addEventListener('abort', abort, { once: true })
-    worker.onerror = (event) =>
-      finish(new Error(event.message || 'Video processing worker failed.'))
-    worker.onmessageerror = () =>
-      finish(new Error('Video processing returned data the browser could not deserialize.'))
+    worker.onerror = () => finish(new MediaError(K.videoCropWorkerFailed))
+    worker.onmessageerror = () => finish(new MediaError(K.videoCropInvalidWorkerMessage))
     worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
       const message = event.data
       if (!message || message.id !== id) return
@@ -85,7 +84,7 @@ export function cropVideoFile({
       } else if (message.type === 'unchanged') {
         finish(undefined, { size: message.size })
       } else if (message.type === 'error') {
-        finish(new VideoProcessingError(message.key, message.vars))
+        finish(new MediaError(message.key ?? K.videoCropWorkerFailed, message.vars))
       } else {
         if (
           !(message.blob instanceof Blob) ||
@@ -97,7 +96,7 @@ export function cropVideoFile({
           !Number.isFinite(message.duration) ||
           message.duration <= 0
         ) {
-          finish(new Error('Video processing returned invalid output metadata.'))
+          finish(new MediaError(K.videoCropInvalidOutputMetadata))
           return
         }
         const originalName = filename ?? ('name' in source ? source.name : 'video')
@@ -119,7 +118,7 @@ export function cropVideoFile({
         crop.width <= 0 ||
         crop.height <= 0)
     ) {
-      finish(new Error('The selected video crop is invalid.'))
+      finish(new MediaError(K.videoCropInvalidRegion))
       return
     }
     try {
@@ -131,7 +130,7 @@ export function cropVideoFile({
         maxOutputBytes,
       })
     } catch (cause) {
-      finish(cause instanceof Error ? cause : new Error('Could not start video processing.'))
+      finish(cause instanceof Error ? cause : new MediaError(K.videoCropStartFailed))
     }
   })
 }

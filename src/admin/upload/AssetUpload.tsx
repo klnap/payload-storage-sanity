@@ -41,13 +41,11 @@ import type {
 } from '@/core/config/assetOptimization'
 import { POSTER_DRAFT_FIELD, type PosterDraft } from '@/core/contracts'
 import { mediaEndpointPath, payloadApiPath, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
-import {
-  SANITY_STORAGE_I18N_KEYS,
-  type SanityStorageTranslateFn,
-  sanityStorageTranslate,
-} from '@/core/i18n'
+import { SANITY_STORAGE_I18N_KEYS as K, type SanityStorageTranslateFn } from '@/core/i18n'
 import { getSanityAssetFromMedia, getSanityAssetId, getSanityAssetMetadata } from '@/sanity/assets'
 import { isPersistedHttpUrl, isSanityCompatibleHost } from '@/sanity/cdn'
+import { MediaError, mediaErrorText } from '../mediaError'
+import { useMediaTranslation } from '../useMediaTranslation'
 import { resolveVideoDimensions } from '../videoDimensions'
 import { resolveUploadMediaType } from './assetKind'
 import { AssetEditUpload } from './editor/AssetEditUpload'
@@ -79,7 +77,6 @@ import { createUploadProgressSender } from './save/uploadProgress'
 import type { VideoProcessingResult } from './videoCrop'
 import { normalizeVideoCrop } from './videoCropGeometry'
 import { captureFirstVideoFrame, readLocalVideoMetadata } from './videoFrame'
-import { VideoProcessingError } from './videoOptimization'
 import { resolveSanityVideoUrl } from './videoUrl'
 
 type UploadConfig = Exclude<SanitizedCollectionConfig['upload'], undefined | boolean>
@@ -117,7 +114,20 @@ export function canReplaceAssetFile(
   return Boolean(canUpdate) && !hideRemoveFile
 }
 
-export function extractDuplicateMediaId(message: string | undefined): string | undefined {
+const duplicateMediaIdPlaceholder = '__pss_duplicate_media_id__'
+
+export function extractDuplicateMediaId(
+  message: string | undefined,
+  translatedTemplate?: string
+): string | undefined {
+  const marker = translatedTemplate?.split(duplicateMediaIdPlaceholder)
+  if (message && marker?.length === 2) {
+    const [before, after] = marker
+    if (message.startsWith(before) && message.endsWith(after)) {
+      const id = message.slice(before.length, message.length - after.length)
+      if (id) return id
+    }
+  }
   return message?.match(/^This file is already in your media library \(ID ([^)]+)\)\./)?.[1]
 }
 
@@ -227,6 +237,7 @@ export function AssetUpload({
   const { setUploadHandler } = useUploadHandlers()
   const { code } = useLocale()
   const { t } = useTranslation()
+  const mt = useMediaTranslation()
   const { uploadEdits, resetUploadEdits, updateUploadEdits } = useUploadEdits()
   const { formRef, getData, setModified } = useForm()
   const { openModal, closeModal, modalState } = useModal()
@@ -296,21 +307,29 @@ export function AssetUpload({
       !serverURL
     )
       return
+    const upload = createExternalAssetUploadHandler({
+      collection: collectionSlug,
+      documentId: id,
+      endpoint: transportEndpoint,
+      protocolVersion: transportProtocol,
+      sendFile: createUploadProgressSender(t as SanityStorageTranslateFn),
+      ticketURL: `${serverURL.replace(/\/+$/, '')}${payloadApiPath(apiRoute, transportTicketPath)}`,
+    })
     setUploadHandler({
       collectionSlug,
-      handler: createExternalAssetUploadHandler({
-        collection: collectionSlug,
-        documentId: id,
-        endpoint: transportEndpoint,
-        protocolVersion: transportProtocol,
-        sendFile: createUploadProgressSender(t as SanityStorageTranslateFn),
-        ticketURL: `${serverURL.replace(/\/+$/, '')}${payloadApiPath(apiRoute, transportTicketPath)}`,
-      }),
+      handler: async (args) => {
+        try {
+          return await upload(args)
+        } catch (error) {
+          throw new Error(mediaErrorText(mt, error, K.externalUploadFailed), { cause: error })
+        }
+      },
     })
   }, [
     apiRoute,
     collectionSlug,
     id,
+    mt,
     serverURL,
     setUploadHandler,
     t,
@@ -318,7 +337,12 @@ export function AssetUpload({
     transportProtocol,
     transportTicketPath,
   ])
-  const duplicateId = showError ? extractDuplicateMediaId(errorMessage) : undefined
+  const duplicateId = showError
+    ? extractDuplicateMediaId(
+        errorMessage,
+        mt(K.uploadDuplicateBlock, { existingId: duplicateMediaIdPlaceholder })
+      )
+    : undefined
   const selectedFile =
     typeof File !== 'undefined' && fileValue instanceof File ? fileValue : undefined
   const selectedFileRef = useRef(selectedFile)
@@ -365,7 +389,7 @@ export function AssetUpload({
     selectedFile?.name.trim() ||
     (typeof originalFilename === 'string' && originalFilename.trim()) ||
     (typeof data?.filename === 'string' && data.filename.trim()) ||
-    (id == null ? 'asset' : String(id))
+    (id == null ? mt(K.fieldAssetTab) : String(id))
   const imageProcessingSource =
     selectedFile ?? (typeof data?.url === 'string' ? data.url : undefined)
   const imageProcessingSourceRef = useRef(imageProcessingSource)
@@ -595,7 +619,7 @@ export function AssetUpload({
     if (imageProcessingAbort.current) return
     const cropValue = edits.crop
     if (cropValue != null && !isImageCrop(cropValue)) {
-      toast.error('The selected crop is invalid. The original file is unchanged.')
+      toast.error(mt(K.uploadInvalidCropUnchanged))
       return
     }
     const crop = isImageCrop(cropValue) ? cropValue : undefined
@@ -624,7 +648,7 @@ export function AssetUpload({
         !height ||
         (selectedFile ? localDimensions?.src !== localPreviewSrc : !pendingSourceAssetId)
       ) {
-        toast.error('The original image details are missing. Reload the media and try again.')
+        toast.error(mt(K.uploadOriginalImageMissing))
         return
       }
       try {
@@ -660,7 +684,7 @@ export function AssetUpload({
         setModified(true)
         closeModal(imageEditDrawerSlug)
       } catch (cause) {
-        toast.error(cause instanceof Error ? cause.message : 'The selected crop is invalid.')
+        toast.error(mediaErrorText(mt, cause, K.uploadInvalidCrop))
       }
       return
     }
@@ -693,7 +717,7 @@ export function AssetUpload({
         throw new DOMException('Image processing cancelled.', 'AbortError')
       }
       if (!sourceIdentity || imageSourceRef.current !== sourceIdentity) {
-        throw new Error('The image source changed during processing. Select the crop again.')
+        throw new MediaError(K.uploadImageChanged)
       }
       const nextFocal = remapFocalPointToCrop(
         focal,
@@ -710,21 +734,14 @@ export function AssetUpload({
       closeModal(imageEditDrawerSlug)
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') return
-      toast.error(
-        cause instanceof Error
-          ? cause.message
-          : 'Image processing failed. The original file is unchanged.'
-      )
+      toast.error(mediaErrorText(mt, cause, K.uploadImageProcessingFailed))
     } finally {
       if (drawerImageAbort.current === controller) drawerImageAbort.current = undefined
       if (imageProcessingAbort.current === controller) imageProcessingAbort.current = undefined
       setImageProcessing(false)
     }
   }
-  const replaceFileLabel = sanityStorageTranslate(
-    t as SanityStorageTranslateFn,
-    SANITY_STORAGE_I18N_KEYS.uploadReplaceFile
-  )
+  const replaceFileLabel = mt(K.uploadReplaceFile)
   const canReplace = canReplaceAssetFile(docPermissions?.update, uploadConfig.hideRemoveFile)
   const hasPreview = shouldRenderAssetPreview(id, previewSrc, replacingFile)
   const pendingPosterMatchesSource = Boolean(
@@ -754,12 +771,17 @@ export function AssetUpload({
       : persistedPosterSrc
   const videoDimensions = selectedFile ? undefined : resolveVideoDimensions(data)
   const videoMeasurement = measuredVideo?.src === activeVideoSource ? measuredVideo : undefined
+  const storedVideoDuration =
+    selectedFile || replacingFile
+      ? undefined
+      : getSanityAssetMetadata(data as SanityMediaDocument)?.duration
   const videoDetails = isVideo
     ? {
         ...(currentVideoCrop?.result.measurement ??
           videoMeasurement?.dimensions ??
           videoDimensions),
-        duration: currentVideoCrop?.processed.duration ?? videoMeasurement?.duration,
+        duration:
+          currentVideoCrop?.processed.duration ?? videoMeasurement?.duration ?? storedVideoDuration,
       }
     : undefined
 
@@ -770,14 +792,13 @@ export function AssetUpload({
     expectedVideoSource: string
   ) => {
     const generation = ++posterSelectionGeneration.current
-    if (!savePosterWithDocument)
-      throw new Error('Saving posters is unavailable for this collection.')
+    if (!savePosterWithDocument) throw new MediaError(K.uploadPosterUnavailable)
     const { draft, poster } = await createPosterDraft(blob, timestamp, source)
     if (generation !== posterSelectionGeneration.current) {
       throw new DOMException('Poster selection cancelled.', 'AbortError')
     }
     if (activeVideoSourceRef.current !== expectedVideoSource) {
-      throw new Error('The video changed. Select its poster again.')
+      throw new MediaError(K.uploadPosterSourceChanged)
     }
     setPosterDraft(draft)
     setPendingPoster({
@@ -829,8 +850,7 @@ export function AssetUpload({
       if (activeVideoSourceRef.current !== frame.source) {
         throw new DOMException('Processing cancelled.', 'AbortError')
       }
-      if (!processed.file)
-        throw new VideoProcessingError(SANITY_STORAGE_I18N_KEYS.videoProcessingFailed)
+      if (!processed.file) throw new MediaError(K.videoCropMissingResult)
       const result = await prepareCroppedVideo({
         processed,
         sourceWidth: edits.sourceWidth,
@@ -941,10 +961,11 @@ export function AssetUpload({
       preparedImage.current = { source: file, file: result?.file }
       return result
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new Error('Image preparation cancelled. Save to retry.', { cause: error })
-      }
-      throw error
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
+      if (error instanceof MediaError) throw error
+      throw new MediaError(K.imageProcessingError, {
+        reason: error instanceof Error ? error.message : mt(K.uploadImageProcessingFailed),
+      })
     } finally {
       stopTracking?.()
       if (imageProcessingAbort.current === controller) {
@@ -953,8 +974,6 @@ export function AssetUpload({
       }
     }
   }
-  const tr = (key: Parameters<typeof sanityStorageTranslate>[1], vars?: Record<string, string>) =>
-    sanityStorageTranslate(t as SanityStorageTranslateFn, key, vars)
   const documentLinks =
     uploadMediaType === 'file' && id != null && !replacingFile && !selectedFile && data
       ? resolveDocumentLinks(data as SanityMediaDocument, cdnBaseUrl)
@@ -992,16 +1011,12 @@ export function AssetUpload({
         <div className='pss-video-processing__progress' role='status'>
           <span>
             {videoProgress === undefined
-              ? tr(SANITY_STORAGE_I18N_KEYS.videoProcessingPreparing)
-              : tr(SANITY_STORAGE_I18N_KEYS.videoProcessingProgress, {
+              ? mt(K.videoProcessingPreparing)
+              : mt(K.videoProcessingProgress, {
                   percent: String(videoProgress),
                 })}
           </span>
-          <progress
-            aria-label={tr(SANITY_STORAGE_I18N_KEYS.videoProcessingPreparing)}
-            max={100}
-            value={videoProgress}
-          />
+          <progress aria-label={mt(K.videoProcessingPreparing)} max={100} value={videoProgress} />
           <Button
             buttonStyle='secondary'
             margin={false}
@@ -1009,14 +1024,14 @@ export function AssetUpload({
             type='button'
             onClick={() => videoProcessingAbort.current?.abort()}
           >
-            {tr(SANITY_STORAGE_I18N_KEYS.videoCancelProcessing)}
+            {mt(K.videoCancelProcessing)}
           </Button>
         </div>
       )}
       {preparingImageSave && (
         <div className='pss-video-processing__progress' role='status'>
-          <span>{tr(SANITY_STORAGE_I18N_KEYS.imageProcessingPreparing)}</span>
-          <progress aria-label={tr(SANITY_STORAGE_I18N_KEYS.imageProcessingPreparing)} />
+          <span>{mt(K.imageProcessingPreparing)}</span>
+          <progress aria-label={mt(K.imageProcessingPreparing)} />
           <Button
             buttonStyle='secondary'
             margin={false}
@@ -1024,7 +1039,7 @@ export function AssetUpload({
             type='button'
             onClick={() => imageProcessingAbort.current?.abort()}
           >
-            {tr(SANITY_STORAGE_I18N_KEYS.videoCancelProcessing)}
+            {mt(K.videoCancelProcessing)}
           </Button>
         </div>
       )}
@@ -1032,13 +1047,13 @@ export function AssetUpload({
         <MediaSavePreparation
           prepare={async (file, hasPosterDraft) => {
             if (videoProcessingAbort.current || imageProcessingAbort.current)
-              throw new Error('Apply or cancel the media edit before saving.')
+              throw new MediaError(K.uploadVideoCropBusy)
             if (currentVideoCrop) {
               if (
                 activeVideoSourceRef.current !== currentVideoCrop.frame.source ||
                 (selectedFile ? file !== selectedFile : file instanceof File)
               )
-                throw new Error('The video source changed. Apply the edit again.')
+                throw new MediaError(K.uploadVideoCropSourceChanged)
               return currentVideoCrop.result
             }
             if (!(file instanceof File)) return
@@ -1046,70 +1061,47 @@ export function AssetUpload({
             if (kind === 'image') return processUploadImage(file)
             if (kind !== 'video' || !savePosterWithDocument) return
             if (file !== selectedFile) {
-              if (videoOptimization)
-                throw new Error(tr(SANITY_STORAGE_I18N_KEYS.videoProcessingCancelled))
+              if (videoOptimization) throw new DOMException('Processing cancelled.', 'AbortError')
               return
             }
-            try {
-              const optimized = await processUploadVideo(selectedFile)
-              if (optimized) return optimized
-            } catch (error) {
-              if (error instanceof DOMException && error.name === 'AbortError') {
-                throw new Error(tr(SANITY_STORAGE_I18N_KEYS.videoProcessingCancelled))
-              }
-              throw new Error(
-                error instanceof VideoProcessingError
-                  ? tr(error.key, error.vars)
-                  : tr(SANITY_STORAGE_I18N_KEYS.videoProcessingFailed),
-                { cause: error }
-              )
-            }
+            const optimized = await processUploadVideo(selectedFile)
+            if (optimized) return optimized
 
-            const known = videoMeasurement?.dimensions
-            const metadata =
-              known ?? (await readLocalVideoMetadata(selectedFile).catch(() => undefined))
+            let metadata = file === selectedFile ? videoMeasurement?.dimensions : undefined
             let poster: PosterDraft | undefined
-            if (!hasPosterDraft && !pendingPosterMatchesSource) {
+            if (!hasPosterDraft) {
               try {
-                const frame = await captureFirstVideoFrame(selectedFile)
-                const { draft } = await createPosterDraft(frame, 0, selectedFile)
+                const { frame, dimensions } = await captureFirstVideoFrame(file)
+                const { draft } = await createPosterDraft(frame, 0, file)
                 poster = draft
+                metadata = dimensions
               } catch {
-                if (warnedPosterFile.current !== selectedFile) {
-                  warnedPosterFile.current = selectedFile
-                  toast.warning(
-                    sanityStorageTranslate(
-                      t as SanityStorageTranslateFn,
-                      SANITY_STORAGE_I18N_KEYS.videoPosterSkipped
-                    )
-                  )
+                if (warnedPosterFile.current !== file) {
+                  warnedPosterFile.current = file
+                  toast.warning(mt(K.videoPosterSkipped))
                 }
               }
             }
+            metadata ??= await readLocalVideoMetadata(file).catch(() => undefined)
             const sourceHash =
               poster && 'sourceHash' in poster
                 ? poster.sourceHash
-                : metadata && selectedFile.size <= 64 * 1024 * 1024
-                  ? await hashVideoFile(selectedFile).catch(() => undefined)
+                : metadata && file.size <= 64 * 1024 * 1024
+                  ? await hashVideoFile(file).catch(() => undefined)
                   : undefined
             if (selectedFileRef.current !== selectedFile) {
-              throw new Error(tr(SANITY_STORAGE_I18N_KEYS.videoProcessingCancelled))
+              throw new DOMException('Processing cancelled.', 'AbortError')
             }
             return {
               poster,
-              measurement: metadata && { ...metadata, fileSize: selectedFile.size, sourceHash },
+              measurement: metadata && { ...metadata, fileSize: file.size, sourceHash },
             }
           }}
         />
       )}
       {titleInput && (
         <div className='pss-asset-title'>
-          <AssetTitleInput
-            label={sanityStorageTranslate(
-              t as SanityStorageTranslateFn,
-              SANITY_STORAGE_I18N_KEYS.fieldAssetTitleLabel
-            )}
-          />
+          <AssetTitleInput label={mt(K.fieldAssetTitleLabel)} />
         </div>
       )}
       {documentLinks && previewFormat && (
@@ -1128,24 +1120,9 @@ export function AssetUpload({
           <AssetPreviewFrame
             fitViewport
             startAction={
-              (id != null ? canReplace : hasLocalVideoPreview && !uploadConfig.hideRemoveFile) ? (
-                <Button
-                  aria-label={replacingFile && id != null ? 'Revert replacement' : replaceFileLabel}
-                  buttonStyle='icon-label'
-                  icon={replacingFile && id != null ? <RevertReplacementIcon /> : 'x'}
-                  iconStyle='none'
-                  margin={false}
-                  onClick={openFileReplacement}
-                  size='large'
-                  extraButtonProps={{ title: undefined }}
-                  tooltip={replacingFile && id != null ? 'Revert replacement' : replaceFileLabel}
-                />
-              ) : null
-            }
-            endAction={
               activeVideoSource ? (
                 <Button
-                  aria-label='Choose video poster frame'
+                  aria-label={mt(K.uploadEditVideoPoster)}
                   buttonStyle='icon-label'
                   icon='edit'
                   iconStyle='none'
@@ -1153,7 +1130,26 @@ export function AssetUpload({
                   onClick={() => openModal(videoPosterDrawerSlug)}
                   size='large'
                   extraButtonProps={{ title: undefined }}
-                  tooltip='Choose video poster frame'
+                  tooltip={mt(K.uploadEditVideoPoster)}
+                />
+              ) : null
+            }
+            endAction={
+              (id != null ? canReplace : hasLocalVideoPreview && !uploadConfig.hideRemoveFile) ? (
+                <Button
+                  aria-label={
+                    replacingFile && id != null ? mt(K.uploadRevertReplacement) : replaceFileLabel
+                  }
+                  buttonStyle='icon-label'
+                  icon={replacingFile && id != null ? <RevertReplacementIcon /> : 'x'}
+                  iconStyle='none'
+                  margin={false}
+                  onClick={openFileReplacement}
+                  size='large'
+                  extraButtonProps={{ title: undefined }}
+                  tooltip={
+                    replacingFile && id != null ? mt(K.uploadRevertReplacement) : replaceFileLabel
+                  }
                 />
               ) : null
             }
@@ -1171,6 +1167,7 @@ export function AssetUpload({
               }}
               Player={VideoPlayer}
               poster={posterSrc ?? undefined}
+              preload={posterSrc && (currentVideoCrop || videoDimensions) ? 'none' : 'metadata'}
               src={processedVideoSrc ?? activeVideoSource}
             />
           </AssetPreviewFrame>
@@ -1178,10 +1175,10 @@ export function AssetUpload({
           <ImageAssetPreview
             alt={
               localPreviewSrc
-                ? selectedFile?.name || 'Asset preview'
+                ? selectedFile?.name || mt(K.uploadAssetPreview)
                 : resolveLocalizedAlt(data?.alt, { locale: code }) ||
                   data?.filename ||
-                  'Asset preview'
+                  mt(K.uploadAssetPreview)
             }
             height={localPreviewSrc ? undefined : sourceHeight}
             crop={previewCrop}
@@ -1238,13 +1235,12 @@ export function AssetUpload({
           onApply={async (frame, point, edits) => {
             const currentFrameSource = activeVideoSource
             if (frame && (!currentFrameSource || frame.source !== currentFrameSource)) {
-              throw new Error('The video changed. Select its poster again.')
+              throw new MediaError(K.uploadPosterSourceChanged)
             }
-            if (frame && !savePosterWithDocument)
-              throw new Error('Saving posters is unavailable for this collection.')
+            if (frame && !savePosterWithDocument) throw new MediaError(K.uploadPosterUnavailable)
             const source = selectedFile ?? currentVideoAssetId
             if (edits.rect) {
-              if (!frame || !source) throw new Error('The video source is unavailable.')
+              if (!frame || !source) throw new MediaError(K.uploadPosterSourceUnavailable)
               const staged = await stageVideoEdit(
                 edits,
                 {
@@ -1267,7 +1263,7 @@ export function AssetUpload({
                 : undefined
             if (selectedPoster?.blob && currentFrameSource) {
               const posterSource = selectedFile ?? currentVideoAssetId
-              if (!posterSource) throw new Error('The video source is unavailable.')
+              if (!posterSource) throw new MediaError(K.uploadPosterSourceUnavailable)
               await stagePoster(
                 selectedPoster.blob,
                 selectedPoster.timestamp,
@@ -1283,7 +1279,7 @@ export function AssetUpload({
         />
       )}
       {pendingPosterMatchesSource ? (
-        <p className='pss-poster-save-notice'>Poster frame selected. Save to apply it.</p>
+        <p className='pss-poster-save-notice'>{mt(K.uploadPosterPending)}</p>
       ) : null}
       {id != null && !replacingFile && (
         <AssetMetadata
@@ -1305,7 +1301,7 @@ export function AssetUpload({
         {replacingFile && !showPreview && id != null ? (
           <div className='pss-file-replacement-actions'>
             <Button
-              aria-label='Revert replacement'
+              aria-label={mt(K.uploadRevertReplacement)}
               buttonStyle='icon-label'
               icon={<RevertReplacementIcon />}
               iconStyle='none'
@@ -1313,7 +1309,7 @@ export function AssetUpload({
               onClick={openFileReplacement}
               size='medium'
               extraButtonProps={{ title: undefined }}
-              tooltip='Revert replacement'
+              tooltip={mt(K.uploadRevertReplacement)}
               type='button'
             />
           </div>
@@ -1331,11 +1327,11 @@ export function AssetUpload({
         ) : null}
       </div>
       {imageEditorSource ? (
-        <Drawer Header={null} slug={imageEditDrawerSlug}>
+        <Drawer className='pss-media-editor-drawer' Header={null} slug={imageEditDrawerSlug}>
           <div className='pss-image-editor-drawer'>
             {imageProcessing ? (
               <p className='pss-image-editor-status' role='status'>
-                Processing cropped image…
+                {mt(K.uploadImageProcessing)}
               </p>
             ) : null}
             {/* Payload sizes the crop area relative to the editor's parent. */}
@@ -1376,6 +1372,7 @@ export function AssetUpload({
                 onSave={(edits) => void saveImageEdits(edits)}
                 showCrop={uploadConfig.crop !== false}
                 showFocalPoint={Boolean(uploadConfig.focalPoint)}
+                waitForImage
               />
             </div>
           </div>

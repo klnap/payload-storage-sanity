@@ -3,19 +3,6 @@ import {
   VIDEO_BITRATE_REFERENCE,
 } from '@/core/config/assetOptimization'
 
-import type { SANITY_STORAGE_I18N_KEYS } from '@/core/i18n'
-
-type I18nKey = (typeof SANITY_STORAGE_I18N_KEYS)[keyof typeof SANITY_STORAGE_I18N_KEYS]
-
-export class VideoProcessingError extends Error {
-  constructor(
-    readonly key: I18nKey,
-    readonly vars?: Record<string, string>
-  ) {
-    super(key)
-  }
-}
-
 type Policy = Exclude<ResolvedVideoOptimization, false>
 type Dimensions = { width: number; height: number }
 

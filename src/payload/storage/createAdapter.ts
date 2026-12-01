@@ -8,6 +8,8 @@ import { isUnavailableSyncStatus, normalizeSyncStatus } from '@/assets/sync/stat
 import type { SanityMediaFolderOption, SanityMediaFolders, UploadTransport } from '@/core/config'
 import { assertSanityReadyForUpload, classifyMedia } from '@/core/config'
 import type { JsonValue } from '@/core/contracts'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { mediaRequestText } from '@/core/i18n/translate'
 import { verifyServerImageCropUpload } from '@/payload/document/write/serverImageCrop'
 import { sanityMediaAdminFields } from '@/payload/fields'
 import { lockSanityAssetHash, measureUploadBytes } from '@/payload/lifecycle/asset-lock'
@@ -130,7 +132,7 @@ export function createSanityAdapter({
             posterBinding.fileSize !== measured?.size ||
             posterBinding.sourceHash !== measured.hash)
         ) {
-          throw new APIError('The selected poster belongs to a different video.', 409)
+          throw new APIError(mediaRequestText(req, K.posterSaveWrongVideo), 409)
         }
         // Poster retries and delete webhooks synchronize against the same content identity.
         if (measured) await lockSanityAssetHash(req, measured.hash)

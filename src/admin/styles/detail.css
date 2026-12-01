@@ -870,10 +870,6 @@
   overflow-x: auto;
 }
 
-.pss-video-poster-time__field {
-  min-width: 0;
-}
-
 .pss-media-operation-shield {
   position: fixed;
   z-index: 1000;

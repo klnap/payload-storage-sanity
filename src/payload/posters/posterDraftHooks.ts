@@ -8,13 +8,15 @@ import {
 import type { SanityMediaDocument } from '@/assets/document'
 import { hasPosterSignature, matchesPosterTarget, posterUploadFilename } from '@/assets/poster'
 import { MAX_POSTER_DRAFT_BYTES, POSTER_DRAFT_FIELD, type PosterDraft } from '@/core/contracts'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { mediaRequestText } from '@/core/i18n/translate'
 import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
 import { readClientUploadContext } from '@/payload/upload-transport/clientUploadContext'
 import { getSanityAssetFromMedia, getSanityAssetId } from '@/sanity/assets'
 import type { PosterOptions } from './options'
 import { persistPoster, readVideoDocument } from './persistPoster'
-import { assignPosterFolder, uploadPosterImage } from './uploadPosterImage'
 import { bindPosterToVideoUpload } from './uploadBinding'
+import { assignPosterFolder, uploadPosterImage } from './uploadPosterImage'
 
 export function createPosterDraftHooks(options: PosterOptions): {
   prepare: CollectionBeforeChangeHook
@@ -29,9 +31,10 @@ export function createPosterDraftHooks(options: PosterOptions): {
       if (value == null) return data
       delete data[POSTER_DRAFT_FIELD]
       if (!req.user || (operation !== 'create' && operation !== 'update')) {
-        throw new APIError('Not authorized to save a poster.', 403)
+        throw new APIError(mediaRequestText(req, K.posterSaveForbidden), 403)
       }
-      if (typeof value !== 'object') throw new APIError('Invalid poster selection.', 400)
+      if (typeof value !== 'object')
+        throw new APIError(mediaRequestText(req, K.posterSaveInvalidSelection), 400)
       const { jpeg, timestamp, sourceAssetId, fileSize, sourceHash } = value as Record<
         string,
         unknown
@@ -46,10 +49,10 @@ export function createPosterDraftHooks(options: PosterOptions): {
           (typeof sourceHash !== 'string' || !/^[a-f0-9]{40}$/.test(sourceHash))) ||
         timestamp < 0
       )
-        throw new APIError('Invalid poster selection.', 400)
+        throw new APIError(mediaRequestText(req, K.posterSaveInvalidSelection), 400)
       const bytes = Buffer.from(jpeg, 'base64')
       if (bytes.length > limit || !hasPosterSignature('image/jpeg', bytes)) {
-        throw new APIError('The selected poster is not a supported JPEG or is too large.', 400)
+        throw new APIError(mediaRequestText(req, K.posterSaveUnsupportedImage), 400)
       }
       const clientUploadContext = readClientUploadContext(req)
       const hasUpload = Boolean(req.file || clientUploadContext)
@@ -66,7 +69,7 @@ export function createPosterDraftHooks(options: PosterOptions): {
               hasUpload
             ? { fileSize, sourceHash }
             : null
-      if (!binding) throw new APIError('The selected poster belongs to a different video.', 409)
+      if (!binding) throw new APIError(mediaRequestText(req, K.posterSaveWrongVideo), 409)
       if (req.file && !clientUploadContext && 'fileSize' in binding)
         bindPosterToVideoUpload(req, options.collectionSlug, binding)
       pending.set(req, { bytes, draft: { jpeg, timestamp, ...binding } })
@@ -89,16 +92,13 @@ export function createPosterDraftHooks(options: PosterOptions): {
           ? draft.sourceAssetId !== sourceAssetId
           : draft.fileSize !== doc.filesize || draft.sourceHash !== sourceHash)
       )
-        throw new APIError('The selected poster no longer matches this video.', 409)
+        throw new APIError(mediaRequestText(req, K.posterSaveStaleSelection), 409)
       if (!(await lockMediaRow(req, doc.id))) {
-        throw new APIError(
-          'Saving a video poster requires a transaction-capable PostgreSQL adapter.',
-          400
-        )
+        throw new APIError(mediaRequestText(req, K.posterSaveTransactionRequired), 400)
       }
       const current = await readVideoDocument(req, options.collectionSlug, doc.id)
       if (!current || getSanityAssetId(current) !== sourceAssetId) {
-        throw new APIError('The video changed before its poster was saved.', 409)
+        throw new APIError(mediaRequestText(req, K.posterSaveVideoChanged), 409)
       }
       try {
         const asset = await uploadPosterImage(
@@ -126,10 +126,7 @@ export function createPosterDraftHooks(options: PosterOptions): {
           poster: { sanity: { asset }, timestamp: draft.timestamp },
         }
       } catch {
-        throw new APIError(
-          'Could not save the selected poster. Retry Save to keep the selection.',
-          502
-        )
+        throw new APIError(mediaRequestText(req, K.posterSaveFailed), 502)
       }
     },
   }

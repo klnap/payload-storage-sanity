@@ -1,9 +1,11 @@
 import { toast } from '@payloadcms/ui'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
+  type SanityStorageI18nKey,
   type SanityStorageTranslateFn,
   sanityStorageTranslate,
 } from '@/core/i18n'
+import { MediaError } from '../../mediaError'
 import { MEDIA_UPLOAD_TOAST_ID } from '../isAssetUploadBusy'
 import type { SendExternalAssetFile } from './externalAssetUpload'
 
@@ -85,20 +87,15 @@ export function sendUploadWithProgress(
     new Headers(headers).forEach((value, name) => {
       xhr.setRequestHeader(name, value)
     })
-    xhr.onerror = () =>
-      reject(
-        new DOMException(sanityStorageTranslate(t, K.uploadNetworkUnavailable), 'NetworkError')
-      )
-    xhr.onabort = () =>
-      reject(new DOMException(sanityStorageTranslate(t, K.uploadRequestAborted), 'AbortError'))
-    xhr.ontimeout = () =>
-      reject(new DOMException(sanityStorageTranslate(t, K.uploadRequestTimeout), 'TimeoutError'))
+    const uploadError = (key: SanityStorageI18nKey) =>
+      new MediaError(key, undefined, sanityStorageTranslate(t, key))
+    xhr.onerror = () => reject(uploadError(K.uploadNetworkUnavailable))
+    xhr.onabort = () => reject(uploadError(K.uploadRequestAborted))
+    xhr.ontimeout = () => reject(uploadError(K.uploadRequestTimeout))
     xhr.onload = () => {
       // XHR follows redirects. Only accept a receipt returned by the configured URL.
       if (!isPayloadSave && xhr.responseURL !== url.href) {
-        reject(
-          new DOMException(sanityStorageTranslate(t, K.uploadRedirectMismatch), 'NetworkError')
-        )
+        reject(uploadError(K.uploadRedirectMismatch))
         return
       }
       if (!isPayloadSave && xhr.status >= 200 && xhr.status < 300) showSaving()
