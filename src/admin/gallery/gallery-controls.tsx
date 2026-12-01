@@ -60,10 +60,9 @@ export function GalleryControls({
             aria-label={label}
             buttonStyle='none'
             className='pss-gallery-controls__trigger'
-            extraButtonProps={{ 'aria-pressed': value === view, title: undefined }}
+            extraButtonProps={{ 'aria-pressed': value === view, title: label }}
             margin={false}
             onClick={() => onChange(value)}
-            tooltip={label}
             type='button'
           >
             <svg aria-hidden='true' fill='currentColor' height='16' viewBox='0 0 16 16' width='16'>
