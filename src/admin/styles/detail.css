@@ -1,5 +1,7 @@
 /* Payload upload field and editor additions. All rules are scoped to plugin-owned classes. */
 .pss-media-tabs {
+  --pss-media-field-section-padding: calc(var(--base) * 1.5);
+  --pss-media-tab-content-gap: calc(var(--base) * 0.5);
   overflow-anchor: none;
   margin-block-start: calc(var(--base) * 0.5);
   padding-block-start: var(--base);
@@ -11,7 +13,7 @@
 }
 
 .pss-media-tabs .tabs-field__tabs-wrap {
-  margin-block-end: calc(var(--base) * 0.5);
+  margin-block-end: var(--pss-media-tab-content-gap);
 }
 
 .pss-media-tabs .pss-media-alt,
@@ -22,32 +24,37 @@
   border: 0;
 }
 
-.pss-media-tabs .pss-media-localized-field:has(~ .field-type) {
-  margin-block-end: var(--spacing-field, var(--base));
+.pss-media-tabs .pss-media-alt-row > .row__fields {
+  margin-block-end: 0;
 }
 
 .pss-media-tabs
-  .render-fields
+  .tabs-field__content-wrap
+  > .tabs-field__tab
+  > .render-fields
   > :is(
     .pss-media-alt-row,
     .field-type:has(> .field-type__wrap > input[name="alt"]),
     .pss-media-localized-field
-  ):has(~ .field-type) {
-  margin-block-end: var(--spacing-field, var(--base));
-}
+  ) {
+  position: relative;
+  margin-block: 0;
+  padding-block: var(--pss-media-field-section-padding);
 
-.pss-media-tabs
-  .render-fields
-  > :is(
-    .pss-media-alt-row,
-    .field-type:has(> .field-type__wrap > input[name="alt"]),
-    .pss-media-localized-field
-  ):has(~ .field-type)::after {
-  display: block;
-  margin-block-start: var(--spacing-field, var(--base));
-  margin-inline: calc(0px - var(--gutter-h));
-  border-block-start: 1px solid var(--theme-elevation-100);
-  content: "";
+  &:first-child {
+    padding-block-start: calc(
+      var(--pss-media-field-section-padding) -
+      var(--pss-media-tab-content-gap)
+    );
+  }
+
+  &:has(~ .field-type)::after {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: calc(0px - var(--gutter-h));
+    border-block-start: 1px solid var(--theme-elevation-100);
+    content: "";
+  }
 }
 
 .pss-asset-upload {
