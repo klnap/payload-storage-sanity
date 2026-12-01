@@ -556,9 +556,11 @@ function VideoPosterEditor({
         />
       </div>
       {sidebar &&
-        (isProcessing || applyError) &&
         createPortal(
-          <section className='edit-upload__groupWrap pss-video-processing'>
+          <section className='edit-upload__groupWrap pss-video-poster-group'>
+            <div className='edit-upload__titleWrap'>
+              <h3>Poster Frame</h3>
+            </div>
             {isProcessing && (
               <div className='pss-video-processing__progress'>
                 <span>
@@ -583,15 +585,6 @@ function VideoPosterEditor({
                 {applyError}
               </p>
             )}
-          </section>,
-          sidebar
-        )}
-      {sidebar &&
-        createPortal(
-          <section className='edit-upload__groupWrap pss-video-poster-group'>
-            <div className='edit-upload__titleWrap'>
-              <h3>Poster Frame</h3>
-            </div>
             <div className='pss-video-poster-frame'>
               <canvas
                 className='pss-video-poster-preview'
