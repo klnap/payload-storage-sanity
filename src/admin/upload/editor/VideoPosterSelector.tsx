@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { formatBytesForMessage } from '@/core/config/uploadMaxSize'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
   type SanityStorageTranslateFn,
@@ -89,6 +90,7 @@ type VideoPosterSelectorProps = {
   hasPoster: boolean
   isProcessing?: boolean
   initialCompression?: boolean
+  maxOutputBytes?: number
   sourceSize?: number
   initialCrop?: UploadEdits['crop']
   initialFocalPoint: FocalPoint
@@ -117,6 +119,7 @@ function VideoPosterEditor({
   hasPoster,
   isProcessing,
   initialCompression = false,
+  maxOutputBytes,
   sourceSize,
   initialCrop,
   initialFocalPoint,
@@ -359,11 +362,12 @@ function VideoPosterEditor({
   }
 
   const canSelectFrame = lastTimestamp > 0 && !applying && !isProcessing
+  const sizeTarget = Math.min(VIDEO_COMPRESSION_MAX_BYTES, maxOutputBytes ?? Infinity)
   const canCompress =
     dimensions !== undefined &&
     (Math.max(dimensions.width, dimensions.height) > VIDEO_COMPRESSION_MAX_EDGE ||
       sourceSize === undefined ||
-      sourceSize > VIDEO_COMPRESSION_MAX_BYTES)
+      sourceSize > sizeTarget)
   const posterChanged =
     hasSelectedFrame &&
     (!hasPoster || Math.abs(position - Math.min(initialTimestamp, lastTimestamp)) >= 0.005)
@@ -558,7 +562,9 @@ function VideoPosterEditor({
             </div>
             <CheckboxInput
               checked={compress}
-              label={sanityStorageTranslate(t as SanityStorageTranslateFn, K.videoCompress)}
+              label={sanityStorageTranslate(t as SanityStorageTranslateFn, K.videoCompress, {
+                size: formatBytesForMessage(sizeTarget),
+              })}
               onToggle={(event) => setCompress(event.currentTarget.checked)}
               readOnly={applying || isProcessing || (!canCompress && !compress)}
             />

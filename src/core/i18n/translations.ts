@@ -2,7 +2,7 @@ import { PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE } from './constants'
 
 const strings = {
   videoProcessingProgress: 'Compressing video ({{percent}}%)',
-  videoCompress: 'Compress video (up to 1920 px and 25 MiB)',
+  videoCompress: 'Compress video (up to 1920 px and {{size}})',
   videoCompressionTooSmall:
     'This video cannot fit the size target at a usable quality. Keep the original or shorten the video.',
   videoDownloadFailed:
@@ -120,7 +120,7 @@ export const sanityStoragePluginTranslations = {
       uploadRedirectMismatch:
         'Usługa przekierowała żądanie. Sprawdź skonfigurowany adres przesyłania.',
       videoProcessingProgress: 'Kompresowanie wideo ({{percent}}%)',
-      videoCompress: 'Kompresuj wideo (maks. 1920 px i 25 MiB)',
+      videoCompress: 'Kompresuj wideo (maks. 1920 px i {{size}})',
       videoCompressionTooSmall:
         'Film nie zmieści się w limicie przy akceptowalnej jakości. Zachowaj oryginał lub skróć film.',
       videoDownloadFailed:

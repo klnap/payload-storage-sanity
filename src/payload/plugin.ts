@@ -416,6 +416,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
                 ...config.admin?.custom,
                 sanityStorageUpload: {
                   endpoint: uploadTransport.endpoint,
+                  maxSizeBytes: uploadTransport.maxSizeBytes,
                   protocolVersion: uploadTransport.protocolVersion,
                   ticketPath: SANITY_STORAGE_PATHS.uploadTickets,
                 },

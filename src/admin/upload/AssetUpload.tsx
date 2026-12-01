@@ -249,6 +249,7 @@ export function AssetUpload({
   const clientUploadConfig = custom?.sanityStorageUpload as
     | {
         endpoint: string
+        maxSizeBytes?: number
         protocolVersion: number
         ticketPath: string
       }
@@ -769,6 +770,7 @@ export function AssetUpload({
         source: selectedFile ?? { url: new URL(crop.frame.source, window.location.href).href },
         filename: selectedFile?.name || originalFilename || data?.filename || undefined,
         compress: crop.compress,
+        maxOutputBytes: clientUploadConfig?.maxSizeBytes,
         rect: crop.rect,
         sourceWidth: crop.sourceWidth,
         sourceHeight: crop.sourceHeight,
@@ -958,6 +960,7 @@ export function AssetUpload({
           hasPoster={hasCurrentPoster}
           isProcessing={videoProcessing}
           initialCompression={currentVideoCrop?.compress}
+          maxOutputBytes={clientUploadConfig?.maxSizeBytes}
           sourceSize={
             selectedFile?.size ?? (typeof data?.filesize === 'number' ? data.filesize : undefined)
           }

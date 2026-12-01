@@ -7,6 +7,7 @@ export async function prepareCroppedVideo({
   filename,
   rect,
   compress,
+  maxOutputBytes,
   sourceWidth,
   sourceHeight,
   frame,
@@ -18,6 +19,7 @@ export async function prepareCroppedVideo({
   filename?: string
   rect: VideoCropRect
   compress?: boolean
+  maxOutputBytes?: number
   sourceWidth: number
   sourceHeight: number
   frame: { blob: Blob; timestamp: number }
@@ -30,6 +32,7 @@ export async function prepareCroppedVideo({
     filename,
     crop: rect,
     compress,
+    maxOutputBytes,
     signal,
     onProgress,
   })
