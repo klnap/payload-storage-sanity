@@ -17,28 +17,46 @@ export function readCloudflareTransport() {
     throw new Error('SANITY_UPLOAD_SECRET must be at least 32 bytes.')
   }
 
-  const invalidWorkerUrl =
-    'Set SANITY_UPLOAD_WORKER_URL to the local Worker origin, for example http://127.0.0.1:8787.'
-  let transport: ReturnType<typeof cloudflareTransport>
-  try {
-    transport = cloudflareTransport({ workerUrl, secret })
-  } catch {
-    throw new Error(invalidWorkerUrl)
-  }
+  const transport = cloudflareTransport({ workerUrl, secret, maxSizeBytes: 100_000_000 })
   const endpoint = new URL(transport.endpoint)
   if (
-    endpoint.protocol !== 'http:' ||
-    endpoint.hostname !== '127.0.0.1' ||
-    !endpoint.port ||
-    endpoint.port === '0' ||
-    endpoint.username ||
-    endpoint.password ||
-    endpoint.search ||
-    endpoint.hash
+    endpoint.protocol === 'http:' &&
+    (endpoint.hostname !== '127.0.0.1' || !endpoint.port || endpoint.port === '0')
   ) {
-    throw new Error(invalidWorkerUrl)
+    throw new Error('Use an explicit local Worker origin, for example http://127.0.0.1:8787.')
   }
   return transport
+}
+
+export function readSandboxServerURL(transport: ReturnType<typeof readCloudflareTransport>) {
+  const serverURL = process.env.PAYLOAD_SERVER_URL ?? 'http://127.0.0.1:4700'
+  if (!transport) return serverURL
+
+  const url = URL.parse(serverURL)
+  const remoteWorker = new URL(transport.endpoint).protocol === 'https:'
+  if (remoteWorker) {
+    if (!url || url.origin !== serverURL || url.protocol !== 'https:') {
+      throw new Error(
+        'Set PAYLOAD_SERVER_URL to the HTTPS origin reachable by the deployed Worker.'
+      )
+    }
+    const dataset = requiredEnv('SANITY_DATASET')
+    if (/^(production|prod)$/i.test(dataset)) {
+      throw new Error('Use a disposable Sanity dataset for the sandbox with a deployed Worker.')
+    }
+  } else if (
+    !url ||
+    url.origin !== serverURL ||
+    url.protocol !== 'http:' ||
+    url.hostname !== '127.0.0.1' ||
+    !url.port ||
+    url.port === '0'
+  ) {
+    throw new Error(
+      'Set PAYLOAD_SERVER_URL to the local Payload origin, for example http://127.0.0.1:4700.'
+    )
+  }
+  return serverURL
 }
 
 export function requireSanityUploadSettings() {

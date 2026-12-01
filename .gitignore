@@ -16,6 +16,7 @@ blob-report/
 .env
 .env.*
 !.env.example
+!/examples/payload-sandbox/.env.cloudflare.example
 !.env.template
 dist.lock
 dist.stage/

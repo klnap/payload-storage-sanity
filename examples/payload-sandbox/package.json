@@ -5,6 +5,7 @@
   "packageManager": "bun@1.4.5",
   "scripts": {
     "dev": "bun ../../scripts/dev.ts",
+    "dev:cloudflare": "bun ../../scripts/dev.ts --cloudflare-test",
     "dev:local": "next dev --hostname 127.0.0.1 --port ${PAYLOAD_SANITY_PORT:-4700}",
     "build": "next build",
     "start": "next start --hostname 127.0.0.1",

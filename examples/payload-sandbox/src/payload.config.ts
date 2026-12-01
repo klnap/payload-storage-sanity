@@ -4,30 +4,20 @@ import { sanityStorage } from '@klnap/payload-storage-sanity'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
-import { readCloudflareTransport, requiredEnv, requireSanityUploadSettings } from './cloudflareEnv'
+import {
+  readCloudflareTransport,
+  readSandboxServerURL,
+  requiredEnv,
+  requireSanityUploadSettings,
+} from './cloudflareEnv'
 import { Articles } from './collections/Articles'
 import { Media } from './collections/Media'
 import { Users } from './collections/Users'
 import { FrontendPlayground } from './globals/FrontendPlayground'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
-const serverURL = process.env.PAYLOAD_SERVER_URL ?? 'http://127.0.0.1:4700'
 const transport = readCloudflareTransport()
-if (transport) {
-  const url = URL.parse(serverURL)
-  if (
-    !url ||
-    url.origin !== serverURL ||
-    url.protocol !== 'http:' ||
-    url.hostname !== '127.0.0.1' ||
-    !url.port ||
-    url.port === '0'
-  ) {
-    throw new Error(
-      'Set PAYLOAD_SERVER_URL to the local Payload origin, for example http://127.0.0.1:4700.'
-    )
-  }
-}
+const serverURL = readSandboxServerURL(transport)
 const sanity = transport
   ? requireSanityUploadSettings()
   : {

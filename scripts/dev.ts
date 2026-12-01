@@ -6,46 +6,93 @@ import { parseEnv } from 'node:util'
 
 const root = resolve(import.meta.dir, '..')
 const app = resolve(root, 'examples/payload-sandbox')
+const cloudflareTest = process.argv[2] === '--cloudflare-test'
+const compose = [
+  'docker',
+  'compose',
+  '-f',
+  'examples/payload-sandbox/docker-compose.yml',
+  ...(cloudflareTest ? ['--project-name', 'payload-storage-sanity-cloudflare'] : []),
+]
 const appPort = Number(process.env.PAYLOAD_SANITY_PORT ?? 4700)
-const pgPort = Number(process.env.PAYLOAD_SANITY_POSTGRES_PORT ?? 55440)
+const pgPort = Number(cloudflareTest ? 55441 : (process.env.PAYLOAD_SANITY_POSTGRES_PORT ?? 55440))
 if (!Number.isInteger(appPort) || !Number.isInteger(pgPort) || appPort === pgPort) {
   throw new Error(
     'PAYLOAD_SANITY_PORT and PAYLOAD_SANITY_POSTGRES_PORT must be different integer ports.'
   )
 }
 
-const envPath = resolve(app, '.env.local')
-let env: string
-try {
-  env = await readFile(envPath, 'utf8')
-} catch {
-  env = await readFile(resolve(app, '.env.example'), 'utf8')
+const localOrigin = `http://127.0.0.1:${appPort}`
+const databaseURL = `postgres://payload_storage_sanity:payload_storage_sanity@127.0.0.1:${pgPort}/payload_storage_sanity`
+const sandboxEnv = cloudflareTest ? await readCloudflareTestEnv() : await readLocalEnv()
+
+async function readCloudflareTestEnv() {
+  const env = await readFile(resolve(app, '.env.cloudflare.local'), 'utf8').catch(() => {
+    throw new Error(
+      'Create examples/payload-sandbox/.env.cloudflare.local from .env.cloudflare.example.'
+    )
+  })
+  const settings = parseEnv(env)
+  for (const name of [
+    'PAYLOAD_SECRET',
+    'PAYLOAD_SERVER_URL',
+    'SANITY_PROJECT_ID',
+    'SANITY_DATASET',
+    'SANITY_API_TOKEN',
+    'SANITY_UPLOAD_WORKER_URL',
+    'SANITY_UPLOAD_SECRET',
+  ]) {
+    if (!settings[name]?.trim()) {
+      throw new Error(`Set ${name} in examples/payload-sandbox/.env.cloudflare.local.`)
+    }
+  }
+  const payloadOrigin = URL.parse(settings.PAYLOAD_SERVER_URL ?? '')
+  if (
+    payloadOrigin?.protocol !== 'https:' ||
+    payloadOrigin.origin !== settings.PAYLOAD_SERVER_URL
+  ) {
+    throw new Error('Set PAYLOAD_SERVER_URL to the test HTTPS origin in .env.cloudflare.local.')
+  }
+  if (URL.parse(settings.SANITY_UPLOAD_WORKER_URL ?? '')?.protocol !== 'https:') {
+    throw new Error(
+      'Set SANITY_UPLOAD_WORKER_URL to the test Worker HTTPS origin in .env.cloudflare.local.'
+    )
+  }
+  if (/^(production|prod)$/i.test(settings.SANITY_DATASET ?? '')) {
+    throw new Error('Use a disposable Sanity dataset for .env.cloudflare.local.')
+  }
+  return { ...settings, DATABASE_URL: databaseURL }
 }
-const set = (name: string, value: string) => {
-  const line = new RegExp(`^${name}=.*$`, 'm')
-  env = line.test(env)
-    ? env.replace(line, () => `${name}=${value}`)
-    : `${env.trimEnd()}\n${name}=${value}\n`
-}
-if (!/^PAYLOAD_SECRET=(?!replace-this-with)/m.test(env))
-  set('PAYLOAD_SECRET', randomBytes(32).toString('hex'))
-set(
-  'DATABASE_URL',
-  `postgres://payload_storage_sanity:payload_storage_sanity@127.0.0.1:${pgPort}/payload_storage_sanity`
-)
-set('PAYLOAD_SERVER_URL', `http://127.0.0.1:${appPort}`)
-await writeFile(envPath, env, { mode: 0o600 })
-await chmod(envPath, 0o600)
-const sandboxEnv = parseEnv(env)
-for (const name of [
-  'SANITY_PROJECT_ID',
-  'SANITY_DATASET',
-  'SANITY_API_TOKEN',
-  'SANITY_UPLOAD_WORKER_URL',
-  'SANITY_UPLOAD_SECRET',
-]) {
-  const value = process.env[name]
-  if (value !== undefined) sandboxEnv[name] = value
+
+async function readLocalEnv() {
+  const envPath = resolve(app, '.env.local')
+  let env = await readFile(envPath, 'utf8').catch(() =>
+    readFile(resolve(app, '.env.example'), 'utf8')
+  )
+  const set = (name: string, value: string) => {
+    const line = new RegExp(`^${name}=.*$`, 'm')
+    env = line.test(env)
+      ? env.replace(line, () => `${name}=${value}`)
+      : `${env.trimEnd()}\n${name}=${value}\n`
+  }
+  if (!/^PAYLOAD_SECRET=(?!replace-this-with)/m.test(env))
+    set('PAYLOAD_SECRET', randomBytes(32).toString('hex'))
+  set('DATABASE_URL', databaseURL)
+  set('PAYLOAD_SERVER_URL', localOrigin)
+  await writeFile(envPath, env, { mode: 0o600 })
+  await chmod(envPath, 0o600)
+  const settings = parseEnv(env)
+  for (const name of [
+    'SANITY_PROJECT_ID',
+    'SANITY_DATASET',
+    'SANITY_API_TOKEN',
+    'SANITY_UPLOAD_WORKER_URL',
+    'SANITY_UPLOAD_SECRET',
+  ]) {
+    const value = process.env[name]
+    if (value !== undefined) settings[name] = value
+  }
+  return settings
 }
 
 const children: ChildProcess[] = []
@@ -87,24 +134,13 @@ const run = (args: string[], cwd = root) =>
   })
 
 try {
-  await run([
-    'docker',
-    'compose',
-    '-f',
-    'examples/payload-sandbox/docker-compose.yml',
-    'up',
-    '-d',
-    '--wait',
-  ])
+  await run([...compose, 'up', '-d', '--wait'])
   const mediaSchemaMigration = await readFile(
     resolve(root, 'docs/migrations/native-asset-fields.postgres.sql'),
     'utf8'
   )
   await run([
-    'docker',
-    'compose',
-    '-f',
-    'examples/payload-sandbox/docker-compose.yml',
+    ...compose,
     'exec',
     '-T',
     'postgres',
@@ -123,15 +159,20 @@ try {
       'turbo',
       'watch',
       'dev:local',
-      'dev:consumer',
       '--filter=./examples/payload-sandbox',
-      '--filter=payload-storage-sanity-next-consumer',
+      ...(cloudflareTest ? [] : ['dev:consumer', '--filter=payload-storage-sanity-next-consumer']),
       '--ui=tui',
     ],
     root
   )
   console.log(
-    `\nPayload Admin: http://127.0.0.1:${appPort}/admin\nNext.js consumer: http://127.0.0.1:${process.env.NEXT_CONSUMER_PORT ?? '4800'}\nPostgreSQL: 127.0.0.1:${pgPort}\nSanity uploads require SANITY_PROJECT_ID, SANITY_DATASET, and SANITY_API_TOKEN.`
+    [
+      `\nPayload Admin: ${cloudflareTest ? sandboxEnv.PAYLOAD_SERVER_URL : localOrigin}/admin`,
+      ...(cloudflareTest
+        ? []
+        : [`Next.js consumer: http://127.0.0.1:${process.env.NEXT_CONSUMER_PORT ?? '4800'}`]),
+      `PostgreSQL: 127.0.0.1:${pgPort}`,
+    ].join('\n')
   )
 } catch (error) {
   console.error(error)
