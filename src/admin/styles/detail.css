@@ -16,6 +16,19 @@
   margin-block-end: var(--pss-media-tab-content-gap);
 }
 
+.bulk-upload--file-manager__editView .pss-media-tabs {
+  margin-inline: calc(-1 * var(--gutter-h));
+
+  .tabs-field__content-wrap {
+    padding-inline: var(--gutter-h);
+  }
+
+  .tabs-field__tabs::before,
+  .tabs-field__tabs::after {
+    inline-size: var(--gutter-h);
+  }
+}
+
 .pss-media-tabs .pss-media-alt,
 .pss-media-tabs .pss-media-localized-field {
   width: 100%;
@@ -129,6 +142,17 @@
   flex-direction: column;
 }
 
+/* Payload renders its built-in backdrop only for the first drawer. */
+.pss-media-editor-drawer.drawer--nested.drawer--is-open::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: color-mix(in srgb, var(--theme-bg) 75%, transparent);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  content: "";
+}
+
 .pss-image-editor-status {
   flex: none;
   margin: 0;
@@ -143,7 +167,22 @@
 
 .pss-asset-edit-upload {
   --pss-editor-section-padding: clamp(1.25rem, 3.8dvh, calc(var(--base) * 1.75));
+  position: relative;
   height: 100%;
+}
+
+.pss-asset-edit-upload:not([data-preview="ready"]) :is(.edit-upload__toolWrap, .edit-upload__save) {
+  visibility: hidden;
+}
+
+.pss-image-editor-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding: var(--base);
+  pointer-events: none;
+  place-items: center;
+  text-align: center;
 }
 
 .pss-asset-edit-upload
@@ -327,6 +366,10 @@
   padding-inline: calc(var(--base) * 0.5);
 }
 
+.pss-asset-preview__toolbar .btn__icon .stroke {
+  stroke: currentColor;
+}
+
 .pss-asset-preview-body {
   position: relative;
   display: flex;
@@ -392,6 +435,11 @@
 .pss-video-preview {
   position: relative;
   overflow: hidden;
+}
+
+.pss-asset-preview--fit-viewport .pss-asset-preview-body > .pss-video-preview {
+  max-inline-size: 100%;
+  max-block-size: 100%;
 }
 
 /* next-video applies the player class to the video. The theme host also needs a size. */
@@ -658,6 +706,15 @@
   margin-block: 0;
 }
 
+@media (max-width: 768px) {
+  .pss-asset-edit-upload
+    .edit-upload__sidebar
+    > div.edit-upload__groupWrap
+    > .edit-upload__description {
+    display: block;
+  }
+}
+
 @media (min-width: 860px) {
   .pss-asset-edit-upload > .edit-upload {
     display: grid;
@@ -722,7 +779,7 @@
 .pss-file-metadata__item {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--base) * 0.5);
+  gap: calc(var(--base) * 0.3);
 }
 
 .pss-file-metadata__filename {
