@@ -353,6 +353,7 @@ export function applySanityStorageToAssetCollection(
       localPopulate: populateResolved.localPopulate,
       includeImageDetails: populateResolved.includeImageDetails,
       localizedAltGroup,
+      useVideoPosterThumbnail: uploadConfig.adminThumbnail == null,
     })
 
     const mediaUrlFieldAfterRead = createSanityMediaUrlFieldAfterReadHook({ cdnBaseUrl })

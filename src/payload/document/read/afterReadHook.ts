@@ -1,5 +1,8 @@
 import type { CollectionAfterReadHook, CollectionBeforeReadHook } from 'payload'
+import { resolvePublicUrl } from '@/assets/delivery'
 import type { SanityMediaDocument } from '@/assets/document'
+import { isUnavailableSyncStatus } from '@/assets/sync/status'
+import { mediaTypeFromMimeType } from '@/core/asset-kind'
 import { normalizeLocalizedAltGroup } from '@/payload/fields/normalizeAssetAlt'
 import { resolvePopulateRequestLocale } from '@/payload/populate/metadata/resolvePopulateRequestLocale'
 import { applyPopulatePreset } from '@/payload/populate/options/applyPopulatePreset'
@@ -27,6 +30,7 @@ export type CreateSanityMediaAfterReadHookArgs = {
   localPopulate?: boolean
   includeImageDetails?: boolean
   localizedAltGroup?: boolean
+  useVideoPosterThumbnail?: boolean
 }
 
 export function createSanityMediaAfterReadHook(
@@ -76,11 +80,35 @@ export function createSanityMediaAfterReadHook(
       if (populatedAsset != null) return populatedAsset as typeof doc
     }
 
+    let thumbnailURL = hydrated.thumbnailURL
+    if (
+      args.useVideoPosterThumbnail &&
+      mediaTypeFromMimeType(filteredDocument.mimeType) === 'video'
+    ) {
+      // The native upload field uses this image URL even for videos. Only use the
+      // poster exposed by Payload field access, never the private snapshot.
+      const poster = filteredDocument.poster?.sanity?.asset
+      const posterSync = hydrated.sync?.poster
+      const unavailable =
+        isUnavailableSyncStatus(hydrated.sync?.status) ||
+        (posterSync?.assetId === poster?._id && isUnavailableSyncStatus(posterSync?.status))
+      thumbnailURL =
+        !unavailable && poster?._type === 'sanity.imageAsset'
+          ? resolvePublicUrl(
+              { sanity: { asset: poster } },
+              {
+                cdnBaseUrl: args.cdnBaseUrl,
+                transform: { width: 240, fit: 'max', autoFormat: true },
+              }
+            )
+          : null
+    }
+
     return {
       ...sanitizeMediaDocument(filteredDocument),
       ...(args.localizedAltGroup && { alt }),
       url: hydrated.url,
-      thumbnailURL: hydrated.thumbnailURL,
+      thumbnailURL,
     } as typeof doc
   }
 }

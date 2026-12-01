@@ -1,6 +1,7 @@
 /* Generated Payload Next.js integration layout. */
 import config from '@payload-config'
 import '@payloadcms/next/css'
+import './playground.css'
 import type { ServerFunctionClient } from 'payload'
 import { handleServerFunctions, RootLayout } from '@payloadcms/next/layouts'
 import type { ReactNode } from 'react'

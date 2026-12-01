@@ -1,0 +1,13 @@
+.playground-media-field .upload-relationship-details__thumbnail {
+  display: grid;
+  place-items: center;
+  inline-size: calc(var(--base) * 4);
+  block-size: calc(var(--base) * 2.5);
+  min-block-size: 0;
+  padding: calc(var(--base) / 4);
+  background: var(--theme-elevation-100);
+}
+
+.playground-media-field .upload-relationship-details__thumbnail img {
+  object-fit: contain;
+}
