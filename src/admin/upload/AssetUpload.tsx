@@ -935,7 +935,7 @@ export function AssetUpload({
   const processUploadImage = async (file: File) => {
     if (!imageOptimization) return
     if (selectedFileRef.current !== file) {
-      throw new Error('The selected image changed. Save again to prepare the current file.')
+      throw new DOMException('Processing cancelled.', 'AbortError')
     }
     const cached = preparedImage.current
     if (cached?.source === file) return cached.file ? { file: cached.file } : undefined
@@ -956,7 +956,7 @@ export function AssetUpload({
       })
       controller.signal.throwIfAborted()
       if (selectedFileRef.current !== file) {
-        throw new Error('The selected image changed. Save again to prepare the current file.')
+        throw new DOMException('Processing cancelled.', 'AbortError')
       }
       preparedImage.current = { source: file, file: result?.file }
       return result

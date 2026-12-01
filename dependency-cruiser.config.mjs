@@ -131,8 +131,17 @@ const config = {
     {
       name: 'worker-no-node-builtins',
       severity: 'error',
-      from: { path: '^src/(transports/|cloudflare\\.ts$)' },
+      from: { path: '^src/(transports/|cloudflare\\.ts$|admin/upload/.*\\.worker\\.ts$)' },
       to: { dependencyTypes: ['core'] },
+    },
+    {
+      name: 'browser-media-worker-no-ui-or-server-runtime',
+      severity: 'error',
+      from: { path: '^src/admin/upload/.*\\.worker\\.ts$' },
+      to: {
+        dependencyTypesNot: ['type-only'],
+        path: '^src/payload/|(^|/)node_modules/(payload|@payloadcms|react|react-dom|next)(/|$)',
+      },
     },
     ...buildMatrixForbiddenRules(),
   ],
