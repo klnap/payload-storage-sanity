@@ -12,8 +12,6 @@ const strings = {
   editorDiscardChanges: 'Discard changes',
   uploadCopyUrl: 'Copy URL',
   uploadCopyUrlFailed: 'Could not copy the asset URL.',
-  uploadOpenAsset: 'Open asset in a new tab',
-  uploadDownloadAsset: 'Download asset',
   galleryMediaType: 'Media type',
   galleryTypeAll: 'All',
   galleryTypeImages: 'Images',

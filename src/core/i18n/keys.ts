@@ -14,8 +14,6 @@ export const SANITY_STORAGE_I18N_KEYS = {
   editorDiscardChanges: `${ns}:editorDiscardChanges`,
   uploadCopyUrl: `${ns}:uploadCopyUrl`,
   uploadCopyUrlFailed: `${ns}:uploadCopyUrlFailed`,
-  uploadOpenAsset: `${ns}:uploadOpenAsset`,
-  uploadDownloadAsset: `${ns}:uploadDownloadAsset`,
   galleryMediaType: `${ns}:galleryMediaType`,
   galleryTypeAll: `${ns}:galleryTypeAll`,
   galleryTypeImages: `${ns}:galleryTypeImages`,

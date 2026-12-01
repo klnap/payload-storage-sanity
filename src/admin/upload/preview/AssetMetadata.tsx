@@ -1,4 +1,4 @@
-import { Button, CopyIcon, ExternalLinkIcon, toast, useTranslation } from '@payloadcms/ui'
+import { Button, CopyIcon, toast, useTranslation } from '@payloadcms/ui'
 import { formatFilesize } from 'payload/shared'
 import { useState } from 'react'
 import type { SanityMediaDocument } from '@/assets/document'
@@ -8,77 +8,30 @@ import {
   sanityStorageTranslate,
 } from '@/core/i18n'
 import { MetaIcon, type MetaIconName } from '../../file-type/MetaIcon'
-import { safeAssetHref } from './safe-asset-href'
 
-function AssetUrlActions({ url, filename }: { url: string; filename?: string }) {
+function CopyAssetUrl({ url }: { url: string }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState<string>()
-  const href = safeAssetHref(url)
-  const download = href ? new URL(href) : undefined
-  if (download) download.searchParams.set('dl', filename ?? '')
   const copyLabel = sanityStorageTranslate(t as SanityStorageTranslateFn, K.uploadCopyUrl)
-  const openLabel = sanityStorageTranslate(t as SanityStorageTranslateFn, K.uploadOpenAsset)
-  const downloadLabel = sanityStorageTranslate(t as SanityStorageTranslateFn, K.uploadDownloadAsset)
   return (
-    <div className='pss-file-metadata__url-actions'>
-      <Button
-        aria-label={copyLabel}
-        buttonStyle='icon-label'
-        extraButtonProps={{ title: undefined }}
-        icon={<CopyIcon />}
-        iconStyle='none'
-        margin={false}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(url)
-            setCopied(url)
-          } catch {
-            toast.error(
-              sanityStorageTranslate(t as SanityStorageTranslateFn, K.uploadCopyUrlFailed)
-            )
-          }
-        }}
-        size='xsmall'
-        tooltip={copied === url ? t('general:copied') : copyLabel}
-      />
-      {href && download && (
-        <>
-          <Button
-            aria-label={openLabel}
-            buttonStyle='icon-label'
-            el='anchor'
-            extraButtonProps={{ title: undefined }}
-            icon={<ExternalLinkIcon />}
-            iconStyle='none'
-            margin={false}
-            newTab
-            size='xsmall'
-            tooltip={openLabel}
-            url={href}
-          />
-          <Button
-            aria-label={downloadLabel}
-            buttonStyle='icon-label'
-            el='anchor'
-            extraButtonProps={{ download: filename ?? '', title: undefined }}
-            icon={
-              <svg aria-hidden='true' fill='none' viewBox='0 0 24 24'>
-                <path
-                  d='M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4'
-                  stroke='currentColor'
-                  strokeWidth='1.5'
-                />
-              </svg>
-            }
-            iconStyle='none'
-            margin={false}
-            size='xsmall'
-            tooltip={downloadLabel}
-            url={download.href}
-          />
-        </>
-      )}
-    </div>
+    <Button
+      aria-label={copyLabel}
+      buttonStyle='icon-label'
+      className='pss-file-metadata__copy-url'
+      extraButtonProps={{ title: undefined }}
+      icon={<CopyIcon />}
+      iconStyle='none'
+      margin={false}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(url)
+          setCopied(url)
+        } catch {
+          toast.error(sanityStorageTranslate(t as SanityStorageTranslateFn, K.uploadCopyUrlFailed))
+        }
+      }}
+      tooltip={copied === url ? t('general:copied') : copyLabel}
+    />
   )
 }
 
@@ -149,15 +102,8 @@ export function AssetMetadata({
     <div className='pss-asset-metadata'>
       {url ? (
         <div className='pss-file-metadata__url-row'>
-          <a
-            className='pss-file-metadata__url'
-            href={safeAssetHref(url)}
-            rel='noopener noreferrer'
-            target='_blank'
-          >
-            {url}
-          </a>
-          <AssetUrlActions filename={filename} url={url} />
+          <span className='pss-file-metadata__url'>{url}</span>
+          <CopyAssetUrl url={url} />
         </div>
       ) : filename ? (
         <span className='pss-file-metadata__filename'>{filename}</span>
