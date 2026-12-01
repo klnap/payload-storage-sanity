@@ -148,15 +148,17 @@
 }
 
 .pss-asset-editor-close.btn {
+  --btn-icon-size: 3rem;
+  display: inline-grid;
   order: -2;
   width: 3rem;
   height: 3rem;
   flex: none;
+  place-items: center;
 }
 
-.pss-asset-editor-close :where(.btn__icon) svg {
-  width: 1.5rem;
-  height: 1.5rem;
+.pss-asset-editor-close .icon--x .stroke {
+  stroke-width: 1.5;
 }
 
 .pss-asset-edit-upload .edit-upload__header .pss-asset-edit-title {
