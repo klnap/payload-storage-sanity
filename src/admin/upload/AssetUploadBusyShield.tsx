@@ -21,12 +21,14 @@ import {
   VIDEO_CROP_TOAST_CLASS,
 } from './isAssetUploadBusy'
 import { lockPageDuringMediaOperation } from './save/lockPageDuringMediaOperation'
+import { useInternalUploadProgress } from './save/useInternalUploadProgress'
 
 export function MediaUploadBusyShield() {
   const { t } = useTranslation()
   const processing = useFormProcessing()
   const { collectionSlug, uploadStatus } = useDocumentInfo()
   const { uploadEdits } = useUploadEdits()
+  useInternalUploadProgress(t as SanityStorageTranslateFn)
 
   const toastEnabled = Boolean(collectionSlug)
 

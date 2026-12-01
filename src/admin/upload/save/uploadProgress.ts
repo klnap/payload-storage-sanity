@@ -9,59 +9,111 @@ import type { SendExternalAssetFile } from './externalAssetUpload'
 
 export function createUploadProgressSender(t: SanityStorageTranslateFn): SendExternalAssetFile {
   return (endpoint, { body, headers }) =>
-    new Promise((resolve, reject) => {
-      const url = new URL(endpoint, window.location.href)
-      const xhr = new XMLHttpRequest()
-      const submitting = t('general:submitting')
-      const uploading = sanityStorageTranslate(t, K.uploadBusy)
-      let progressToastId: string | number | undefined
-      let lastPercent = -1
+    sendUploadWithProgress(
+      endpoint,
+      {
+        body,
+        headers,
+        method: 'POST',
+      },
+      t
+    )
+}
 
-      const reportProgress = (percent: number) => {
-        if (percent <= lastPercent) return
-        const activeToast = toast
-          .getToasts()
-          .findLast(
-            (item) =>
-              'type' in item &&
-              item.type === 'loading' &&
-              (item.id === progressToastId ||
-                item.id === MEDIA_UPLOAD_TOAST_ID ||
-                (item.promise && (item.title === submitting || item.title === uploading)))
-          )
-        if (!activeToast) return
-        lastPercent = percent
-        progressToastId = activeToast.id
-        toast.loading(sanityStorageTranslate(t, K.uploadProgress, { percent: String(percent) }), {
-          id: progressToastId,
-        })
-      }
+export function sendUploadWithProgress(
+  endpoint: string,
+  {
+    body,
+    headers,
+    method,
+  }: {
+    body: File | FormData
+    headers?: HeadersInit
+    method: string
+  },
+  t: SanityStorageTranslateFn
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(endpoint, window.location.href)
+    const xhr = new XMLHttpRequest()
+    const isPayloadSave = body instanceof FormData
+    const submitting = t('general:submitting')
+    const uploading = sanityStorageTranslate(t, K.uploadBusy)
+    let progressToastId: string | number | undefined
+    let lastPercent = -1
 
-      // Register before open() so upload progress is available across browsers.
-      xhr.upload.onprogress = ({ loaded }) => {
-        if (body.size > 0) reportProgress(Math.min(100, Math.floor((loaded / body.size) * 100)))
+    const reportProgress = (percent: number) => {
+      if (percent <= lastPercent) return
+      const activeToast = toast
+        .getToasts()
+        .findLast(
+          (item) =>
+            'type' in item &&
+            item.type === 'loading' &&
+            (item.id === progressToastId ||
+              item.id === MEDIA_UPLOAD_TOAST_ID ||
+              (item.promise && (item.title === submitting || item.title === uploading)))
+        )
+      if (!activeToast) return
+      lastPercent = percent
+      progressToastId = activeToast.id
+      toast.loading(sanityStorageTranslate(t, K.uploadProgress, { percent: String(percent) }), {
+        id: progressToastId,
+      })
+    }
+
+    // Register before open() so upload progress is available across browsers.
+    const showSaving = () => {
+      if (progressToastId !== undefined) {
+        toast.loading(sanityStorageTranslate(t, K.uploadSaving), { id: progressToastId })
       }
-      xhr.upload.onloadstart = () => reportProgress(0)
-      xhr.upload.onload = () => reportProgress(100)
-      xhr.open('POST', url.href)
-      xhr.responseType = 'json'
-      for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value)
-      const fail = () => reject(new Error('The upload request did not complete.'))
-      xhr.onerror = fail
-      xhr.onabort = fail
-      xhr.ontimeout = fail
-      xhr.onload = () => {
-        // XHR follows redirects. Only accept a receipt returned by the configured URL.
-        if (xhr.responseURL !== url.href) {
-          reject(new Error('The upload endpoint returned an unexpected response URL.'))
-          return
-        }
-        const ok = xhr.status >= 200 && xhr.status < 300
-        if (ok && progressToastId !== undefined) {
-          toast.loading(sanityStorageTranslate(t, K.uploadSaving), { id: progressToastId })
-        }
-        resolve({ ok, status: xhr.status, json: async () => xhr.response as unknown })
+    }
+
+    xhr.upload.onprogress = ({ lengthComputable, loaded, total }) => {
+      if (lengthComputable && total > 0) {
+        reportProgress(Math.min(100, Math.floor((loaded / total) * 100)))
       }
-      xhr.send(body)
+    }
+    xhr.upload.onloadstart = () => reportProgress(0)
+    xhr.upload.onload = () => {
+      reportProgress(100)
+      if (isPayloadSave) showSaving()
+    }
+    xhr.open(method, url.href)
+    xhr.responseType = 'blob'
+    new Headers(headers).forEach((value, name) => {
+      xhr.setRequestHeader(name, value)
     })
+    const fail = () => reject(new Error('The upload request did not complete.'))
+    xhr.onerror = fail
+    xhr.onabort = fail
+    xhr.ontimeout = fail
+    xhr.onload = () => {
+      // XHR follows redirects. Only accept a receipt returned by the configured URL.
+      if (!isPayloadSave && xhr.responseURL !== url.href) {
+        reject(new Error('The upload endpoint returned an unexpected response URL.'))
+        return
+      }
+      if (!isPayloadSave && xhr.status >= 200 && xhr.status < 300) showSaving()
+      try {
+        const responseHeaders = new Headers()
+        for (const line of xhr.getAllResponseHeaders().trim().split(/\r?\n/)) {
+          const separator = line.indexOf(':')
+          if (separator > 0)
+            responseHeaders.append(line.slice(0, separator), line.slice(separator + 1).trim())
+        }
+        const noBody = xhr.status === 204 || xhr.status === 205 || xhr.status === 304
+        const response = new Response(noBody ? null : (xhr.response as Blob), {
+          headers: responseHeaders,
+          status: xhr.status,
+          statusText: xhr.statusText,
+        })
+        Object.defineProperty(response, 'url', { value: xhr.responseURL })
+        resolve(response)
+      } catch (error) {
+        reject(error)
+      }
+    }
+    xhr.send(body)
+  })
 }

@@ -3,7 +3,7 @@ import { PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE } from './constants'
 const strings = {
   uploadBusy: 'Uploading…',
   uploadProgress: 'Upload ({{percent}}%)',
-  uploadSaving: 'Saving asset…',
+  uploadSaving: 'Saving…',
   uploadReplaceFile: 'Replace file',
   cropAspectRatio: 'Aspect ratio preset',
   cropAspectLock: 'Lock proportions',
