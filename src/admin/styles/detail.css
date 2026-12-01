@@ -604,9 +604,8 @@
 .pss-video-poster-frame {
   display: grid;
   box-sizing: border-box;
-  width: min(100%, clamp(9rem, 24dvh, 20rem));
-  aspect-ratio: 1;
-  align-self: center;
+  width: 100%;
+  height: clamp(9rem, 24dvh, 20rem);
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
