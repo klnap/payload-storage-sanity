@@ -9,8 +9,8 @@ native crops. The host app must provide Sharp when it uses those native operatio
 
 | Layer | Responsibility |
 | --- | --- |
-| Browser | Prepares eligible new and replacement Admin images and videos. Physical crops can be prepared locally, along with focal point remapping and the selected video poster. |
-| Payload | Handles access, records, native metadata, uploads or signed finalization, and relationship protection. Managed collections generate no Payload image-size derivatives. |
+| Browser | Prepares eligible new and replacement Admin images and videos. It handles local video crops, poster generation, focal point remapping, and image crop previews. |
+| Payload | Handles access, records, native metadata, uploads or signed finalization, and relationship protection. It also applies a saved-image crop through host Sharp when configured, or the bounded Sanity CDN crop path on supported PostgreSQL setups. Managed collections generate no Payload image-size derivatives. |
 | Sanity | Stores the prepared bytes. The Image CDN serves requested dimensions, crop, quality, and format. |
 | Optional Cloudflare Worker | Streams authorized upload bytes to Sanity. |
 

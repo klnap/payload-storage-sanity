@@ -105,7 +105,7 @@ export function HeroImage({ image }: { image: ImageAsset }) {
 
 ### Native video
 
-`SanityVideo` renders a native `<video>` element from the original Sanity file URL. It accepts the same
+`SanityVideo` renders a native `<video>` element from the stored Sanity file URL. It accepts the same
 canonical `Asset`, validates video and poster URLs internally, and uses the confirmed poster when
 available. In cover mode, both use the document's shared focal coordinates.
 
@@ -127,13 +127,13 @@ export function Hero({ video }: { video: Asset }) {
 }
 ```
 
-The component uses browser playback of the original file. Sanity file assets do not provide adaptive
+The component uses browser playback of the stored file. Sanity file assets do not provide adaptive
 streaming or guarantee that a particular browser can play a codec. `cdnBaseUrl` applies to validated
 Sanity video and poster paths; image transformation parameters are never added to a video URL. This
 component uses native HTML and does not require a video framework.
 
-For framework-independent rendering, `buildSanityVideoUrl()` resolves and validates the original file
-URL. It returns `null` for unsupported or malformed assets:
+For framework-independent rendering, `buildSanityVideoUrl()` resolves and validates the stored video
+file URL. It returns `null` for unsupported or malformed assets:
 
 ```tsx
 import { buildSanityVideoUrl, type Asset } from '@klnap/payload-storage-sanity/consumers'

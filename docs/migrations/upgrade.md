@@ -6,7 +6,7 @@ of their media data and version history before changing production.
 
 ## Update the application
 
-1. Check the [package dependency ranges](../../README.md#requirements-and-limitations)
+1. Check the [package dependency ranges](../../README.md)
    against your Payload app. In populated relationships, replace `MediaAsset` with `Asset`,
    or use the MIME-specific
    `ImageAsset`, `VideoAsset`, `AudioAsset`, and `FileAsset` types when the caller knows the
@@ -24,7 +24,7 @@ of their media data and version history before changing production.
    `/styles/admin-tailwind.css` import with `/styles/admin.css`. Standard integrations load
    the stylesheet automatically. [Public entrypoints](../configuration.md#public-package-entries)
 4. Review the [default optimization policy](../asset-optimization.md). Set `optimization: false`
-   before deployment if new Admin uploads should keep their original bytes by default.
+   before deployment if new Admin uploads should keep the selected image or video bytes unchanged.
 
 ## Preserve data and prepare rollback
 

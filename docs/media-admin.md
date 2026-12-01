@@ -27,8 +27,8 @@ view keeps that view.
 - **Native controls:** Payload's search, filter, and column controls stay around the gallery.
 
 Uploads use Payload's native upload input. Where the collection and user permissions allow it, use
-Payload's bulk upload action to select multiple files (`upload.bulkUpload` controls the action). Use the gallery's media-type menu to
-filter **Images**, **Videos**, **Audio**, or **Files**, or return to **All**. The gallery keeps
+Payload's bulk upload action to select multiple files (`upload.bulkUpload` controls the action).
+Use the gallery's media-type menu to filter **Images**, **Videos**, **Audio**, or **Files**, or return to **All**. The gallery keeps
 Payload's native search and filters available.
 
 The gallery is enabled by default where it applies:
@@ -137,12 +137,12 @@ transformations cannot restore pixels removed by the crop. The previous asset an
 URLs can remain available, so this is not guaranteed secure redaction.
 
 For a saved Sanity image, **Apply Changes** previews the crop from the image already displayed.
-**Save** retrieves the original and applies the crop through Payload Sharp or the PostgreSQL Sanity
+**Save** retrieves the current uncropped asset and applies the crop through Payload Sharp or the PostgreSQL Sanity
 crop path described below. With Sharp and the built-in upload transport, a newly selected file uses
 its local preview until **Save**, when Payload crops the uploaded bytes. Other configurations keep
 browser Canvas processing for newly selected files.
 The local path supports JPEG, PNG, and WebP up to 50 MiB and 50 megapixels, subject to browser
-memory and encoder support. An unsupported crop leaves the original unchanged.
+memory and encoder support. An unsupported crop leaves the current asset unchanged.
 
 The video editor can also physically crop a video in browsers with the required WebCodecs encoders. It
 uses Mediabunny in a lazily-created browser worker, supports local files and CORS-enabled Sanity URLs,
@@ -213,7 +213,7 @@ The editor reads local files directly. For saved videos, the admin player and ed
 authenticated Payload route that streams byte ranges from the configured CDN. The route checks
 read access and the source asset identity. Public video URLs continue to point to the configured CDN.
 
-New posters use the video's original filename as their stem, for example
+New posters use the source video's filename as their stem, for example
 `interview-01_poster.jpg`. Sanity can reuse an existing asset for identical image bytes, in which
 case it keeps that asset's filename.
 

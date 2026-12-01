@@ -163,7 +163,7 @@ PostgreSQL transaction. Bounded retrieval and re-upload let Payload validate the
 reuse its upload hooks. The documented Sanity Assets `/from-url` endpoint is not required. Unsupported
 byte transformations are rejected. Sharp-specific collection upload options
 also fail early when Sharp is not configured. Poster selection and focal edits on existing media
-use their existing paths, as do original uploads when automatic preparation is disabled.
+use their existing paths, as do source uploads when automatic preparation is disabled.
 
 The worker writes Fast Start MP4 into bounded pages up to 100 MB in browser memory,
 limits source frames to approximately 4K resolution, and refuses local source
@@ -459,7 +459,7 @@ operation. Existing reference-scan coverage remains explicitly bounded to
 documented Payload structures.
 
 Physical crop remains distinct from Sanity crop metadata: the active Payload
-record points to a new asset containing cropped pixels. The original asset and
+record points to a new asset containing cropped pixels. The previously stored asset and
 old URL remain; this is not secure redaction or URL revocation. Focal-only
 changes remain metadata-only.
 

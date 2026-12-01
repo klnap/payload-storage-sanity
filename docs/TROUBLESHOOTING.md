@@ -73,4 +73,4 @@ When Payload proxies file delivery, it fetches only compatible Sanity CDN hosts.
 
 ## Raw Node.js import fails
 
-The root, `/consumers`, `/client`, and `/folders` entries import in plain Node.js ESM. `/consumers/next` needs Next.js installed, and `/admin` imports a stylesheet, so it needs Payload's bundler. See [module format](../README.md#requirements-and-limitations).
+The root, `/consumers`, `/client`, and `/folders` entries import in plain Node.js ESM. `/consumers/next` needs Next.js installed, and `/admin` imports a stylesheet, so it needs Payload's bundler. See [module format](../README.md).

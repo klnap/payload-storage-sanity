@@ -1,21 +1,21 @@
 # Asset optimization
 
 In full storage mode, the Payload admin prepares new and replacement images and videos in the
-editor's browser. The stored file is the result of that preparation. Previously saved assets are
-processed only when the editor explicitly transforms them. Audio, documents, and other files keep
-their original bytes.
+editor's browser. The stored file is the result of that preparation, so it may differ from the
+file selected on the user's device. Previously saved assets are processed only when the editor
+explicitly transforms them. Audio, documents, and other files keep the bytes supplied by the caller.
 
 ## Images
 
 In `full` storage mode, new and replacement photos uploaded through the plugin's Payload admin
 are limited to **4096 px on the long edge**. That gives a Full HD-wide container enough pixels for
 a 2× display, with room for responsive gallery and portfolio layouts. The browser preserves
-proportions and keeps images at or below the limit byte for byte. For example, a 6000 × 4000 photo
+proportions and keeps source bytes at or below the limit unchanged. For example, a 6000 × 4000 photo
 becomes 4096 × 2731, and its portrait counterpart becomes 2731 × 4096. An 8000 × 8000 photo becomes
 4096 × 4096.
 
 Override the image limit with `optimization: { image: { maxLongEdge: 6000 } }`. For archives or
-master files, raise the limit or keep originals through the opt-out below.
+master files, raise the limit or disable image preparation through the opt-out below.
 
 **Resizing replaces the full-resolution image for this upload.** The browser encodes the result in
 the same format with quality set to 100% where the encoder accepts a quality setting. For JPEG and
@@ -27,8 +27,8 @@ requested by the frontend. Payload generates no additional image variants for th
 The browser worker prepares supported sRGB JPEG, PNG and WebP files while retaining transparency,
 interpreting JPEG Exif orientation and preserving metadata it can safely carry forward. This includes
 supported JPEG Exif and comment segments and standard PNG text tags such as copyright. The worker
-keeps animated or metadata-bearing supported files within the limit as originals. SVG and GIF always
-retain their original bytes during automatic preparation. Oversized APNG or animated WebP and
+keeps animated or metadata-bearing supported files within the limit byte for byte. SVG and GIF always
+retain the submitted bytes during automatic preparation. Oversized APNG or animated WebP and
 required transformations with unsupported profiles, bit depths, metadata or raster formats fail
 with a diagnostic before upload. For example, a custom ICC profile or embedded preview that cannot
 be kept correctly requires another source or an explicit opt-out. Available decoding and encoding
@@ -44,7 +44,7 @@ through the configured image crop path.
 ## Video
 
 In `full` storage mode, new and replacement video files uploaded through the plugin's Payload admin
-use these defaults. Compliant files keep their original bytes.
+use these defaults. Compliant files keep the submitted bytes unchanged.
 
 | Video option | Default |
 | --- | ---: |
@@ -113,7 +113,7 @@ overhead. The target bitrate is a planning input and cannot guarantee visual qua
 If a compatible video grows during automatic re-encoding, Save reports an error. Crop and codec
 conversion may require a larger output.
 
-A compliant MP4 is kept as-is. The worker copies encoded tracks when a change only requires a new
+A compliant MP4 is kept byte for byte. The worker copies encoded tracks when a change only requires a new
 container or MP4 layout. Fast Start puts the metadata needed to initialize playback ahead of the media
 bytes, helping progressive playback begin earlier. Physical crop and optimization both produce that
 layout. Applying a crop combines it with the configured policy in one pass.
@@ -129,7 +129,7 @@ MP4 or QuickTime MOV can be processed when the actual codec profile is supported
 and device. HDR, Dolby Vision, wide-gamut inputs and HEVC bit depths the browser pipeline cannot safely
 transform require a compatible SDR export. Files can also be rejected if extra tracks cannot be
 preserved, or if the browser lacks a decoder or encoder for a retained track. Codec support and
-hardware availability vary by device. A compliant original can be preserved without a decoder.
+hardware availability vary by device. A policy-compliant source file can be preserved without a decoder.
 [Mediabunny codec support](https://mediabunny.dev/guide/supported-formats-and-codecs) ·
 [Mediabunny MP4 output and Fast Start](https://mediabunny.dev/guide/output-formats)
 
@@ -143,7 +143,7 @@ its encoded bitrate. This is separate from the adaptive streaming available thro
 [Sanity dataset asset types](https://www.sanity.io/docs/content-lake/assets#video-assets)
 
 Automatic preparation applies to new and replacement images and videos in the plugin's Payload
-admin upload. Audio, documents and other files keep their original bytes. REST and Local API calls
+admin upload. Audio, documents and other files keep the bytes supplied by the caller. REST and Local API calls
 upload the file supplied by the caller. Browser processing is a publishing convenience. Server-side
 validation, authorization and upload limits apply independently.
 
