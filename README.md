@@ -15,7 +15,7 @@ Store your assets in Sanity while managing, editing, and organizing them directl
 - **Asset Optimization:** automatic image resizing and video preparation in the browser before upload.
 - **Document Previews:** PDF, TXT, JSON, CSV, XML, and Markdown in the media detail view.
 - **Upload Transports:** internal Payload upload, optional Cloudflare Worker, and custom HTTP transport.
-- **Asset Lifecycle:** reference protection, Payload version restoration, and optional Sanity synchronization.
+- **Asset Lifecycle:** reference protection, safe automatic Sanity cleanup, version restoration, and synchronization.
 - **Storage Monitoring:** project level Sanity storage and bandwidth usage in Payload Admin.
 - **Frontend Integration:** normalized asset types, image and video URL helpers, and React/Next.js components.
 
@@ -68,7 +68,7 @@ See [media management](./docs/media-admin.md) for editor and preview behavior, a
 
 ## Image & Video Editing
 
-The image editor applies a physical crop, with aspect ratio presets and an optional locked ratio. The video editor can crop the frames and choose a poster frame. Both use a focal point; a video's poster shares its root focal coordinates. Cropping produces new media bytes and the Payload record points to the resulting Sanity asset. The previous asset remains in Sanity and its URL can remain available.
+The image editor applies a physical crop, with aspect ratio presets and an optional locked ratio. The video editor can crop the frames and choose a poster frame. Both use a focal point; a video's poster shares its root focal coordinates. Cropping produces new media bytes and the Payload record points to the resulting Sanity asset. After Save commits the change, the previous asset is removed when no Payload version, media row, or Sanity document still references it. A known URL can remain available temporarily through CDN caching.
 
 Browser workflows prepare supported media without requiring Sharp. **Apply Changes** stages crop, focal point, and poster edits in the editor. **Save** persists them with the document and uploads any prepared file. Changing only a poster, focal point, or editorial field does not re-encode the video.
 
@@ -87,7 +87,7 @@ In full storage mode, new and replacement image and video uploads through the Pa
 | Audio                     | Uploaded bytes unchanged                                                         |
 | Documents and other files | Uploaded bytes unchanged                                                         |
 
-The image limit provides up to 2× pixels for a typical Full HD wide image container. Resized images are encoded with quality set to 100%; that setting does not make JPEG or WebP lossless. The video limit keeps a single downloadable MP4 within a common web resolution while limiting storage, transfer, and browser processing cost. Its adaptive bitrate uses 4 Mbps at 30 FPS and 6 Mbps at 60 FPS as Full HD reference points, then scales with the output dimensions and frame rate. Audio is retained by default; required stereo audio conversion targets AAC at 192 kbps. Developers can opt to remove audio. Neither image quality nor a video bitrate target guarantees lossless output.
+The image limit provides up to 2× pixels for a typical Full HD wide image container. Resized images are encoded with quality set to 100%; that setting does not make JPEG or WebP lossless. The video limit keeps a single downloadable MP4 within a common web resolution while limiting storage, transfer, and browser processing cost. Its bitrate target is selected from output resolution and frame rate, using 4 Mbps at Full HD/30 FPS and 6 Mbps at Full HD/60 FPS as reference points. This is bitrate selection for one MP4 file, not adaptive streaming. Audio is retained by default; required stereo audio conversion targets AAC at 192 kbps. Developers can opt to remove audio. Neither image quality nor a video bitrate target guarantees lossless output.
 
 Compatible media keeps its submitted bytes when it already satisfies the policy. Processing does not upscale image dimensions or video frame rate or interpolate frames. Audio and documents are not automatically transformed. Image preparation determines the stored upload; the Sanity Image CDN separately generates responsive image variants on request.
 
@@ -185,7 +185,7 @@ export function ProductMedia({ image, video }: { image: ImageAsset; video: Video
 
 ## Asset Lifecycle & Storage Usage
 
-Payload owns media documents, editorial data, relationships, drafts, and version history. Sanity stores the file bytes. The deletion guard checks supported references, including drafts and historical versions. Replacing or cropping an asset keeps the previous Sanity asset. Restoring a Payload version restores its associated supported asset and poster data. Optional sync endpoints reconcile Payload records with Sanity events.
+Payload owns media documents, editorial data, relationships, drafts, and version history. Sanity stores the file bytes. The deletion guard protects referenced Payload media records, including references in drafts and historical versions. After a successful Payload commit, the plugin deletes an unreferenced Sanity asset when no configured media row, media version, or Sanity document uses it. Shared, externally referenced, historical, and uncertain assets are retained. The retryable cleanup ledger requires PostgreSQL; see the lifecycle guide for recovery and database migration details. Restoring a Payload version restores its associated supported asset and poster data. Optional sync endpoints reconcile Payload records with Sanity events.
 
 The **Sanity Usage** drawer reports project storage and bandwidth for users with the configured Payload access. [Ownership, access, and synchronization](./docs/asset-lifecycle.md) · [Storage Usage configuration](./docs/sanity-usage.md) · [Failure and recovery behavior](./docs/FAILURE_SEMANTICS.md)
 
@@ -201,8 +201,8 @@ The **Sanity Usage** drawer reports project storage and bandwidth for users with
 - [Sharp-free processing](./docs/architecture/sharp-free.md)
 - [Asset lifecycle and security boundaries](./docs/asset-lifecycle.md)
 - [References and deletion protection](./docs/references.md)
+- [Failure semantics and cleanup recovery](./docs/FAILURE_SEMANTICS.md)
 - [Storage Usage](./docs/sanity-usage.md)
-- [Failure semantics](./docs/FAILURE_SEMANTICS.md)
 - [Troubleshooting](./docs/TROUBLESHOOTING.md)
 - [Upgrade guide](./docs/migrations/upgrade.md)
 - [PostgreSQL asset field migration](./docs/migrations/postgres-upgrade.md)
@@ -214,7 +214,7 @@ The **Sanity Usage** drawer reports project storage and bandwidth for users with
 
 ## Compatibility & Limitations
 
-The following ranges are declared in `package.json`. They are dependency compatibility ranges, not a claim that every possible combination has been tested. The repository's consumer fixtures and CI matrix test selected combinations.
+The ranges below are declared in `package.json`; they are not a claim that every combination has been tested. CI checks selected consumer combinations.
 
 | Dependency                                            | Declared range                          |
 | ----------------------------------------------------- | --------------------------------------- |
@@ -226,7 +226,7 @@ The following ranges are declared in `package.json`. They are dependency compati
 | `next-video`                                          | Optional peer, `>=2.8.0 <3`             |
 | `player.style` admin preview                          | Optional peer, `>=0.3.0 <1`             |
 
-The package is ESM only. The optional Next.js consumer requires Next.js. The optional `next-video` preview requires both `next-video` and `player.style`. Browser processing depends on WebCodecs and the selected browser and device codecs. Some HEVC, HDR, Dolby Vision, wide color gamut, or unusual audio and video tracks may not be processable. The repository checks selected combinations in its consumer fixtures. A separate Sharp-free consumer was exercised with Next.js 16.4.5, OpenNext Cloudflare 1.20.19, and Wrangler 4.168.0, using Payload 3.94.1 in a Node environment. This validates package entry boundaries and does not establish that a full Payload application can run in a Worker. Check the [media processing limits](./docs/asset-optimization.md).
+The package is ESM only. The optional Next.js consumer requires Next.js; the `next-video` preview also needs `player.style`. Browser processing requires supported WebCodecs and codecs. HEVC, HDR, Dolby Vision, wide color gamut, and unusual audio/video tracks are not universally processable. Selected consumer combinations are checked in CI. The Sharp-free consumer was exercised with Next.js 16.4.5, OpenNext Cloudflare 1.20.19, Wrangler 4.168.0, and Payload 3.94.1 in Node; that does not establish that a full Payload app runs in a Worker. See [media processing limits](./docs/asset-optimization.md) and [database requirements for deletion](./docs/asset-lifecycle.md#automatic-sanity-asset-cleanup).
 
 Automatic optimization and browser editing run only in the Payload Admin workflow. REST and Local API uploads use the bytes supplied by the caller. Browser processing is not a server-side validation or security boundary. The internal and external transports have separate request and size constraints. Standard Sanity dataset asset URLs are publicly fetchable, and normal video file assets have no adaptive streaming. See [upload transport limits](./docs/upload-transports.md#limits) and [asset access](./docs/asset-lifecycle.md#access-and-cdn-delivery).
 

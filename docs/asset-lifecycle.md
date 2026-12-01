@@ -52,29 +52,88 @@ setting deletes a Sanity asset.
 ## Lifecycle
 
 - **Upload:** uploads the Sanity asset, then creates the Payload media document. If Payload persistence
-  fails after the Sanity upload succeeds, the Sanity asset stays unreferenced.
-- **Replacement:** uploads a new asset and updates the media document. The previous asset is not deleted.
-- **Crop:** uploads the cropped bytes as a new asset and points the media document at it. The uncropped
-  asset stays in Sanity, and its URL may still work. Physical crop is not guaranteed secure redaction.
-- **Video poster:** one active poster and its source timestamp live in the video media document. The
-  poster shares the video's root-level focal point. Replaced poster assets are retained because Sanity
-  assets may be deduplicated or referenced outside Payload; the package cannot prove exclusive
-  ownership and does not perform automatic poster deletion.
-- **Deletion:** deletes the Payload row only. Sanity assets are content-addressed and can be shared, so
-  check other references before any external cleanup.
-- **Sync:** see above. Neither setting deletes a Sanity asset.
+  fails after the Sanity upload succeeds, the new asset can remain unreferenced. Upload response data
+  alone is not evidence that the asset is exclusive: Sanity deduplicates identical content.
+- **Replacement and crop:** the Payload document points to the new Sanity asset. After the Payload
+  transaction commits, the previous asset becomes a cleanup candidate. The same applies to a changed
+  or removed video poster. Focal-point-only, poster timestamp, and editorial metadata updates do not
+  replace the video bytes.
+- **Deletion:** the normal Payload reference guard still blocks deleting a media row referenced by
+  supported Payload documents, drafts, or historical versions. Once the deletion commits, the plugin
+  checks whether the Sanity asset remains in use before deleting it.
+- **Restoration:** a historical media version remains a reference to its file and poster. The plugin
+  retains those Sanity assets so Payload version restoration can continue to use them.
+- **Sync:** `sync.onDeleted` controls the Payload response to an asset already deleted in Sanity. It is
+  separate from Payload-initiated cleanup and never deletes Sanity assets itself.
 
-Replacement and crop do not revoke shared URLs or clear copies in caches, logs, or other systems. The
-package runs no destructive cleanup of Sanity assets, including replaced technical posters. If you need
-cleanup, use a separate operator-managed process that checks Sanity references and shared ownership.
+## Automatic Sanity asset cleanup
+
+`deleteSanityAssets` defaults to `true`. Set it to `false` to disable all automatic physical deletion:
+
+```ts
+sanityStorage({
+  projectId: process.env.SANITY_PROJECT_ID!,
+  dataset: process.env.SANITY_DATASET!,
+  token: process.env.SANITY_API_TOKEN!,
+  deleteSanityAssets: false,
+})
+```
+
+Automatic deletion requires the **PostgreSQL Payload adapter** with its transaction-scoped advisory
+locks. The plugin records cleanup work in a hidden `sanity-storage-asset-cleanup` collection in the
+same Payload transaction as a delete, replacement, crop, or poster change. It runs the Sanity mutation
+only after Payload's database commit succeeds. On adapters without the required transaction support,
+the plugin warns at startup and retains Sanity files. Existing guarded media deletion may independently
+fail closed with `503` when reference locking is unavailable.
+
+Before removing an asset, the cleanup runner takes the shared Sanity content-hash lock, then checks:
+
+1. No configured media collection's current document, draft, or historical version uses the asset as
+   its file or poster.
+2. No document in the configured Sanity project and dataset references the asset. The check reads the
+   raw perspective, including published documents and drafts; the Sanity delete API also rejects a
+   deletion that races with a strong reference.
+3. The asset ID and CDN URL match the configured project and dataset and use a recognized content hash.
+
+The identity is always the full `(projectId, dataset, assetId)` tuple. An already missing asset is an
+idempotent success. A reference found in Payload or Sanity retains the file. A permission, timeout,
+rate-limit, or other mutation failure leaves a durable retry record; the Payload operation reports
+that its database changes committed but Sanity cleanup is pending. An admin can retry pending and
+retained records with `POST /api/sanity-storage/assets/reconcile`. The route uses the default Payload
+admin-auth-collection access policy and returns attempted, deleted, retained, and failed counts. It
+also indicates whether additional records remain for another bounded reconciliation request.
+
+### Dataset ownership requirement
+
+Enable automatic cleanup only when the configured Sanity dataset is dedicated to assets managed by
+this plugin. Sanity's content-hash deduplication means a successful upload can return an asset that
+already existed; it does not prove that the plugin exclusively owns the file. In a shared dataset,
+another application may manage an unreferenced asset by URL or keep references outside Sanity. The
+plugin cannot discover those external uses. Set `deleteSanityAssets: false` for shared datasets or
+when asset ownership is uncertain. Sanity references inside the same dataset are checked and retained,
+but external URLs, databases, backups, logs, and systems are not discoverable.
+
+The built-in Payload reference guard protects media-document relationships; Sanity cleanup separately
+checks asset identity across media rows and versions. Do not disable the reference guard if your content
+must not retain dangling Payload relationships.
+
+The outbox collection is part of the Payload schema. Applications using generated database migrations
+must generate and deploy the migration that creates it before enabling this plugin version. See the
+[PostgreSQL upgrade guide](./migrations/postgres-upgrade.md). No cleanup runs during plugin initialization
+or as a migration, so existing Sanity datasets are not swept.
+
+Deleting a Sanity asset does not immediately purge its CDN cache; a previously known URL can continue
+to resolve temporarily. A Payload database backup alone cannot restore a physically deleted Sanity
+file. Back up or retain Sanity assets under the same disaster-recovery policy as the Payload database.
 
 ## Consistency boundary
 
-Payload and Sanity are separate systems, so no transaction spans both. A failed Payload write can leave
-an unreferenced Sanity asset. A delete in Payload leaves the Sanity asset in place. Webhooks and
-reconcile close most drift, but not instantly. The reference guard covers supported Payload references,
-including drafts and historical versions; it does not inspect arbitrary URLs, Sanity documents, or
-external systems.
+Payload and Sanity are separate systems, so no transaction spans both. The transactional cleanup
+record prevents deleting a Sanity asset before Payload commits. A crash or failed Sanity mutation after
+commit leaves the record available for retry. A successful Sanity deletion followed by a Payload
+outbox-delete failure is also safe to retry because missing assets are treated idempotently. A failed
+Payload write can still leave an unreferenced new Sanity asset. The reference guard and cleanup scans
+cover supported Payload references; they cannot discover arbitrary URLs or external systems.
 
 ## Security
 

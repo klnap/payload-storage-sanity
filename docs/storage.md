@@ -62,8 +62,10 @@ derivatives. Request resized variants with Sanity CDN parameters, through `build
 
 ## Replacement
 
-Uploading a replacement creates a new Sanity asset. Deleting or replacing a media record does not delete
-its Sanity asset. See [asset lifecycle](./asset-lifecycle.md).
+Uploading a replacement creates a new Sanity asset. Once the Payload transaction commits, the former
+Sanity asset is removed only if it is unreferenced and belongs to the configured dedicated dataset.
+See [asset lifecycle](./asset-lifecycle.md) for retention rules, retries, and the `deleteSanityAssets`
+opt-out.
 
 ## Upload deduplication
 

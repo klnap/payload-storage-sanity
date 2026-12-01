@@ -101,10 +101,12 @@ and PRs #22–#44). Source links point to the current module layout.
   `media.folder` records and weak asset references. `createIfNotExists` and
   `setIfMissing` preserve existing folder identity and do not move shared,
   deduplicated assets (`src/sanity/folders/assignSanityAssetFolder.ts`).
-- Payload owns the upload document. Replacing or deleting it does not delete
-  the Sanity asset. Enhanced-editor image cropping prepares a physically
-  cropped browser File for the normal Payload upload lifecycle; focal-only
-  edits update Payload metadata without re-uploading.
+- Payload owns the upload document. Replacement, crop, deletion, and poster
+  changes queue safe Sanity cleanup in the Payload transaction; the asset
+  mutation runs only after commit and only after Payload/Sanity reference
+  checks. Enhanced-editor image cropping prepares a physically cropped browser
+  File for the normal Payload upload lifecycle; focal-only edits update Payload
+  metadata without re-uploading.
 - The package provides justified, grid, and native list views, image/file
   previews, access-filtered references, deletion protection, normalization,
   and Next.js image and native video consumers.
@@ -196,12 +198,11 @@ the internal server-side path unless separately verified. No transport error
 falls back silently.
 
 The optional Sanity deletion webhook can remove Payload rows after confirming an
-asset is absent under a content-hash advisory lock. Internal uploads share that
-lock when this policy is active. Direct HTTP transports finish the remote upload
-before Payload finalization and therefore cannot be fenced by that transaction;
-configuration rejects `upload.transport` together with an active webhook and
-`sync.onDeleted: 'delete'`. External transports remain compatible with the
-default `mark` policy.
+asset is absent under a content-hash advisory lock. This Sanity-to-Payload sync
+policy is distinct from default Payload-to-Sanity cleanup. Internal and external
+transport finalization share asset hash locks; external transfers are rechecked
+after acquiring their Payload transaction lock. Configuration still rejects
+`upload.transport` together with an active webhook and `sync.onDeleted: 'delete'`.
 
 Payload 3.94.1 exposes adapter `clientUploads` and signed receipts. Its cloud
 storage `afterChange` hook deliberately skips `handleUpload` when a file has
@@ -444,11 +445,13 @@ verified in `sanity-plugin-media@6.6.6`'s
 Never tag or hide an ordinary or shared asset merely because it is reused as a
 poster.
 
-Only obsolete plugin-generated posters are candidates for cleanup. Ordinary
-assets are retained. Delete only when exclusive technical ownership, absence
-of Payload draft/version/external references, and race safety are established.
-If cross-system fencing cannot establish those facts, retain the poster and
-report cleanup as unverified; never trade data integrity for cleanup.
+Obsolete posters follow the same cleanup checks as other Sanity assets. The
+configured dataset must be dedicated to assets managed by the plugin because
+Sanity deduplicates content and an upload response is not proof of exclusive
+ownership. Payload current rows, drafts, versions, and Sanity document
+references are checked. External URLs are not discoverable; set
+`deleteSanityAssets: false` for shared datasets or uncertain ownership. Cleanup
+requires PostgreSQL transactions and retains assets whenever its checks fail.
 
 ### Drafts, versions, references, and crop
 
@@ -484,7 +487,7 @@ Payload and Sanity do not share a transaction. Distinguish:
 1. transfer not started;
 2. transfer failed or outcome unknown;
 3. Sanity asset uploaded but Payload document not persisted;
-4. Payload document persisted but optional poster cleanup failed.
+4. Payload document persisted but queued Sanity cleanup failed.
 
 Retries must be idempotent for the same authorized operation. A failed
 finalization must not silently initiate a second transfer. A cleanup failure
@@ -547,8 +550,9 @@ The tracker is authoritative for status and evidence. Completion requires:
 - Video posters are captured from the confirmed frame, stay within the video
   document, share focal coordinates, and are not independently selectable.
 - Technical posters stay out of Payload selection surfaces; optional Sanity
-  tag exclusion filters only proven-exclusive posters. Cleanup deletes only
-  proven-exclusive obsolete posters; uncertain cases retain assets.
+  tag exclusion filters only proven-exclusive posters. Obsolete owned assets
+  now use the transactional cleanup outbox and are deleted only after current,
+  historical, Payload-content, and Sanity references are checked.
 - Admin UI features are implemented in source. UI rendering, visual behavior,
   layout, themes, and interactions are intentionally not tested by project
   policy and are not release-readiness blockers.
@@ -566,7 +570,7 @@ The tracker is authoritative for status and evidence. Completion requires:
 | Keep Payload as the only media-document authority. | Create plugin-owned video/poster documents. | Avoids duplicate editorial/access/version models; verify one Payload document per video and native relationship behavior. |
 | Keep Sanity as byte storage and CDN; Cloudflare only transfers bytes. | Store in R2/Stream or serve through Worker. | Meets product boundary without a second mandatory storage/CDN; verify resulting asset ID and URL remain Sanity-owned. |
 | Use one category classifier and separate capabilities/roles. | Infer category independently in each UI and transport. | Prevents inconsistent file behavior; table-driven tests must cover supported, ambiguous, and unknown formats. |
-| Keep poster inside video media representation and retain uncertain assets. | Ordinary image document or eager cleanup after replacement. | Avoids selectable orphan posters and unsafe deletion; test drafts, versions, deduplication, shared references, and concurrent replacement. |
+| Keep poster inside video media representation and clean up only verified, unreferenced assets after commit. | Ordinary image document or eager cleanup during the Payload transaction. | Avoids selectable orphan posters and unsafe deletion; verify drafts, versions, deduplication, shared references, retries, and concurrent replacement. |
 | Reuse Payload's supported `clientUploads` hook, a private Payload session/claim collection, and a shared finalization transaction. | Proxy large browser bodies through Payload/Vercel, assume `handleUpload` runs for client uploads, or use an in-memory replay cache. | The installed Payload 3.94.1 hook skips `handleUpload` for `clientUploadContext`; its DB API exposes transactions and unique fields. Verify atomic claims, rollback, idempotent retries, Worker streaming, and packed clients. |
 | Keep the package single and split only runtime entry points. | Separate packages or broad root exports. | Preserves product coherence and Worker/framework boundaries; verify package export map and packed runtime dependency graphs. |
 | Preserve existing assets and exact explicit string folders. | Backfill or move assets when defaults change. | Prevents silent data mutation; verify no existing asset patch occurs during configuration changes. |

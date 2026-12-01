@@ -48,6 +48,7 @@ Import `sanityStorage` and `SanityStorageOptions` from the package root.
 | `mode` | `'full'` | Cloud storage and field registration mode. |
 | `dedupeUploads` | `false` | Reject duplicate media creates by SHA-1. |
 | `preventDeleteWhenReferenced` | `true` | Protect referenced Payload media rows. |
+| `deleteSanityAssets` | `true` | Queue safe post-commit cleanup in a dedicated Sanity dataset. Set `false` for shared datasets or uncertain ownership. Requires PostgreSQL transactions. |
 | `optimization.image` | 4096 px long edge in full mode | Browser preparation for new and replacement photos. Set `optimization: { image: false }` to keep full-resolution originals. [Image settings and limits](./asset-optimization.md#images). |
 | `optimization.video` | 1920 × 1080 bounds, 60 FPS in full mode | Browser preparation for new and replacement admin videos. Set `optimization: false` or `optimization: { video: false }` to keep originals. See [settings and limits](./asset-optimization.md#video). |
 | `uploadMaxSize` | Payload default | Global maximum and optional media-type upload limits. |
@@ -80,9 +81,11 @@ example, the ticket URL becomes `/cms-api/sanity-storage/upload/tickets`.
 | `GET` | `/api/sanity-storage/usage/{collection}/{id}` | List references to a media record |
 | `POST` | `/api/sanity-storage/sync/webhook` | Receive signed Sanity events |
 | `POST` | `/api/sanity-storage/sync/reconcile` | Reconcile selected Payload records |
+| `POST` | `/api/sanity-storage/assets/reconcile` | Retry pending and retained Sanity asset cleanup records |
 
 Availability follows the existing upload, media, and sync configuration. Payload retains its native
 collection routes. The `sanity-storage` collection slug is reserved while plugin routes are enabled.
+The cleanup reconciliation route uses the default access policy for Payload's admin auth collection.
 
 For changes from earlier releases, see the [upgrade guide](./migrations/upgrade.md).
 

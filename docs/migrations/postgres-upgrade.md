@@ -1,5 +1,11 @@
 # Upgrade existing PostgreSQL installations
 
+This plugin version adds the hidden `sanity-storage-asset-cleanup` collection as a durable
+post-commit deletion outbox. Generate and apply the normal Payload database migration for this
+collection before deploying with `deleteSanityAssets` enabled. The native asset field SQL below is a
+separate migration for older versions and does not create the cleanup collection. No migration or
+plugin initialization deletes Sanity assets.
+
 Apply [native-asset-fields.postgres.sql](./native-asset-fields.postgres.sql) before enabling the
 new Payload schema. Fresh installations can create the new schema directly. The SQL applies only
 to the upload tables you name.

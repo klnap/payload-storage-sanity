@@ -167,7 +167,9 @@ the existing storage adapter. The crop area is limited to 25 megapixels. Resize-
 crops, and combining a crop with a new file upload require a different workflow: use the browser
 editor or configure host Sharp for supported native Payload transformations.
 
-Cropping does not delete the uncropped asset or revoke its URL. Video crop also prepares a poster from
+Cropping prepares a new asset. After Save commits, the prior asset is eligible for automatic deletion
+when it is unreferenced and within the configured dedicated dataset; otherwise it is retained. A CDN
+cache may continue serving its URL temporarily. Video crop also prepares a poster from
 the same selected frame and crop rectangle, remaps the shared focal point into the new coordinates,
 and stages both outputs for the normal Payload save flow. See [asset lifecycle](./asset-lifecycle.md).
 
@@ -217,9 +219,10 @@ New posters use the source video's filename as their stem, for example
 `interview-01_poster.jpg`. Sanity can reuse an existing asset for identical image bytes, in which
 case it keeps that asset's filename.
 
-Replaced technical posters remain in Sanity. The package cannot prove exclusive ownership against
-content-addressed deduplication and references outside Payload, so it does not automatically delete old
-poster assets. It never deletes ordinary images as poster cleanup.
+Replaced technical posters follow the same post-commit cleanup checks as other Sanity assets. The
+plugin retains them while Payload history or a Sanity reference uses them. Configure a dedicated
+dataset; in a shared dataset set `deleteSanityAssets: false`. Cleanup failures remain recoverable
+through the admin-only [asset cleanup reconciliation route](./asset-lifecycle.md#automatic-sanity-asset-cleanup).
 
 Crop and focal-point controls are on by default. Turn either off per collection through Payload's upload
 options:

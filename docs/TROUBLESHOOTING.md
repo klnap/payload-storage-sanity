@@ -20,7 +20,8 @@ See [failure semantics](./FAILURE_SEMANTICS.md) for lifecycle guarantees and ope
 3. Confirm the Sanity project ID and dataset.
 4. Inspect Payload logs for `[@klnap/payload-storage-sanity]`.
 
-A Sanity upload can succeed before Payload persistence fails, leaving an unreferenced remote asset. The plugin does not delete remote assets.
+A Sanity upload can succeed before Payload persistence fails, leaving an unreferenced asset. Upload
+rollback does not trigger deletion because the upload response cannot prove exclusive ownership.
 
 ## Payload image sizes are empty
 
@@ -39,7 +40,20 @@ variants. Existing `sizes` data is not removed or updated automatically.
 - `400`: a supported Payload reference still points to the media document. Check the References tab or `GET /api/sanity-storage/usage/{collection}/{id}`.
 - `503`: the database adapter cannot provide the transaction lock required by the guard.
 
-Disabling the guard permits dangling Payload references. It never deletes the Sanity asset.
+Disabling the guard permits dangling Payload relationships and can make the Sanity file eligible for
+deletion once its media row is removed. Keep the guard enabled when documents must not retain broken
+media references.
+
+If the Payload operation reports that database changes committed but Sanity cleanup failed, retry
+with the admin-only `POST /api/sanity-storage/assets/reconcile` route. Check the Payload log for the
+asset ID and Sanity error, then confirm the cleanup record is still pending. The route processes up to
+100 records per request. A retained asset may still be referenced by a Payload version or Sanity
+document; remove the reference first and run reconciliation again.
+
+Automatic cleanup requires PostgreSQL transaction support and a Payload migration creating the
+`sanity-storage-asset-cleanup` collection. Other adapters warn and retain remote assets. Set
+`deleteSanityAssets: false` when the configured Sanity dataset is shared or asset ownership is
+uncertain.
 
 ## Image URL is empty
 

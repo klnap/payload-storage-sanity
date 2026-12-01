@@ -347,7 +347,8 @@ The Worker runtime still recognizes the original `SANITY_TOKEN` and
   current authorization. An expired ticket cannot start another transfer.
 - A failed transfer can consume its claim. Retry the upload with a fresh
   ticket. An asset already accepted by Sanity can remain unlinked if
-  finalization fails. The package does not delete it automatically.
+  finalization fails. Automatic lifecycle cleanup only covers assets whose
+  ownership was persisted in Payload; it does not sweep unlinked Sanity assets.
 
 
 Upload claim and finalization records remain in Payload's hidden session

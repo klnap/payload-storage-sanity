@@ -55,5 +55,8 @@ The guard does not cover:
 On PostgreSQL, transaction-scoped locks serialize guarded deletes and supported reference writes. Other
 adapters without those locks fail guarded deletes with `503` instead of guessing.
 
-The guard deletes nothing in Sanity. Deleting a Payload media record never deletes the remote Sanity
-asset. See [failure semantics](./FAILURE_SEMANTICS.md) for locking and error details.
+The Payload relationship guard does not itself mutate Sanity. After a successful Payload commit, the
+separate asset lifecycle checks Payload rows and versions plus Sanity document references before
+deleting an eligible Sanity asset. The plugin retains referenced or uncertain assets. See
+[asset lifecycle](./asset-lifecycle.md) and [failure semantics](./FAILURE_SEMANTICS.md) for dataset
+ownership, locking, retries, and errors.
