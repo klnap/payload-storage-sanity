@@ -95,13 +95,13 @@ describe('sanityStorage', () => {
     )
     expect(config.endpoints?.map(({ path }) => path)).toContain('/sanity-storage/upload/tickets')
     expect(config.endpoints?.map(({ path }) => path)).toContain('/sanity-storage/upload/claim')
-    expect(config.custom?.sanityStorageUpload).toEqual({
+    expect(config.admin?.custom?.sanityStorageUpload).toEqual({
       endpoint: 'https://uploads.example.test/v1/upload',
       maxSizeBytes: 50 * 1024 * 1024,
       protocolVersion: 1,
       ticketPath: '/sanity-storage/upload/tickets',
     })
-    expect(JSON.stringify(config.custom)).not.toContain(secret)
+    expect(JSON.stringify(config.admin?.custom)).not.toContain(secret)
   })
 
   test('rejects external upload without a trusted public serverURL or the transaction store', async () => {
@@ -498,14 +498,13 @@ describe('sanityStorage', () => {
       id: true,
       url: true,
       focalX: true,
-      sanity: { asset: { metadata: { dimensions: true, lqip: true } } },
+      sanity: { asset: true },
     })
     expect(library?.forceSelect).toMatchObject({
-      sanity: { asset: { metadata: { dimensions: true, lqip: true } } },
-      alt: true,
+      sanity: { asset: true },
       sync: true,
       url: true,
-      width: true,
+      thumbnailURL: true,
     })
   })
 
@@ -1136,7 +1135,10 @@ describe('sanityStorage', () => {
     const media = config.collections?.find((c) => c.slug === 'media')
     const tabs = media?.fields?.find((f) => f.type === 'tabs')
     expect(tabs).toBeDefined()
-    expect(tabs && 'tabs' in tabs && tabs.tabs?.map((t) => t.label)).toEqual([
+    const labels = tabs && 'tabs' in tabs ? tabs.tabs?.map((tab) => tab.label) : []
+    expect(labels).toEqual([expect.any(Function), expect.any(Function)])
+    const t = ((key: string) => key) as never
+    expect(labels?.map((label) => (typeof label === 'function' ? label({ t }) : label))).toEqual([
       'Asset',
       'References',
     ])

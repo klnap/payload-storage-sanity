@@ -65,13 +65,15 @@ describe('finalizeSanityMediaCollectionFields', () => {
     expect(collectFields(result).some((f) => 'name' in f && f.name === 'alt')).toBe(true)
   })
 
-  test('keeps technical media metadata hidden at the collection root', () => {
+  test('keeps Sanity snapshots as hidden persistence fields without duplicating metadata', () => {
     const result = finalizeSanityMediaCollectionFields([], new Set())
-    const metadata = result.find((field) => 'name' in field && field.name === 'metadata')
+    expect(result.some((field) => 'name' in field && field.name === 'metadata')).toBe(false)
 
-    expect(metadata).toMatchObject({
+    const sanity = result.find((field) => 'name' in field && field.name === 'sanity')
+    expect(sanity).toMatchObject({
       type: 'group',
       admin: { hidden: true, readOnly: true },
+      fields: [{ name: 'asset', type: 'json' }],
     })
   })
 })
