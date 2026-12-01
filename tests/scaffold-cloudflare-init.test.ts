@@ -473,6 +473,32 @@ describe('Cloudflare project initialization', () => {
     ).toBe('WORKER_NAME_CONFLICT')
   })
 
+  test('checks Worker names across a Git repository without workspace metadata', async () => {
+    await writeFile(join(root, '.git'), 'gitdir: ../separate-worktree-metadata\n')
+    const first = join(root, 'applications', 'one')
+    const second = join(root, 'services', 'two')
+    for (const app of [first, second]) {
+      await mkdir(app, { recursive: true })
+      await writeFile(join(app, 'payload.config.ts'), 'export default {}\n')
+    }
+    await generateCloudflareProject({
+      applicationRoot: first,
+      name: 'shared-storage',
+    })
+    expect(
+      (
+        await failure(
+          generateCloudflareProject({ applicationRoot: second, name: 'shared-storage' })
+        )
+      ).code
+    ).toBe('WORKER_NAME_CONFLICT')
+    const result = await generateCloudflareProject({
+      applicationRoot: second,
+      name: 'another-storage',
+    })
+    expect(result.directory).toBe(join(second, DEFAULT_DIRECTORY))
+  })
+
   test('keeps the existing name and ignores dependency symlinks after install', async () => {
     const { directory } = await run({ name: 'existing-site-worker' })
     await writeFile(join(root, 'package.json'), '{"name":"new-package-name"}')

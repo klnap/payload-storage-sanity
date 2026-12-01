@@ -175,7 +175,8 @@ async function workspaceRoot(root: string): Promise<string> {
       (await lstatOrNull(join(path, 'pnpm-workspace.yaml')))
     )
       return path
-    if (dirname(path) === path || (await lstatOrNull(join(path, '.git')))) return root
+    if (await lstatOrNull(join(path, '.git'))) return path
+    if (dirname(path) === path) return root
   }
 }
 

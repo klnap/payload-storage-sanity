@@ -216,7 +216,8 @@ Worker target. [GitHub Actions path filters](https://docs.github.com/en/actions/
 ## Monorepo Setup
 
 The Worker can use its own lockfile or join the repository's existing
-workspace. For a workspace, register the Worker package and install from the
+workspace. Init checks Worker name collisions within the surrounding
+workspace or, for repos without workspace metadata, within the Git repository. For a workspace, register the Worker package and install from the
 directory that owns the workspace lockfile. In CI, run
 `bun install --frozen-lockfile` there, then run Wrangler from the Worker
 directory. Build any workspace dependencies required by the Worker before
