@@ -6,7 +6,7 @@ import type { CollectionConfig } from 'payload'
 import { collectTopLevelFieldNames } from '@/payload/fields'
 import { createSanityAdapter } from '@/payload/storage'
 import { fakeTransaction } from '../../../helpers/fakeTransaction'
-import { mockPayloadReq, mockUploadReq } from '../../../helpers/mockPayloadReq'
+import { mockUploadReq } from '../../../helpers/mockPayloadReq'
 
 const collection = { slug: 'media', fields: [] } as CollectionConfig
 
