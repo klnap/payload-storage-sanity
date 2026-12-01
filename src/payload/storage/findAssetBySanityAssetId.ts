@@ -22,35 +22,52 @@ export async function findMediaBySanityAssetId(
           and: [{ 'sanity.asset._id': { equals: assetId } }, { id: { not_equals: excludeId } }],
         }
       : {
-          'sanity.asset._id': { equals: sanityAssetId },
+          'sanity.asset._id': { equals: assetId },
         }
 
-  // Existence is checked privileged so the conflict is still rejected for unreadable rows.
-  const existing = await req.payload.find({
-    collection: collectionSlug,
-    depth: 0,
-    limit: 1,
-    overrideAccess: true,
-    pagination: false,
-    req,
-    where,
-  })
+  return findReadableAssetMatch(req, collectionSlug, where)
+}
 
-  if (existing.docs[0] == null) return null
-
-  // Only a row the requester can read may be disclosed. The requester's own access applies even without
-  // a user, so an anonymous request never receives the id of a row it cannot read.
-  const readable = await req.payload.find({
-    collection: collectionSlug,
-    depth: 0,
-    limit: 1,
-    overrideAccess: false,
-    pagination: false,
-    req,
-    where,
-  })
-
-  const doc = readable.docs[0]
-  if (doc == null || !isPayloadDocumentId(doc.id)) return { id: null }
-  return { id: doc.id }
+/** Search the private snapshot internally, then disclose only IDs the requester can read. */
+export async function findReadableAssetMatch(
+  req: PayloadRequest,
+  collectionSlug: string,
+  where: Where
+): Promise<MediaRowBySanityAsset | null> {
+  let page = 1
+  let hasMatch = false
+  while (true) {
+    const matches = await req.payload.find({
+      collection: collectionSlug,
+      depth: 0,
+      limit: 50,
+      overrideAccess: true,
+      page,
+      pagination: true,
+      req,
+      select: { id: true },
+      sort: 'id',
+      where,
+    })
+    const ids = matches.docs.map((doc) => doc.id).filter(isPayloadDocumentId)
+    if (ids.length > 0) {
+      hasMatch = true
+      // Payload rejects an access-scoped filter through a private JSON field.
+      // Scope the second query to candidate IDs so collection read access still applies.
+      const readable = await req.payload.find({
+        collection: collectionSlug,
+        depth: 0,
+        limit: 1,
+        overrideAccess: false,
+        pagination: false,
+        req,
+        select: { id: true },
+        where: { id: { in: ids } },
+      })
+      const id = readable.docs[0]?.id
+      if (isPayloadDocumentId(id) && ids.includes(id)) return { id }
+    }
+    if (!matches.hasNextPage) return hasMatch ? { id: null } : null
+    page += 1
+  }
 }

@@ -38,7 +38,10 @@ describe('findMediaBySanityAssetId', () => {
     await findMediaBySanityAssetId(req, 'media', 'image-abc-1x1-png')
 
     expect(find.mock.calls[0]?.[0]).toMatchObject({ overrideAccess: true })
-    expect(find.mock.calls[1]?.[0]).toMatchObject({ overrideAccess: false })
+    expect(find.mock.calls[1]?.[0]).toMatchObject({
+      overrideAccess: false,
+      where: { id: { in: [42] } },
+    })
   })
 
   test('a request without a user gets the id only when its own access reads the row', async () => {
@@ -58,6 +61,17 @@ describe('findMediaBySanityAssetId', () => {
     const result = await findMediaBySanityAssetId(req, 'media', 'image-abc-1x1-png')
 
     expect(result).toEqual({ id: null })
+  })
+
+  test('continues past an unreadable page to find a readable match', async () => {
+    const find = mock()
+      .mockResolvedValueOnce({ docs: [{ id: 21 }], hasNextPage: true })
+      .mockResolvedValueOnce({ docs: [] })
+      .mockResolvedValueOnce({ docs: [{ id: 42 }] })
+      .mockResolvedValueOnce({ docs: [{ id: 42 }] })
+    const req = { payload: { find } } as unknown as PayloadRequest
+    expect(await findMediaBySanityAssetId(req, 'media', 'image-abc-1x1-png')).toEqual({ id: 42 })
+    expect(find.mock.calls[2]?.[0]).toMatchObject({ page: 2, overrideAccess: true })
   })
 
   test('returns null when no row references the asset', async () => {
