@@ -3,6 +3,8 @@
 import { Button } from '@payloadcms/ui'
 import type { UploadEdits } from 'payload'
 import { useEffect, useRef, useState } from 'react'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { useMediaTranslation } from '../../useMediaTranslation'
 import { AssetPreviewFrame } from './AssetPreviewFrame'
 import { AssetPreviewSpinner } from './AssetPreviewSpinner'
 import { RevertReplacementIcon } from './RevertReplacementIcon'
@@ -58,6 +60,7 @@ export function ImageAssetPreview({
   src?: string
   width?: number
 }) {
+  const mt = useMediaTranslation()
   const [failed, setFailed] = useState(false)
   const [displayedSrc, setDisplayedSrc] = useState(src)
   const [loadedSrc, setLoadedSrc] = useState<string>()
@@ -96,24 +99,9 @@ export function ImageAssetPreview({
       className='pss-asset-preview--image-detail'
       fitViewport
       startAction={
-        displayedSrc && canReplace ? (
-          <Button
-            aria-label={isReplacing ? 'Revert replacement' : replaceFileLabel}
-            buttonStyle='icon-label'
-            icon={isReplacing ? <RevertReplacementIcon /> : 'x'}
-            iconStyle='none'
-            margin={false}
-            onClick={onReplace}
-            size='large'
-            extraButtonProps={{ title: undefined }}
-            tooltip={isReplacing ? 'Revert replacement' : replaceFileLabel}
-          />
-        ) : null
-      }
-      endAction={
         displayedSrc && canEdit ? (
           <Button
-            aria-label='Edit image'
+            aria-label={mt(K.uploadEditImage)}
             buttonStyle='icon-label'
             icon='edit'
             iconStyle='none'
@@ -121,7 +109,22 @@ export function ImageAssetPreview({
             onClick={onEdit}
             size='large'
             extraButtonProps={{ title: undefined }}
-            tooltip='Edit image'
+            tooltip={mt(K.uploadEditImage)}
+          />
+        ) : null
+      }
+      endAction={
+        displayedSrc && canReplace ? (
+          <Button
+            aria-label={isReplacing ? mt(K.uploadRevertReplacement) : replaceFileLabel}
+            buttonStyle='icon-label'
+            icon={isReplacing ? <RevertReplacementIcon /> : 'x'}
+            iconStyle='none'
+            margin={false}
+            onClick={onReplace}
+            size='large'
+            extraButtonProps={{ title: undefined }}
+            tooltip={isReplacing ? mt(K.uploadRevertReplacement) : replaceFileLabel}
           />
         ) : null
       }
@@ -174,9 +177,9 @@ export function ImageAssetPreview({
           />
         </div>
       ) : failed ? (
-        <p className='pss-image-preview-unavailable'>Image preview unavailable.</p>
+        <p className='pss-image-preview-unavailable'>{mt(K.uploadImageUnavailable)}</p>
       ) : null}
-      {loading && !showBlur ? <AssetPreviewSpinner label='Loading image' /> : null}
+      {loading && !showBlur ? <AssetPreviewSpinner label={mt(K.uploadImageLoading)} /> : null}
     </AssetPreviewFrame>
   )
 }

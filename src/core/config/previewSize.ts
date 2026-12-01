@@ -1,17 +1,18 @@
 const presets = {
-  small: { width: 150, height: 100 },
-  medium: { width: 240, height: 160 },
-  large: { width: 360, height: 240 },
+  small: { width: 150, height: 150 },
+  medium: { width: 320, height: 320 },
+  large: { width: 1600, height: 1000, tallCover: true },
 } as const
 
-export type PreviewDimensions = { width: number; height: number }
+type PreviewDimensions = { width: number; height: number }
 export type PreviewSize = keyof typeof presets | PreviewDimensions
+export type ResolvedPreviewSize = PreviewDimensions & { tallCover?: true }
 
 export function resolvePreviewSize(
   configured: unknown,
   path: string,
-  fallback: PreviewDimensions = presets.small
-): PreviewDimensions {
+  fallback: ResolvedPreviewSize = presets.small
+): ResolvedPreviewSize {
   if (configured === undefined) return fallback
   if (typeof configured === 'string' && Object.hasOwn(presets, configured)) {
     return presets[configured as keyof typeof presets]

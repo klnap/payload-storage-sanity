@@ -24,12 +24,22 @@ export function AssetPreviewFrame({
     const frame = frameRef.current
     if (!fitViewport || !frame) return
     const viewport = window.visualViewport
+    const drawer = frame.closest<HTMLElement>('.drawer__content-children')
     const measure = () => {
+      if (!frame.getClientRects().length) return
+
+      const viewportTop = viewport?.offsetTop ?? 0
+      const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight)
+      const drawerBounds = drawer?.getBoundingClientRect()
+      const bottom = drawerBounds ? Math.min(viewportBottom, drawerBounds.bottom) : viewportBottom
+      // Use the drawer's unscrolled position so scrolling cannot grow the preview.
+      const top = Math.max(
+        viewportTop,
+        frame.getBoundingClientRect().top + (drawer?.scrollTop ?? 0)
+      )
       // Leave a little breathing room below the frame. On a very short
       // viewport keep the toolbar and media usable and let the page scroll.
-      const top = Math.max(0, frame.getBoundingClientRect().top - (viewport?.offsetTop ?? 0))
-      const available = (viewport?.height ?? window.innerHeight) - top - 16
-      const height = `${Math.max(180, Math.floor(available))}px`
+      const height = `${Math.max(180, Math.floor(bottom - top - 16))}px`
       if (frame.style.getPropertyValue('--pss-detail-preview-height') !== height) {
         frame.style.setProperty('--pss-detail-preview-height', height)
       }
@@ -40,6 +50,11 @@ export function AssetPreviewFrame({
     viewport?.addEventListener('resize', measure)
     const observer = new ResizeObserver(measure)
     if (frame.parentElement) observer.observe(frame.parentElement)
+    if (drawer) {
+      observer.observe(drawer)
+      const header = drawer.querySelector('.doc-drawer__header')
+      if (header) observer.observe(header)
+    }
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', measure)

@@ -15,11 +15,13 @@ import {
 import type { ListViewClientProps } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { SanityUsageToolbarSlot } from '../usage/SanityUsageToolbarSlot'
+import { useMediaTranslation } from '../useMediaTranslation'
 import { presentMedia } from './asset'
 import { type GalleryLayout, MediaCard } from './asset-card'
 import { GalleryControls, type GalleryView, isGalleryView } from './gallery-controls'
-import { justifyRows, type TileSize } from './justified'
+import { justifiedRatio, justifyRows, type TileSize } from './justified'
 import { MediaTypeFilter } from './media-type-filter'
 
 // Payload 3.93 hides the list's beforeActions slot at its small breakpoint.
@@ -62,6 +64,7 @@ function useGalleryView(collectionSlug: string, enabled: boolean) {
   const scope = user ? `${user.collection}:${user.id}:${key}` : key
   const [choice, setChoice] = useState<{ scope: string; view: GalleryView }>()
   const local = useRef<typeof choice>(undefined)
+  const mt = useMediaTranslation()
   const saving = useRef(Promise.resolve())
   const authenticated = Boolean(user)
 
@@ -94,7 +97,7 @@ function useGalleryView(collectionSlug: string, enabled: boolean) {
       saving.current = saving.current
         .then(() => setPreference(key, view))
         .catch(() => {
-          toast.error('Could not save the media layout preference.')
+          toast.error(mt(K.gallerySaveLayoutFailed))
         })
     }
   }
@@ -114,6 +117,7 @@ function GalleryResults({
   layout: GalleryLayout
   cdnBaseUrl?: string
 }) {
+  const mt = useMediaTranslation()
   const { data, collectionSlug: querySlug } = useListQuery()
   const { config } = useConfig()
   const { code } = useLocale()
@@ -122,15 +126,21 @@ function GalleryResults({
   const { selected, setSelection } = useSelection()
   const canSelectMany = enableRowSelections && (!isInDrawer || Boolean(onBulkSelect))
   const docs = data?.docs
+  // Use dimensions from already loaded previews when stored dimensions are missing or inaccurate.
+  const [previewRatios, setPreviewRatios] = useState<ReadonlyMap<string, number>>(() => new Map())
   const items = useMemo(
     () =>
       (docs ?? []).flatMap((doc) => {
         const { id } = doc
-        return typeof id === 'string' || typeof id === 'number'
-          ? [{ id, doc, media: presentMedia(doc, code, cdnBaseUrl) }]
-          : []
+        if (typeof id !== 'string' && typeof id !== 'number') return []
+        const media = presentMedia(doc, code, cdnBaseUrl, mt)
+        const ratio =
+          (media.videoUrl ? previewRatios.get(media.videoUrl) : undefined) ??
+          (media.poster ? previewRatios.get(media.poster) : undefined) ??
+          media.ratio
+        return [{ id, doc, media: { ...media, ratio } }]
       }),
-    [docs, code, cdnBaseUrl]
+    [docs, code, cdnBaseUrl, mt, previewRatios]
   )
 
   const resultsRef = useRef<HTMLUListElement>(null)
@@ -164,7 +174,9 @@ function GalleryResults({
     () =>
       layout === 'justified'
         ? justifyRows(
-            items.map(({ media }) => media.ratio),
+            items.map(({ media }) =>
+              media.kind === 'video' ? media.ratio : justifiedRatio(media.ratio)
+            ),
             width
           )
         : [],
@@ -194,7 +206,7 @@ function GalleryResults({
 
   if (!data || !isGalleryQueryReady(querySlug, collectionSlug))
     return (
-      <div aria-label='Loading media' role='status'>
+      <div aria-label={mt(K.galleryLoading)} role='status'>
         <Spinner loadingText={null} size='lg' />
       </div>
     )
@@ -239,6 +251,16 @@ function GalleryResults({
           previewTimer.current = undefined
           setActivePreviewId(undefined)
         }}
+        onVideoRatio={
+          media.kind === 'video'
+            ? (source, ratio) => {
+                if (!Number.isFinite(ratio) || ratio <= 0 || ratio === media.ratio) return
+                setPreviewRatios((previous) =>
+                  previous.get(source) === ratio ? previous : new Map(previous).set(source, ratio)
+                )
+              }
+            : undefined
+        }
         previewing={hoverPreviewAllowed && activePreviewId === String(id)}
         selection={
           canSelectMany
@@ -256,7 +278,7 @@ function GalleryResults({
 
   return (
     <ul
-      aria-label='Media results'
+      aria-label={mt(K.galleryResults)}
       className={`pss-gallery-results${layout === 'grid' ? ' pss-gallery-results--grid' : ' pss-gallery-results--justified'}`}
       ref={resultsRef}
     >

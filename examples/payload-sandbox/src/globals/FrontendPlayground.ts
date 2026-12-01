@@ -22,6 +22,16 @@ export const FrontendPlayground: GlobalConfig = {
     preview('largeVideo', 'Large video', 'large'),
     preview('customImage', 'Custom image (480 × 270)', { width: 480, height: 270 }),
     preview('customVideo', 'Custom video (480 × 270)', { width: 480, height: 270 }),
+    preview('cover', 'Cover', 'large'),
     { ...preview('multipleAssets', 'Multiple assets', 'large'), hasMany: true },
+    {
+      name: 'galleries',
+      type: 'array',
+      labels: { singular: 'Gallery', plural: 'Galleries' },
+      fields: [
+        { name: 'title', label: 'Title', type: 'text', required: true },
+        { ...preview('assets', 'Multiple assets', 'large'), hasMany: true },
+      ],
+    },
   ],
 }

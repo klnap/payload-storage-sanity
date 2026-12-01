@@ -2,6 +2,8 @@
 
 import { Button } from '@payloadcms/ui'
 import { type ComponentType, type CSSProperties, type ReactEventHandler, useState } from 'react'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { useMediaTranslation } from '../../useMediaTranslation'
 import { DEFAULT_VIDEO_RATIO } from '../../videoDimensions'
 
 export type VideoPreviewPlayerProps = {
@@ -31,6 +33,7 @@ export function VideoAssetPreview({
   preload?: 'none' | 'metadata' | 'auto'
   src?: string
 }) {
+  const mt = useMediaTranslation()
   const [measurement, setMeasurement] = useState<{ src: string; ratio: number }>()
   const [failedSrc, setFailedSrc] = useState<string>()
   const [retry, setRetry] = useState(0)
@@ -80,7 +83,7 @@ export function VideoAssetPreview({
       ) : (
         <div className='pss-video-preview__error' data-video-preview-error>
           <p className='pss-video-preview__message' role='status'>
-            {src ? 'Could not play this video.' : 'Video source unavailable.'}
+            {src ? mt(K.uploadVideoCannotPlay) : mt(K.uploadVideoSourceUnavailable)}
           </p>
           {src ? (
             <Button
@@ -92,7 +95,7 @@ export function VideoAssetPreview({
               }}
               type='button'
             >
-              Retry
+              {mt(K.uploadRetry)}
             </Button>
           ) : null}
         </div>

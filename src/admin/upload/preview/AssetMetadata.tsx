@@ -2,17 +2,15 @@ import { Button, CopyIcon, toast, useTranslation } from '@payloadcms/ui'
 import { formatFilesize } from 'payload/shared'
 import { type ReactNode, useState } from 'react'
 import type { SanityMediaDocument } from '@/assets/document'
-import {
-  SANITY_STORAGE_I18N_KEYS as K,
-  type SanityStorageTranslateFn,
-  sanityStorageTranslate,
-} from '@/core/i18n'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { MetaIcon, type MetaIconName } from '../../file-type/MetaIcon'
+import { useMediaTranslation } from '../../useMediaTranslation'
 
 function CopyAssetUrl({ url }: { url: string }) {
+  const mt = useMediaTranslation()
   const { t } = useTranslation()
   const [copied, setCopied] = useState<string>()
-  const copyLabel = sanityStorageTranslate(t as SanityStorageTranslateFn, K.uploadCopyUrl)
+  const copyLabel = mt(K.uploadCopyUrl)
   return (
     <Button
       aria-label={copyLabel}
@@ -27,7 +25,7 @@ function CopyAssetUrl({ url }: { url: string }) {
           await navigator.clipboard.writeText(url)
           setCopied(url)
         } catch {
-          toast.error(sanityStorageTranslate(t as SanityStorageTranslateFn, K.uploadCopyUrlFailed))
+          toast.error(mt(K.uploadCopyUrlFailed))
         }
       }}
       tooltip={copied === url ? t('general:copied') : copyLabel}
@@ -59,6 +57,7 @@ export function AssetMetadata({
   urlActions?: ReactNode
   video?: { width?: number; height?: number; duration?: number }
 }) {
+  const mt = useMediaTranslation()
   const filename =
     selectedFile?.name ?? (typeof data?.filename === 'string' ? data.filename : undefined)
   const url = typeof data?.url === 'string' ? data.url : undefined
@@ -91,13 +90,15 @@ export function AssetMetadata({
   const type =
     selectedFile?.type || (typeof data?.mimeType === 'string' ? data.mimeType : undefined)
   const details: { icon: MetaIconName; label: string; value: string }[] = [
-    ...(size ? [{ icon: 'size' as const, label: 'Size', value: size }] : []),
+    ...(size ? [{ icon: 'size' as const, label: mt(K.uploadMetadataSize), value: size }] : []),
     ...(dimensions
-      ? [{ icon: 'dimensions' as const, label: 'Dimensions', value: dimensions }]
+      ? [{ icon: 'dimensions' as const, label: mt(K.uploadMetadataDimensions), value: dimensions }]
       : []),
-    ...(ratio ? [{ icon: 'ratio' as const, label: 'Aspect ratio', value: ratio }] : []),
-    ...(duration ? [{ icon: 'duration' as const, label: 'Duration', value: duration }] : []),
-    ...(type ? [{ icon: 'type' as const, label: 'Type', value: type }] : []),
+    ...(ratio ? [{ icon: 'ratio' as const, label: mt(K.uploadMetadataRatio), value: ratio }] : []),
+    ...(duration
+      ? [{ icon: 'duration' as const, label: mt(K.uploadMetadataDuration), value: duration }]
+      : []),
+    ...(type ? [{ icon: 'type' as const, label: mt(K.usageType), value: type }] : []),
   ]
 
   return (
@@ -114,7 +115,7 @@ export function AssetMetadata({
         <span className='pss-file-metadata__filename'>{filename}</span>
       ) : (
         <div
-          aria-label='Loading media details'
+          aria-label={mt(K.uploadMetadataLoading)}
           className='pss-file-metadata__skeleton pss-file-metadata__skeleton--wide'
           role='status'
         />

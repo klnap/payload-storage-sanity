@@ -1,5 +1,7 @@
 import { mediaTypeFromMimeType } from '@/core/asset-kind'
 import { classifyMedia } from '@/core/config/uploadClassification'
+import { SANITY_STORAGE_I18N_KEYS as K, type SanityStorageI18nKey } from '@/core/i18n'
+import { englishMediaText } from '@/core/i18n/translate'
 import { isSanityCompatibleHost } from '@/sanity/cdn'
 import { DEFAULT_VIDEO_RATIO, resolveVideoDimensions } from '../videoDimensions'
 import { getSanityLqip } from './lqip'
@@ -81,19 +83,26 @@ const extensionFamilies: Record<string, MediaFamily> = {
   '7z': 'archive',
 }
 
-const familyFormats: Record<MediaFamily, string> = {
-  image: 'Image',
-  video: 'Video',
-  audio: 'Audio',
-  pdf: 'PDF',
-  document: 'Document',
-  sheet: 'Spreadsheet',
-  slides: 'Presentation',
-  text: 'Text',
-  code: 'Code',
-  archive: 'Archive',
-  file: 'File',
+const familyFormats: Record<MediaFamily, SanityStorageI18nKey> = {
+  image: K.uploadKindImage,
+  video: K.uploadKindVideo,
+  audio: K.uploadKindAudio,
+  pdf: K.galleryFormatPdf,
+  document: K.galleryFormatDocument,
+  sheet: K.galleryFormatSheet,
+  slides: K.galleryFormatSlides,
+  text: K.galleryFormatText,
+  code: K.galleryFormatCode,
+  archive: K.galleryFormatArchive,
+  file: K.uploadKindFile,
 }
+
+const untitledAssetLabels = {
+  image: K.galleryUntitledImage,
+  video: K.galleryUntitledVideo,
+  audio: K.galleryUntitledAudio,
+  file: K.galleryUntitledFile,
+} as const
 
 function text(value: unknown) {
   return typeof value === 'string' ? value.trim() : ''
@@ -193,7 +202,12 @@ function urlFilename(url: string | undefined) {
   }
 }
 
-export function presentMedia(doc: Record<string, unknown>, locale?: string, cdnBaseUrl?: string) {
+export function presentMedia(
+  doc: Record<string, unknown>,
+  locale?: string,
+  cdnBaseUrl?: string,
+  translate: (key: SanityStorageI18nKey) => string = englishMediaText
+) {
   const filename = text(doc.filename)
   const originalName = sanityOriginalFilename(doc)
   const alt = altText(doc.alt, locale)
@@ -255,8 +269,8 @@ export function presentMedia(doc: Record<string, unknown>, locale?: string, cdnB
   return {
     kind,
     family,
-    label: name || (kind === 'file' ? 'Untitled file' : `Untitled ${kind}`),
-    ...(kind !== 'image' ? { format: familyFormats[family] } : {}),
+    label: name || translate(untitledAssetLabels[kind]),
+    ...(kind !== 'image' ? { format: translate(familyFormats[family]) } : {}),
     ...(extension ? { extension } : {}),
     ...(originalName ? { originalName } : {}),
     ...(size ? { size } : {}),

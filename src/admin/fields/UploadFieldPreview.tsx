@@ -8,28 +8,53 @@ import {
   useFieldPath,
   useFormFields,
   useLocale,
+  useTranslation,
 } from '@payloadcms/ui'
 import type { UploadFieldClientProps } from 'payload'
 import { formatAdminURL } from 'payload/shared'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { applyImageParams, isImagePath } from '@/consumers/imageParams'
 import { mediaTypeFromMimeType } from '@/core/asset-kind'
-import { type PreviewDimensions, resolvePreviewSize } from '@/core/config/previewSize'
+import { type ResolvedPreviewSize, resolvePreviewSize } from '@/core/config/previewSize'
 import { isSanityCompatibleHost } from '@/sanity/cdn'
+import { justifiedRatio, justify } from '../gallery/justified'
+import { AssetPreviewFrame } from '../upload/preview/AssetPreviewFrame'
+import { useJustifiedDropAnimation } from './useJustifiedDropAnimation'
 
 const detailsClass = 'upload-relationship-details'
 const defaultSize = resolvePreviewSize(undefined, 'admin.previewSize')
+const tileThumbnailSide = 390
+const largeThumbnail = resolvePreviewSize('large', 'admin.previewSize')
+const minTileSize = 80
 
 type SelectedAsset = { collection: string; id: string }
 type PreviewDocument = {
   id: string | number
   filename?: string
+  height?: number
   mimeType?: string
   thumbnailURL?: string
   url?: string
+  width?: number
 }
-type PreviewRow = { node: HTMLElement; url?: string; filename?: string; key: number }
+type PreviewRow = {
+  node: HTMLElement
+  drag?: HTMLElement | null
+  filenameNode: HTMLElement | null
+  sortableItem?: HTMLElement | null
+  url?: string
+  filename?: string
+  key: number
+}
 
 function selectedAssets(value: unknown, relationTo: UploadFieldClientProps['field']['relationTo']) {
   const allowed = Array.isArray(relationTo) ? relationTo : [relationTo]
@@ -48,6 +73,12 @@ function selectedAssets(value: unknown, relationTo: UploadFieldClientProps['fiel
 
 function usePreviewDocuments(selection: SelectedAsset[], api: string, locale: string) {
   const { mostRecentUpdate } = useDocumentEvents()
+  // Reordering a field changes display order without changing the documents to fetch.
+  const request = JSON.stringify(
+    [...selection].sort(
+      (a, b) => a.collection.localeCompare(b.collection) || a.id.localeCompare(b.id)
+    )
+  )
   const revision = selection.some(
     ({ collection, id }) =>
       mostRecentUpdate?.entitySlug === collection && String(mostRecentUpdate.id) === id
@@ -57,10 +88,11 @@ function usePreviewDocuments(selection: SelectedAsset[], api: string, locale: st
   const [results, setResults] = useState<{
     locale: string
     revision?: string
-    selection: SelectedAsset[]
+    request: string
     docs: Map<string, PreviewDocument>
   }>()
   useEffect(() => {
+    const selection = JSON.parse(request) as SelectedAsset[]
     if (!selection.length) return
     const controller = new AbortController()
     const groups = new Map<string, Set<string>>()
@@ -99,14 +131,12 @@ function usePreviewDocuments(selection: SelectedAsset[], api: string, locale: st
         const docs = new Map(
           batches.flatMap((batch) => (batch.status === 'fulfilled' ? batch.value : []))
         )
-        setResults({ locale, revision, selection, docs })
+        setResults({ locale, revision, request, docs })
       }
     })
     return () => controller.abort()
-  }, [selection, api, locale, revision])
-  return results?.selection === selection &&
-    results.locale === locale &&
-    results.revision === revision
+  }, [request, api, locale, revision])
+  return results?.request === request && results.locale === locale && results.revision === revision
     ? results.docs
     : undefined
 }
@@ -124,16 +154,44 @@ function absoluteURL(input: unknown, base?: string): URL | undefined {
   }
 }
 
-function RowPreview({ image, video, visual }: { image?: string; video?: string; visual: boolean }) {
+function RowPreview({
+  hoverTarget,
+  image,
+  showVideoIndicator,
+  video,
+  visual,
+}: {
+  hoverTarget?: HTMLElement | null
+  image?: string
+  showVideoIndicator: boolean
+  video?: string
+  visual: boolean
+}) {
   const [preview, setPreview] = useState<'idle' | 'loading' | 'playing'>('idle')
+  const thumbnail = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    // The native drag surface covers the thumbnail in sortable cards.
+    const target = hoverTarget ?? thumbnail.current
+    if (!video || !target) return
+
+    const start = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') setPreview('loading')
+    }
+    const stop = () => setPreview('idle')
+    target.addEventListener('pointerenter', start)
+    target.addEventListener('pointerleave', stop)
+    return () => {
+      target.removeEventListener('pointerenter', start)
+      target.removeEventListener('pointerleave', stop)
+    }
+  }, [hoverTarget, video])
+
   return (
     <div
       aria-hidden='true'
       className={`pss-upload-field-preview__thumbnail${visual ? ' pss-upload-field-preview__thumbnail--visual' : ''}`}
-      onPointerEnter={(event) => {
-        if (video && event.pointerType !== 'touch') setPreview('loading')
-      }}
-      onPointerLeave={() => setPreview('idle')}
+      ref={thumbnail}
     >
       <Thumbnail fileSrc={image} size='none' />
       {video && preview !== 'idle' && (
@@ -149,7 +207,7 @@ function RowPreview({ image, video, visual }: { image?: string; video?: string; 
           src={video}
         />
       )}
-      {video && preview !== 'playing' && (
+      {showVideoIndicator && preview !== 'playing' && (
         <svg className='pss-upload-field-preview__play' fill='currentColor' viewBox='0 0 24 24'>
           <path d='M8 5.5v13l10-6.5z' />
         </svg>
@@ -163,7 +221,7 @@ type UploadFieldPreviewProps = UploadFieldClientProps & {
   managedCollections?: string[]
   previewCollections?: string[]
   schemaReadOnly?: boolean
-  size?: PreviewDimensions
+  size?: ResolvedPreviewSize
 }
 
 export function UploadFieldPreview({
@@ -175,8 +233,20 @@ export function UploadFieldPreview({
   ...props
 }: UploadFieldPreviewProps) {
   const { field, path } = props
+  const multiple = field.hasMany === true
+  const tileSide = size.tallCover ? tileThumbnailSide : Math.max(size.width, tileThumbnailSide)
+  const thumbnailWidth = multiple ? tileSide : size.width
+  const thumbnailHeight = multiple ? tileSide : size.height
+  // Compact frames can display the poster beyond its preset width. Request extra pixels for sharp
+  // previews, up to the cover bounds, without downscaling any explicitly larger custom size.
+  const posterWidth = Math.max(thumbnailWidth, Math.min(thumbnailWidth * 2, largeThumbnail.width))
+  const posterHeight = Math.max(
+    thumbnailHeight,
+    Math.min(thumbnailHeight * 2, largeThumbnail.height)
+  )
   const { config } = useConfig()
   const { code: locale } = useLocale()
+  const { t } = useTranslation()
   const fieldPath = useFieldPath() || path
   const value = useFormFields(([fields]) => fields[fieldPath]?.value)
   const relationTo = field.relationTo
@@ -188,6 +258,9 @@ export function UploadFieldPreview({
   const docs = usePreviewDocuments(selection, config.routes.api, locale)
   const root = useRef<HTMLDivElement>(null)
   const [rows, setRows] = useState<PreviewRow[]>([])
+  const [tileList, setTileList] = useState<HTMLElement | null>(null)
+  const [tileListWidth, setTileListWidth] = useState(0)
+  const animateDrop = useJustifiedDropAnimation(tileList)
 
   useEffect(() => {
     if (disabled) return
@@ -196,18 +269,38 @@ export function UploadFieldPreview({
     const keys = new WeakMap<HTMLElement, number>()
     let nextKey = 0
     const sync = () => {
-      const upload = wrapper.querySelector(':scope > .upload')
-      const nodes = upload?.querySelectorAll<HTMLElement>(`.${detailsClass}__imageAndDetails`) ?? []
+      // Payload also puts `.upload` on the inner has-one and has-many cards.
+      const cardList = wrapper.querySelector(':scope > .upload > .upload__dropzoneAndUpload')
+      if (multiple) {
+        setTileList(
+          cardList?.querySelector<HTMLElement>('.upload--has-many__draggable-rows') ?? null
+        )
+      }
+      const nodes =
+        cardList?.querySelectorAll<HTMLElement>(`.${detailsClass}__imageAndDetails`) ?? []
       const current = [...nodes]
-        .filter((node) => node.closest('.upload') === upload)
+        .filter((node) => node.closest('.upload__dropzoneAndUpload') === cardList)
         .map((node) => {
           if (!keys.has(node)) keys.set(node, ++nextKey)
-          const filename = node.querySelector(`.${detailsClass}__filename`)
+          const drag = multiple
+            ? node
+                .closest('.upload-field-card')
+                ?.querySelector<HTMLElement>(':scope > .upload--has-many__drag')
+            : undefined
+          const filenameNode = node.querySelector<HTMLElement>(`.${detailsClass}__filename`)
+          const nativeLink = filenameNode?.querySelector<HTMLAnchorElement>(
+            ':scope > a:not(.pss-upload-field-preview__link)'
+          )
           return {
-            filename: filename?.textContent ?? undefined,
+            drag,
+            filename: nativeLink?.textContent ?? filenameNode?.textContent ?? undefined,
+            filenameNode,
             key: keys.get(node) ?? 0,
             node,
-            url: filename?.querySelector('a')?.href,
+            sortableItem: multiple
+              ? node.closest<HTMLElement>('.upload--has-many__dragItem')
+              : undefined,
+            url: nativeLink?.href,
           }
         })
       setRows((previous) =>
@@ -215,6 +308,9 @@ export function UploadFieldPreview({
         previous.every(
           (row, i) =>
             row.node === current[i]?.node &&
+            row.filenameNode === current[i]?.filenameNode &&
+            row.drag === current[i]?.drag &&
+            row.sortableItem === current[i]?.sortableItem &&
             row.url === current[i]?.url &&
             row.filename === current[i]?.filename
         )
@@ -226,39 +322,104 @@ export function UploadFieldPreview({
     observer.observe(wrapper, { attributeFilter: ['href'], childList: true, subtree: true })
     sync()
     return () => observer.disconnect()
-  }, [disabled])
+  }, [disabled, multiple])
+
+  useLayoutEffect(() => {
+    if (!tileList) return
+    const measure = () => {
+      const width = Math.floor(tileList.getBoundingClientRect().width)
+      if (width > 0) setTileListWidth(width)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(tileList)
+    measure()
+    return () => observer.disconnect()
+  }, [tileList])
+
+  const items = useMemo(() => {
+    const assets = selection.map(({ collection, id }) => {
+      const doc = docs?.get(JSON.stringify([collection, id]))
+      return { collection, doc, url: absoluteURL(doc?.url, config.serverURL) }
+    })
+    return rows.map((row, index) => {
+      // Use Payload's current row to avoid showing a stale preview during reloads.
+      const matches = assets.filter(({ url }) => url?.href && url.href === row.url)
+      const named = matches.filter(({ doc }) => doc?.filename === row.filename)
+      const candidates = named.length ? named : matches
+      const ordered = rows.length === assets.length ? assets[index] : undefined
+      const asset =
+        candidates.length === 1
+          ? candidates[0]
+          : ordered && candidates.includes(ordered)
+            ? ordered
+            : undefined
+      const collection = (asset ?? ordered)?.collection
+      const enabled = !collection || !previewCollections || previewCollections.includes(collection)
+      const media = mediaTypeFromMimeType(
+        typeof asset?.doc?.mimeType === 'string' ? asset.doc.mimeType : undefined
+      )
+      return { row, asset, enabled, media }
+    })
+  }, [selection, docs, config.serverURL, rows, previewCollections])
+
+  const sizes = useMemo(() => {
+    if (!tileList || !docs || !items.every(({ enabled, row }) => enabled && row.sortableItem))
+      return []
+    return justify(
+      items.map(({ asset, media }) => {
+        const { width, height } = asset?.doc ?? {}
+        const ratio = width && height ? width / height : 4 / 3
+        return media === 'video' ? ratio : justifiedRatio(ratio)
+      }),
+      tileListWidth
+    )
+  }, [docs, items, tileList, tileListWidth])
+
+  useLayoutEffect(() => {
+    const positioned = items.flatMap(({ row }, index) => {
+      const size = sizes[index]
+      if (!size || !row.sortableItem) return []
+      const { style } = row.sortableItem
+      style.setProperty('--pss-upload-tile-width', `${size.width}px`)
+      style.setProperty('--pss-upload-tile-height', `${size.height}px`)
+      style.setProperty('--pss-upload-tile-row-end', `${size.marginInlineEnd ?? 0}px`)
+      return [row.sortableItem]
+    })
+    animateDrop(positioned)
+    return () => {
+      for (const { style } of positioned) {
+        style.removeProperty('--pss-upload-tile-width')
+        style.removeProperty('--pss-upload-tile-height')
+        style.removeProperty('--pss-upload-tile-row-end')
+      }
+    }
+  }, [items, sizes, animateDrop])
 
   const readOnly = props.readOnly || schemaReadOnly || field.admin?.readOnly
   if (disabled) return <UploadField {...props} readOnly={readOnly} />
 
-  const assets = selection.map(({ collection, id }) => {
-    const doc = docs?.get(JSON.stringify([collection, id]))
-    return { collection, doc, url: absoluteURL(doc?.url, config.serverURL) }
-  })
-
   return (
-    <div className='pss-upload-field-preview' ref={root}>
+    <div
+      className={
+        multiple
+          ? `pss-upload-field-preview pss-upload-field-preview--multiple${sizes.length ? ' pss-upload-field-preview--justified' : ''}`
+          : 'pss-upload-field-preview'
+      }
+      ref={root}
+      style={
+        multiple ? ({ '--pss-upload-tile-min': `${minTileSize}px` } as CSSProperties) : undefined
+      }
+    >
       <UploadField {...props} field={{ ...field, displayPreview: false }} readOnly={readOnly} />
-      {rows.map((row, index) => {
-        // Use the URL on Payload's current row to avoid showing a stale preview during reloads.
-        const matches = assets.filter(({ url }) => url?.href && url.href === row.url)
-        const named = matches.filter(({ doc }) => doc?.filename === row.filename)
-        const candidates = named.length ? named : matches
-        const ordered = rows.length === assets.length ? assets[index] : undefined
-        const asset =
-          candidates.length === 1
-            ? candidates[0]
-            : ordered && candidates.includes(ordered)
-              ? ordered
-              : undefined
-        const collection = (asset ?? ordered)?.collection
-        if (collection && previewCollections && !previewCollections.includes(collection))
-          return null
+      {items.map(({ row, asset, enabled, media }) => {
+        if (!enabled) return null
         const doc = asset?.doc
+        const tinyMedia =
+          multiple &&
+          [doc?.width, doc?.height].some(
+            (dimension) => typeof dimension === 'number' && dimension > 0 && dimension < minTileSize
+          )
         const managed = asset && (managedCollections?.includes(asset.collection) ?? true)
-        const media = mediaTypeFromMimeType(
-          typeof doc?.mimeType === 'string' ? doc.mimeType : undefined
-        )
         const visual = Boolean(managed && (media === 'image' || media === 'video'))
         const file = asset?.url
         const thumbnail = absoluteURL(doc?.thumbnailURL, config.serverURL)
@@ -273,7 +434,11 @@ export function UploadFieldPreview({
         const still = media === 'image' && isSanitySource(file) ? file : poster
         const image =
           still && isImagePath(still.href)
-            ? applyImageParams(still.href, { ...size, fit: 'max' })
+            ? applyImageParams(still.href, {
+                width: poster ? posterWidth : thumbnailWidth,
+                height: poster ? posterHeight : thumbnailHeight,
+                fit: 'max',
+              })
             : managed && media !== 'image'
               ? undefined
               : (still?.href ?? thumbnail?.href ?? (media === 'image' ? file?.href : undefined))
@@ -284,18 +449,63 @@ export function UploadFieldPreview({
           file?.pathname.split('/').includes('files')
             ? file.href
             : undefined
-        return createPortal(
-          <div
-            className='pss-upload-field-preview__slot'
-            style={{
-              inlineSize: visual ? size.width : undefined,
-              aspectRatio: visual ? `${size.width} / ${size.height}` : undefined,
-            }}
-          >
-            <RowPreview key={video ?? image} image={image} video={video} visual={visual} />
-          </div>,
-          row.node,
-          row.key
+        const cover = !multiple && visual
+        const compact = cover && !size.tallCover
+        const previewTarget = (cover || multiple) && row.node.parentElement
+        const link = !cover && !multiple && managed && isSanitySource(file) ? file?.href : undefined
+        const preview = (
+          <RowPreview
+            key={video ?? image}
+            hoverTarget={multiple ? row.node.closest<HTMLElement>('.upload-field-card') : undefined}
+            image={image}
+            showVideoIndicator={multiple ? media === 'video' : Boolean(video)}
+            video={video}
+            visual={visual || multiple}
+          />
+        )
+        return (
+          <Fragment key={row.key}>
+            {createPortal(
+              <div
+                className={
+                  multiple
+                    ? `pss-upload-field-preview__slot pss-upload-field-preview__slot--tile${tinyMedia ? ' pss-upload-field-preview__slot--tiny-media' : ''}`
+                    : cover
+                      ? `pss-upload-field-preview__slot pss-upload-field-preview__slot--cover${compact ? ' pss-upload-field-preview__slot--compact' : ''}`
+                      : 'pss-upload-field-preview__slot'
+                }
+                style={
+                  compact
+                    ? ({ '--pss-upload-cover-height': `${size.height}px` } as CSSProperties)
+                    : undefined
+                }
+              >
+                {cover ? <AssetPreviewFrame>{preview}</AssetPreviewFrame> : preview}
+              </div>,
+              previewTarget || row.node
+            )}
+            {row.drag &&
+              createPortal(
+                <span className='pss-gallery-visually-hidden'>
+                  {t('general:sort')} {row.filename}
+                </span>,
+                row.drag
+              )}
+            {link &&
+              row.filenameNode &&
+              createPortal(
+                <a
+                  className='pss-upload-field-preview__link'
+                  href={link}
+                  rel='noopener noreferrer'
+                  target='_blank'
+                  title={link}
+                >
+                  {link}
+                </a>,
+                row.filenameNode
+              )}
+          </Fragment>
         )
       })}
     </div>

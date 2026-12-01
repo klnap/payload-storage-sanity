@@ -1,13 +1,13 @@
 import type { Block, Config, Field, UploadField } from 'payload'
 import { fieldHasSubFields } from 'payload/shared'
-import { type PreviewDimensions, resolvePreviewSize } from '@/core/config/previewSize'
+import { type ResolvedPreviewSize, resolvePreviewSize } from '@/core/config/previewSize'
 
 const previewComponent = '@klnap/payload-storage-sanity/admin#UploadFieldPreview'
 
 export function applyUploadFieldPreviews(
   config: Config,
   managedSlugs: ReadonlySet<string>,
-  defaultSize: PreviewDimensions,
+  defaultSize: ResolvedPreviewSize,
   cdnBaseUrl?: string
 ): Config {
   if (!managedSlugs.size) return config

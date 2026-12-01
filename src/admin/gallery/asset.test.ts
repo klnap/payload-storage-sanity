@@ -88,6 +88,20 @@ test('allows video and poster URLs on the configured custom CDN', () => {
   })
 })
 
+test('uses the video aspect ratio from Sanity metadata or its poster when root dimensions are absent', () => {
+  const poster = {
+    sanity: { asset: { _id: `image-${'a'.repeat(40)}-720x1280-jpg` } },
+  }
+  const doc = { mimeType: 'video/mp4', poster }
+  expect(presentMedia(doc).ratio).toBe(9 / 16)
+  expect(
+    presentMedia({
+      ...doc,
+      sanity: { asset: { metadata: { dimensions: { width: 2880, height: 2160 } } } },
+    }).ratio
+  ).toBe(4 / 3)
+})
+
 test('classifies from the selected asset before stale persisted media metadata', () => {
   expect(
     presentMedia({

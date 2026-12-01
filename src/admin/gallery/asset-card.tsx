@@ -1,8 +1,10 @@
 import { CheckboxInput, Link, Tooltip } from '@payloadcms/ui'
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { FileTypeIcon } from '../file-type/FileTypeIcon'
-import { justifiedRatio, maxTileWidth, type TileSize, targetHeight, tileRatio } from './justified'
+import { useMediaTranslation } from '../useMediaTranslation'
 import type { presentMedia } from './asset'
+import { justifiedRatio, maxTileWidth, type TileSize, targetHeight, tileRatio } from './justified'
 
 type Media = ReturnType<typeof presentMedia>
 export type GalleryLayout = 'justified' | 'grid'
@@ -26,10 +28,13 @@ function Preview({
   kind,
   lqip,
   src,
+  onRatio,
 }: Pick<Media, 'family' | 'kind' | 'lqip'> & {
   extension?: string
   src?: string
+  onRatio?: (source: string, ratio: number) => void
 }) {
+  const mt = useMediaTranslation()
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const available = src && !failed
@@ -54,14 +59,17 @@ function Preview({
             decoding='async'
             loading='lazy'
             onError={() => setFailed(true)}
-            onLoad={() => setLoaded(true)}
+            onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+              setLoaded(true)
+              onRatio?.(src, naturalWidth / naturalHeight)
+            }}
             src={src}
           />
         </>
       ) : kind === 'image' ? (
-        <span className='pss-gallery-card__message'>Preview unavailable</span>
+        <span className='pss-gallery-card__message'>{mt(K.galleryPreviewUnavailable)}</span>
       ) : kind === 'video' ? (
-        <span className='pss-gallery-card__message'>Video poster unavailable</span>
+        <span className='pss-gallery-card__message'>{mt(K.galleryPosterUnavailable)}</span>
       ) : (
         <FileArtwork extension={extension} family={family} />
       )}
@@ -79,6 +87,7 @@ type Props = {
   previewing?: boolean
   onPreviewEnter?: () => void
   onPreviewLeave?: () => void
+  onVideoRatio?: (source: string, ratio: number) => void
 }
 
 export function MediaCard({
@@ -91,7 +100,9 @@ export function MediaCard({
   previewing,
   onPreviewEnter,
   onPreviewLeave,
+  onVideoRatio,
 }: Props) {
+  const mt = useMediaTranslation()
   const checkboxLabelId = useId()
   const [pointerOver, setPointerOver] = useState(false)
   const [actionFocused, setActionFocused] = useState(false)
@@ -114,7 +125,9 @@ export function MediaCard({
     if (!previewing) clearPreview()
     return clearPreview
   }, [clearPreview, previewing])
-  const ratio = layout === 'justified' ? justifiedRatio(media.ratio) : tileRatio(media.ratio)
+  const isVideo = media.kind === 'video'
+  const ratio =
+    layout === 'justified' && !isVideo ? justifiedRatio(media.ratio) : tileRatio(media.ratio)
   // Files are identified without hover, so their filename is always visible.
   const name = media.format ? `${media.label}, ${media.format}` : media.label
   const stopPreview = () => {
@@ -129,6 +142,7 @@ export function MediaCard({
         key={media.kind === 'video' ? media.poster : media.thumbnail}
         kind={media.kind}
         lqip={media.lqip}
+        onRatio={onVideoRatio}
         src={media.kind === 'video' ? media.poster : media.thumbnail}
       />
       {media.kind === 'video' && previewing && !previewFailed && media.videoUrl ? (
@@ -141,7 +155,8 @@ export function MediaCard({
           onError={() => setFailedPreviewUrl(media.videoUrl)}
           onLoadedMetadata={(event) => {
             const video = event.currentTarget
-            if (video.getAttribute('src') !== media.videoUrl) return
+            if (!media.videoUrl || video.getAttribute('src') !== media.videoUrl) return
+            onVideoRatio?.(media.videoUrl, video.videoWidth / video.videoHeight)
             previewVideo.current = video
             const play = () => {
               if (
@@ -216,7 +231,7 @@ export function MediaCard({
     >
       {href ? (
         <Link
-          aria-label={`Edit ${name}`}
+          aria-label={mt(K.galleryEditAsset, { name })}
           className='pss-gallery-card__action'
           href={href}
           prefetch={false}
@@ -227,7 +242,7 @@ export function MediaCard({
         </Link>
       ) : onActivate ? (
         <button
-          aria-label={`Choose ${name}`}
+          aria-label={mt(K.galleryChooseAsset, { name })}
           className='pss-gallery-card__action'
           onBlur={() => setActionFocused(false)}
           onClick={onActivate}
@@ -254,7 +269,9 @@ export function MediaCard({
           id={checkboxLabelId}
           Label={
             <span className='pss-gallery-visually-hidden' id={`${checkboxLabelId}-label`}>
-              {selection.disabled ? `${media.label} is locked` : `Select ${media.label}`}
+              {selection.disabled
+                ? mt(K.galleryLockedAsset, { name: media.label })
+                : mt(K.gallerySelectAsset, { name: media.label })}
             </span>
           }
           name={`${checkboxLabelId}-label`}

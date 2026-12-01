@@ -157,13 +157,13 @@
 
 .pss-gallery-card__play-icon {
   box-sizing: content-box;
-  width: 3rem;
-  height: 3rem;
-  padding: 12px;
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 7px;
   border-radius: 50%;
-  background: rgb(0 0 0 / 65%);
+  background: rgb(0 0 0 / 48%);
   color: #fff;
-  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 35%));
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 25%));
 }
 
 .pss-gallery-card:hover .pss-gallery-card__play-indicator {

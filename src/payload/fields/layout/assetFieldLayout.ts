@@ -1,5 +1,10 @@
 import type { Field } from 'payload'
 import { fieldIsSidebar } from 'payload/shared'
+import {
+  SANITY_STORAGE_I18N_KEYS as K,
+  type SanityStorageTranslateFn,
+  sanityStorageTranslate,
+} from '@/core/i18n'
 import { sanityHiddenPersistenceFields } from '../sanityPersistenceFields'
 import { MEDIA_REFERENCES_INSPECTOR_IMPORT } from './importMapPaths'
 
@@ -99,11 +104,12 @@ function wrapSanityMediaMainFieldsInTabs(assetTabFields: Field[]): Field[] {
       },
       tabs: [
         {
-          label: 'Asset',
+          label: ({ t }) => sanityStorageTranslate(t as SanityStorageTranslateFn, K.fieldAssetTab),
           fields: assetTabFields,
         },
         {
-          label: 'References',
+          label: ({ t }) =>
+            sanityStorageTranslate(t as SanityStorageTranslateFn, K.fieldReferencesTab),
           fields: [
             {
               name: 'mediaReferences',
