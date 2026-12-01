@@ -1,6 +1,6 @@
-import type { SanityStoragePluginOptions } from './pluginOptions'
-import { isSanitySyncEnabled } from './isSanitySyncEnabled'
 import { validateSanityMediaFolderOption } from './assetFolders'
+import { isSanitySyncEnabled } from './isSanitySyncEnabled'
+import type { SanityStoragePluginOptions } from './pluginOptions'
 import { resolveSanityStorageMode } from './resolveSanityStorageMode'
 
 function assertValidWebhookMaxBodySizeBytes(value: unknown): void {
@@ -143,6 +143,17 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
   if (storageMode.cloudStorageEnabled && !token?.trim()) {
     throw new Error(
       '[@klnap/payload-storage-sanity] `token` is required when mode is "full" (Sanity uploads).'
+    )
+  }
+
+  if (
+    sync &&
+    ('basePath' in sync ||
+      (sync.webhook && 'path' in sync.webhook) ||
+      (sync.reconcile && 'path' in sync.reconcile))
+  ) {
+    throw new Error(
+      '[@klnap/payload-storage-sanity] Remove sync.basePath, sync.webhook.path, and sync.reconcile.path. Sync endpoints use the fixed /sanity-storage/sync namespace under Payload routes.api.'
     )
   }
 

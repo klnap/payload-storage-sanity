@@ -1,12 +1,13 @@
-import { matchesPosterTarget, posterUploadFilename } from '@/assets/poster'
 import type { Endpoint, PayloadRequest, Where } from 'payload'
-import type { UploadTransport } from '@/core/config'
 import type { SanityMediaDocument } from '@/assets/document'
+import { matchesPosterTarget, posterUploadFilename } from '@/assets/poster'
+import type { UploadTransport } from '@/core/config'
+import { payloadApiPath } from '@/core/endpointPaths'
 import {
   SANITY_UPLOAD_CLAIM_PATH,
   SANITY_UPLOAD_TICKET_PATH,
-  signSanityUploadTicket,
   type SanityUploadTicketClaims,
+  signSanityUploadTicket,
   verifySanityUploadTicket,
 } from '../../transports/protocol'
 import {
@@ -240,10 +241,13 @@ export function createSanityUploadTransportEndpoints({
           { status: 500 }
         )
       }
-      const apiRoute = (req.payload.config.routes.api ?? '/api').replace(/\/+$/, '')
+      const apiRoute = req.payload.config.routes.api
       const claims = {
         audience: transport.endpoint,
-        claimEndpoint: new URL(`${apiRoute}${SANITY_UPLOAD_CLAIM_PATH}`, serverURL).toString(),
+        claimEndpoint: new URL(
+          payloadApiPath(apiRoute, SANITY_UPLOAD_CLAIM_PATH),
+          serverURL
+        ).toString(),
         collection: body.collection,
         dataset,
         ...(body.documentId == null ? {} : { documentId: body.documentId }),

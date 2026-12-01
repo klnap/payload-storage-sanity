@@ -1,10 +1,12 @@
+import { SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
+
 export const SANITY_UPLOAD_PROTOCOL_VERSION = 1 as const
 export const SANITY_UPLOAD_POSTER_PROTOCOL_VERSION = 2 as const
 export type SanityUploadProtocolVersion =
   | typeof SANITY_UPLOAD_PROTOCOL_VERSION
   | typeof SANITY_UPLOAD_POSTER_PROTOCOL_VERSION
-export const SANITY_UPLOAD_TICKET_PATH = '/sanity-upload/tickets'
-export const SANITY_UPLOAD_CLAIM_PATH = '/sanity-upload/claims'
+export const SANITY_UPLOAD_TICKET_PATH = SANITY_STORAGE_PATHS.uploadTickets
+export const SANITY_UPLOAD_CLAIM_PATH = SANITY_STORAGE_PATHS.uploadClaim
 const MAX_TOKEN_LENGTH = 8_192
 const MAX_TICKET_LIFETIME_MS = 10 * 60 * 1_000
 const encoder = new TextEncoder()

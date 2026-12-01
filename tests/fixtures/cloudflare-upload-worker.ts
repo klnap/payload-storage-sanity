@@ -4,7 +4,7 @@ import {
 } from '@klnap/payload-storage-sanity/cloudflare'
 
 const calls: Array<{ kind: string; streamed?: boolean; size?: number }> = []
-const claimEndpoint = 'https://payload.example.test/api/sanity-upload/claims'
+const claimEndpoint = 'https://payload.example.test/api/sanity-storage/upload/claim'
 
 // biome-ignore lint/style/noDefaultExport: Wrangler Worker modules require a default fetch handler.
 export default {

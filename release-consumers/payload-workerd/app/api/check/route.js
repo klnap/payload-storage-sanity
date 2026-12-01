@@ -91,8 +91,9 @@ export async function POST(request) {
     assert.equal(focal.focalY, 60)
     assert.equal(focal.sanity.asset._id, video.sanity.asset._id)
     steps.push('Metadata update')
-    const poster = payload.collections.media.config.endpoints.find(
-      (endpoint) => endpoint.path === '/:id/poster' && endpoint.method === 'post'
+    const poster = payload.config.endpoints.find(
+      (endpoint) =>
+        endpoint.path === '/sanity-storage/poster/media/:id' && endpoint.method === 'post'
     )
     const req = await createLocalReq(
       {

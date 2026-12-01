@@ -12,11 +12,11 @@ import {
 } from './worker'
 
 const secret = 'cloudflare worker test secret with thirty-two bytes'
-const endpoint = 'https://worker.example.test/upload'
+const endpoint = 'https://worker.example.test/sanity-storage/upload'
 const content = new TextEncoder().encode('hello')
 const claims = {
   audience: endpoint,
-  claimEndpoint: 'https://payload.example.test/api/sanity-upload/claims',
+  claimEndpoint: 'https://payload.example.test/api/sanity-storage/upload/claim',
   collection: 'media',
   dataset: 'production',
   expiresAt: Date.now() + 60_000,
@@ -108,11 +108,11 @@ function transport(fetcher: CloudflareFetch) {
 
 describe('Cloudflare upload worker', () => {
   test('allows loopback HTTP only when explicitly enabled for local development', async () => {
-    const localEndpoint = 'http://127.0.0.1:8787/upload'
+    const localEndpoint = 'http://127.0.0.1:8787/sanity-storage/upload'
     const localClaims = {
       ...claims,
       audience: localEndpoint,
-      claimEndpoint: 'http://127.0.0.1:3000/api/sanity-upload/claims',
+      claimEndpoint: 'http://127.0.0.1:3000/api/sanity-storage/upload/claim',
     }
     const ticket = await signSanityUploadTicket(localClaims, secret)
     const makeLocalRequest = () =>

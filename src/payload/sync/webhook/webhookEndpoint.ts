@@ -1,5 +1,6 @@
 import type { SanityClient } from '@sanity/client'
 import type { Endpoint, PayloadHandler } from 'payload'
+import { SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS,
   type SanityStorageTranslateFn,
@@ -21,7 +22,6 @@ export type CreateSanityWebhookEndpointArgs = {
   webhookSecret: string
   projectId: string
   dataset: string
-  path?: string
   onDeleted?: 'mark' | 'delete'
   /** Max raw body bytes (UTF-8). @default {@link DEFAULT_SANITY_WEBHOOK_MAX_BODY_BYTES} */
   maxBodySizeBytes?: number
@@ -33,7 +33,6 @@ export function createSanityWebhookEndpoint({
   webhookSecret,
   projectId,
   dataset,
-  path = '/sanity-storage/webhook',
   onDeleted = 'mark',
   maxBodySizeBytes = DEFAULT_SANITY_WEBHOOK_MAX_BODY_BYTES,
 }: CreateSanityWebhookEndpointArgs): Endpoint {
@@ -106,7 +105,7 @@ export function createSanityWebhookEndpoint({
 
   return {
     method: 'post',
-    path,
+    path: SANITY_STORAGE_PATHS.syncWebhook,
     handler,
   }
 }

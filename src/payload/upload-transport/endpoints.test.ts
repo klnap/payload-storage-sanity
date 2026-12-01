@@ -1,8 +1,8 @@
 import { describe, expect, mock, test } from 'bun:test'
 import type { Endpoint } from 'payload'
 import type { UploadTransport } from '@/core/config'
-import { createSanityUploadTransportEndpoints } from './endpoints'
 import { verifySanityUploadTicket } from '../../transports/protocol'
+import { createSanityUploadTransportEndpoints } from './endpoints'
 
 const transport: UploadTransport = {
   endpoint: 'https://uploads.example.test/v1/upload',
@@ -78,7 +78,7 @@ describe('Sanity upload transport endpoints', () => {
     const claims = await verifySanityUploadTicket(result.ticket as string, transport.secret)
     expect(claims).toMatchObject({
       audience: transport.endpoint,
-      claimEndpoint: 'https://payload.example.test/api/sanity-upload/claims',
+      claimEndpoint: 'https://payload.example.test/api/sanity-storage/upload/claim',
       collection: 'media',
       maxSize: 8_000,
       operation: 'create',

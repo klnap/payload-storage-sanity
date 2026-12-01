@@ -36,7 +36,7 @@ variants. Existing `sizes` data is not removed or updated automatically.
 
 `preventDeleteWhenReferenced` defaults to `true`.
 
-- `400`: a supported Payload reference still points to the media document. Check the References tab or `GET /api/{media}/:id/usage`.
+- `400`: a supported Payload reference still points to the media document. Check the References tab or `GET /api/sanity-storage/usage/{collection}/{id}`.
 - `503`: the database adapter cannot provide the transaction lock required by the guard.
 
 Disabling the guard permits dangling Payload references. It never deletes the Sanity asset.
@@ -47,7 +47,7 @@ Check the media document's `sync.status` and persisted `sanity.asset` data. `del
 
 ## Webhook returns 401
 
-The endpoint verifies the HMAC against the raw request body. Confirm `sync.webhook.secret` matches Sanity's webhook, then check the path. The default endpoint is `POST /api/sanity-storage/webhook`.
+The endpoint verifies the HMAC against the raw request body. Confirm `sync.webhook.secret` matches Sanity's webhook, then check the path. The default endpoint is `POST /api/sanity-storage/sync/webhook`.
 
 ## Reconcile returns 403
 

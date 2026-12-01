@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import type { Endpoint, PayloadRequest } from 'payload'
 import { hasPosterSignature, isOutsideVideoDuration, posterUploadFilename } from '@/assets/poster'
 import { classifyMedia } from '@/core/config'
+import { mediaEndpointPath, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import { finalizeExternalPoster } from '@/payload/posters/finalizeExternalPoster'
 import type { PosterOptions } from '@/payload/posters/options'
 import { persistPoster, readVideoDocument } from '@/payload/posters/persistPoster'
@@ -109,7 +110,7 @@ async function readPosterFinalizationBody(req: PayloadRequest): Promise<unknown>
 
 export function createSanityVideoPosterEndpoint(options: PosterOptions): Endpoint {
   return {
-    path: '/:id/poster',
+    path: mediaEndpointPath(SANITY_STORAGE_PATHS.poster, options.collectionSlug),
     method: 'post',
     handler: async (req) => {
       try {

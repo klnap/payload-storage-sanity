@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { unstable_startWorker } from 'wrangler'
 import {
   SANITY_UPLOAD_PROTOCOL_VERSION,
@@ -52,10 +52,10 @@ after(async () => {
 })
 
 test('runs the signed streaming upload flow in Wrangler workerd', async () => {
-  const endpoint = new URL('/upload', workerUrl).href
+  const endpoint = new URL('/sanity-storage/upload', workerUrl).href
   const claims = {
     audience: endpoint,
-    claimEndpoint: 'https://payload.example.test/api/sanity-upload/claims',
+    claimEndpoint: 'https://payload.example.test/api/sanity-storage/upload/claim',
     collection: 'media',
     dataset: 'production',
     expiresAt: Date.now() + 60_000,

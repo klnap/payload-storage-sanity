@@ -35,6 +35,7 @@ import { applyImageParams, resolvePublicUrl } from '@/assets/delivery'
 import type { SanityMediaDocument } from '@/assets/document'
 import { resolveLocalizedAlt } from '@/assets/projection/resolveLocalizedAlt'
 import { POSTER_DRAFT_FIELD, type PosterDraft } from '@/core/contracts'
+import { mediaEndpointPath, payloadApiPath, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS,
   type SanityStorageTranslateFn,
@@ -173,7 +174,7 @@ export function AssetUpload({
   deferLocalImageCrop = false,
   filenameTitleFallback = false,
   savePosterWithDocument = false,
-  videoSourceSegment,
+  serveVideoSource = false,
   titleInput = false,
   VideoPlayer,
 }: {
@@ -181,7 +182,7 @@ export function AssetUpload({
   deferLocalImageCrop?: boolean
   filenameTitleFallback?: boolean
   savePosterWithDocument?: boolean
-  videoSourceSegment?: string
+  serveVideoSource?: boolean
   titleInput?: boolean
   VideoPlayer?: ComponentType<VideoPreviewPlayerProps>
 } = {}) {
@@ -268,7 +269,7 @@ export function AssetUpload({
         documentId: id,
         endpoint: transportEndpoint,
         protocolVersion: transportProtocol,
-        ticketURL: `${serverURL.replace(/\/+$/, '')}${apiRoute}${transportTicketPath}`,
+        ticketURL: `${serverURL.replace(/\/+$/, '')}${payloadApiPath(apiRoute, transportTicketPath)}`,
       }),
     })
   }, [
@@ -456,11 +457,11 @@ export function AssetUpload({
   const mime = typeof data?.mimeType === 'string' ? data.mimeType.toLowerCase() : ''
   const publicVideoUrl = resolveSanityVideoUrl(data?.url, cdnBaseUrl)
   const videoUrl =
-    videoSourceSegment &&
+    serveVideoSource &&
     id != null &&
     currentVideoAssetId?.startsWith('file-') &&
     mime.startsWith('video/')
-      ? `${apiRoute}/${encodeURIComponent(collectionSlug)}/${encodeURIComponent(String(id))}/${videoSourceSegment}?${new URLSearchParams({ asset: currentVideoAssetId })}`
+      ? `${payloadApiPath(apiRoute, mediaEndpointPath(SANITY_STORAGE_PATHS.videoSource, collectionSlug, id))}?${new URLSearchParams({ asset: currentVideoAssetId })}`
       : publicVideoUrl
   const activeVideoSource = selectedFile
     ? localVideoPreviewSrc

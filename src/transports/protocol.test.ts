@@ -1,18 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  SANITY_UPLOAD_PROTOCOL_VERSION,
   SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
+  SANITY_UPLOAD_PROTOCOL_VERSION,
   signSanityUploadReceipt,
   signSanityUploadTicket,
+  verifySanityClientUploadContext,
   verifySanityUploadReceipt,
   verifySanityUploadTicket,
-  verifySanityClientUploadContext,
 } from './protocol'
 
 const secret = 'a test secret with at least thirty-two bytes'
 const ticketClaims = {
   audience: 'https://uploads.example.test/v1',
-  claimEndpoint: 'https://payload.example.test/api/sanity-upload/claims',
+  claimEndpoint: 'https://payload.example.test/api/sanity-storage/upload/claim',
   collection: 'media',
   dataset: 'production',
   documentId: 'media-1',

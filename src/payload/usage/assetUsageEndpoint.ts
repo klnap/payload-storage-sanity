@@ -1,4 +1,5 @@
 import { APIError, type Endpoint, type PayloadHandler } from 'payload'
+import { mediaEndpointPath, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS,
   type SanityStorageTranslateFn,
@@ -27,26 +28,9 @@ export function createMediaUsageEndpoint({
       )
     }
 
-    // SAFETY: routeParams.id is a string or number parameter provided by the router
-    let rawId = req.routeParams?.id as string | number | undefined
+    const rawId: unknown = req.routeParams?.id
 
-    if (rawId == null || rawId === '') {
-      if (req.query?.id) {
-        rawId = String(req.query.id)
-      } else if (req.url) {
-        try {
-          const segments = new URL(req.url, 'http://localhost').pathname.split('/').filter(Boolean)
-          const usageIdx = segments.lastIndexOf('usage')
-          if (usageIdx > 0) {
-            rawId = segments[usageIdx - 1]
-          }
-        } catch {
-          // ignore
-        }
-      }
-    }
-
-    if (rawId == null || rawId === '') {
+    if ((typeof rawId !== 'string' && typeof rawId !== 'number') || rawId === '') {
       return Response.json(
         { error: sanityStorageTranslate(t, SANITY_STORAGE_I18N_KEYS.apiMissingMediaId) },
         { status: 400 }
@@ -105,7 +89,7 @@ export function createMediaUsageEndpoint({
 
   return {
     method: 'get',
-    path: '/:id/usage',
+    path: mediaEndpointPath(SANITY_STORAGE_PATHS.usage, mediaCollectionSlug),
     handler,
   }
 }

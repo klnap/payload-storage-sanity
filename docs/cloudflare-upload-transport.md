@@ -59,6 +59,16 @@ sanityStorage({
 })
 ```
 
+The Worker accepts `POST` and CORS preflight at `/sanity-storage/upload` on its own origin.
+`cloudflareTransport()` accepts the Worker origin or the full URL to that path. For example,
+`http://127.0.0.1:8787` resolves to `http://127.0.0.1:8787/sanity-storage/upload` in development.
+The Worker calls the signed Payload claim URL, which uses the configured Payload API base and
+`/sanity-storage/upload/claim`.
+
+Upgrade the package in the Payload app and the generated Worker together. When upgrading an
+existing Worker project, update its package dependency and any old full upload URL. Retry
+in-flight uploads with a fresh ticket after the upgrade.
+
 ## Deploy safely
 
 Authenticate Wrangler with the intended Cloudflare account and set

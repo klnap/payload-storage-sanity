@@ -9,7 +9,7 @@ describe('cloudflareTransport', () => {
         workerUrl: 'https://uploads.example.test',
       })
     ).toEqual({
-      endpoint: 'https://uploads.example.test',
+      endpoint: 'https://uploads.example.test/sanity-storage/upload',
       maxSizeBytes: 50 * 1024 * 1024,
       protocolVersion: 2,
       secret: 'a test secret with at least thirty-two bytes',

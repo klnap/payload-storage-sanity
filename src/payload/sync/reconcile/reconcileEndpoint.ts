@@ -2,21 +2,25 @@ import type { SanityClient } from '@sanity/client'
 import { type Endpoint, getAccessResults, type PayloadHandler, type PayloadRequest } from 'payload'
 import * as v from 'valibot'
 import { parseJsonText } from '@/core/contracts'
+import { SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS,
   type SanityStorageTranslateFn,
   sanityStorageTranslate,
 } from '@/core/i18n'
-import type { SanitySyncAccessFn } from '../settings/sanitySyncAccess'
 import { defaultSanitySyncAccess } from '../settings/defaultSyncAccess'
-import { formatReconcileHttpResponse, reconcileSanityMedia } from './reconcileSanityAsset'
+import type { SanitySyncAccessFn } from '../settings/sanitySyncAccess'
 import { readWebhookRawBody } from '../webhook/webhookEndpoint'
-import { RECONCILE_DEFAULT_MAX_ROWS, RECONCILE_MAX_ROWS_CAP } from './reconcileSanityAsset'
+import {
+  formatReconcileHttpResponse,
+  RECONCILE_DEFAULT_MAX_ROWS,
+  RECONCILE_MAX_ROWS_CAP,
+  reconcileSanityMedia,
+} from './reconcileSanityAsset'
 
 export type CreateSanityReconcileEndpointArgs = {
   client: SanityClient
   collectionSlug: string
-  path?: string
   access?: SanitySyncAccessFn
   /** Whether the caller may update the media collection. Defaults to Payload's collection access result. */
   canUpdateMedia?: (req: PayloadRequest) => Promise<boolean>
@@ -53,7 +57,6 @@ const RECONCILE_COOLDOWN_MS = 60 * 1000
 export function createSanityReconcileEndpoint({
   client,
   collectionSlug,
-  path = '/sanity-storage/reconcile',
   access = defaultSanitySyncAccess,
   canUpdateMedia = async (req) =>
     canReconcileCollection((await getAccessResults({ req })) as never, collectionSlug),
@@ -153,7 +156,7 @@ export function createSanityReconcileEndpoint({
 
   return {
     method: 'post',
-    path,
+    path: SANITY_STORAGE_PATHS.syncReconcile,
     handler,
   }
 }

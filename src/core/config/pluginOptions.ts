@@ -7,7 +7,6 @@ import type { SanityStorageUploadMaxSizeInput } from './uploadMaxSizeTypes'
 
 export type SanityStorageSyncWebhookConfig = {
   secret: string
-  path?: string
   collection?: string
   /**
    * Maximum raw webhook request body size in **bytes** (UTF-8 JSON).
@@ -21,22 +20,16 @@ export type SanityStorageSyncWebhookConfig = {
 }
 
 export type SanityStorageSyncReconcileConfig = {
-  path?: string
   collection?: string
 }
 
 export type SanityStorageSyncConfig = {
   enabled?: boolean
-  /**
-   * Base path for sync routes under `/api` (webhook + reconcile).
-   * @default '/sanity-storage'
-   */
-  basePath?: string
   webhook?: SanityStorageSyncWebhookConfig
   reconcile?: SanityStorageSyncReconcileConfig | false
   onDeleted?: 'mark' | 'delete'
   /**
-   * Who may call batch reconcile (`POST /api/sanity-storage/reconcile` by default).
+   * Who may call batch reconcile (`POST /api/sanity-storage/sync/reconcile` by default).
    * @default admin auth collection only (`req.user.collection === config.admin.user`)
    */
   access?: SanitySyncAccessFn

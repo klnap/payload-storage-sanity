@@ -82,7 +82,7 @@ The plugin's image URL builder only adds transformations to supported Sanity ima
 
 ## Sync endpoints
 
-With `sync.enabled: true`, the plugin registers webhook and reconcile endpoints under `/api/sanity-storage` by default.
+With `sync.enabled: true`, the plugin registers webhook and reconcile endpoints under `/api/sanity-storage/sync` by default.
 
 | Condition | Behavior |
 | --- | --- |

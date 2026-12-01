@@ -38,6 +38,11 @@ Cloudflare and custom HTTP transports are optional ways to move browser upload b
 - [Cloudflare Worker transport](./docs/cloudflare-upload-transport.md)
 - [Provider-independent HTTP upload protocol](./docs/configuration.md#http-upload-transport)
 
+## Plugin API routes
+
+Plugin endpoints use `/api/sanity-storage/` with Payload's default API base. If you configure
+`routes.api`, the namespace follows that base. See the [endpoint list and upgrade notes](./docs/configuration.md#plugin-api-routes).
+
 ## Enhanced Media Management
 
 The Payload admin offers justified, grid, and native list layouts, plus an enhanced Media Detail view

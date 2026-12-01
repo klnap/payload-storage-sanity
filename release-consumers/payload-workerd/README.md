@@ -16,5 +16,6 @@ creates records and intercepts CDN fetches. Use it only on loopback with a dispo
 5. Run `curl --fail-with-body --data-binary @sample.mp4 http://127.0.0.1:8941/api/check`.
    Expect seven steps in the JSON response. Start with a fresh database for each run.
 
-The fixture keeps the installed Payload packages on the same version. The ordinary signed upload
+The fixture keeps the installed Payload packages on the same version. Its poster flow uses the
+plugin route `/api/sanity-storage/poster/media/:id`. The ordinary signed upload
 Worker is tested independently by `bun run test:cloudflare-worker`.

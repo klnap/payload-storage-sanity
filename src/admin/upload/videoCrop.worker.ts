@@ -12,6 +12,7 @@ import {
   Quality,
   UrlSource,
 } from 'mediabunny'
+import { isVideoSourcePath } from '@/core/endpointPaths'
 import { normalizeVideoCrop } from './videoCropGeometry'
 
 type RequestMessage = {
@@ -47,7 +48,7 @@ async function process(message: RequestMessage): Promise<void> {
     } else if (message.source.type === 'url') {
       const url = new URL(message.source.url)
       const sameOriginVideoRoute =
-        url.origin === self.location.origin && url.pathname.endsWith('/video-source')
+        url.origin === self.location.origin && isVideoSourcePath(url.pathname)
       if ((url.protocol !== 'https:' && !sameOriginVideoRoute) || url.username || url.password) {
         throw new Error('Only HTTPS video sources or the local video route can be processed.')
       }

@@ -53,6 +53,30 @@ sanityStorage({
 
 `token` is optional in the TypeScript contract for modes that do not upload. In the default `full` mode, startup validation requires a non-empty token. Keep it server-only.
 
+## Plugin API routes
+
+These routes use Payload's default `/api` base. If the host sets `routes.api` to `/cms-api`, for
+example, the ticket URL becomes `/cms-api/sanity-storage/upload/tickets`.
+
+| Method | Path |
+| --- | --- |
+| `POST` | `/api/sanity-storage/upload/tickets` |
+| `POST` | `/api/sanity-storage/upload/claim` |
+| `POST` | `/api/sanity-storage/poster/{collection}/{id}` |
+| `GET` | `/api/sanity-storage/video/source/{collection}/{id}` |
+| `GET` | `/api/sanity-storage/usage/{collection}/{id}` |
+| `POST` | `/api/sanity-storage/sync/webhook` |
+| `POST` | `/api/sanity-storage/sync/reconcile` |
+
+Availability follows the existing upload, media, and sync configuration. Payload retains its native
+collection routes. The `sanity-storage` collection slug is reserved while plugin routes are enabled.
+
+**Breaking change for the upcoming pre-1.0 release.** Update direct callers and the URL configured
+in Sanity for incoming webhooks. Remove `sync.basePath`, `sync.webhook.path` and `sync.reconcile.path`.
+Upgrade the bundled Cloudflare Worker and Payload plugin together and request fresh tickets for
+uploads started before the upgrade. Existing custom transport `endpoint` URLs continue to work.
+Custom transports must post to the signed `claimEndpoint` from each ticket.
+
 ## HTTP upload transport
 
 The internal Sanity transport remains the default. Set `upload.transport` to opt supported admin uploads into direct HTTP transfer:
@@ -79,9 +103,9 @@ The transport endpoint must allow browser `POST` requests from the Payload admin
 
 Protocol version 1 works as follows:
 
-1. The admin asks Payload for a ticket with the collection, operation, replacement document ID when applicable, filename, MIME hint, and declared byte count. Payload authenticates the user, checks create/update access, applies size policy, and signs a five-minute ticket bound to the operation and configured Sanity project/dataset.
+1. The admin sends `POST` to `/api/sanity-storage/upload/tickets` with the collection, operation, replacement document ID when applicable, filename, MIME hint, and declared byte count. Payload authenticates the user, checks create/update access, applies size policy, and signs a five-minute ticket bound to the operation and configured Sanity project/dataset.
 2. The browser sends `POST` to the configured transport endpoint with `Authorization: Bearer <ticket>`, the file's `Content-Type`, and the raw file body.
-3. Before transferring bytes, the transport sends `POST` to the ticket's `claimEndpoint` with the same bearer ticket. It may transfer only after Payload returns `201` and `{ "status": "claimed", "protocolVersion": 1 }`. A `409` response means the ticket was already claimed or finalized; the transport must not transfer bytes.
+3. Before transferring bytes, the transport sends `POST` to the signed `claimEndpoint` from the ticket (`/api/sanity-storage/upload/claim` with the default API base) with the same bearer ticket. It may transfer only after Payload returns `201` and `{ "status": "claimed", "protocolVersion": 1 }`. A `409` response means the ticket was already claimed or finalized; the transport must not transfer bytes.
 4. The transport streams no more than the signed `maxSize`, verifies the actual byte count against the ticket, uploads only to its fixed Sanity target, and returns JSON `{ "receipt": "<signed-token>" }`. The receipt binds the Sanity asset ID and upload metadata to the ticket.
 5. Payload verifies the ticket and receipt, checks the durable claim, rechecks user and document authorization, fetches the asset from the configured Sanity project, and runs the shared metadata, folder, and Payload finalization lifecycle in the same database transaction.
 
@@ -177,18 +201,15 @@ Browser playback and Sanity image transformation support are separate classifica
 
 ## Synchronization
 
-`sync` is optional. Enabling it adds webhook and reconcile endpoints under `/api/sanity-storage` by default.
+`sync` is optional. Enabling it adds webhook and reconcile endpoints under `/api/sanity-storage/sync` by default.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `enabled` | `false` | Register sync endpoints. |
-| `basePath` | `'/sanity-storage'` | Base route under Payload's `/api`. |
 | `webhook.secret` | required when enabled | HMAC secret for raw Sanity webhook bodies. |
-| `webhook.path` | derived | Override webhook route. |
 | `webhook.collection` | selected media collection | Override the collection used for sync updates. |
 | `webhook.maxBodySizeBytes` | `262144` | Maximum raw webhook body size. |
 | `reconcile` | enabled | Register a protected batch reconcile endpoint; set `false` to disable. |
-| `reconcile.path` | derived | Override reconcile route. |
 | `reconcile.collection` | selected media collection | Override collection used by reconcile. |
 | `onDeleted` | `'mark'` | Mark media unavailable or delete the Payload row after a Sanity deletion event. |
 | `access` | admin auth collection | Authorize reconcile requests. |

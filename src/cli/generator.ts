@@ -11,6 +11,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import { ScaffoldError } from './errors.js'
 import { assertWorkerName, effectiveEnvironmentName, effectiveWorkerNames } from './naming.js'
 
@@ -195,6 +196,7 @@ const templates = (name: string, version: string): Record<string, string> => ({
     '5. Deploy through `bun run deploy`, which checks the configured account before deployment.',
     '',
     '`bun run dev` enables HTTP only for loopback Payload endpoints used by local development. This override is not included in deploy commands.',
+    `The Worker accepts uploads at \`${SANITY_STORAGE_PATHS.workerUpload}\`. Set \`workerUrl\` in \`cloudflareTransport()\` to the Worker origin or this full URL.`,
     'Set `SANITY_TOKEN` and `UPLOAD_TRANSPORT_SECRET` as Wrangler secrets for every deployed environment.',
     "The pre-deploy guard uses Wrangler's native login to deploy and CLOUDFLARE_API_TOKEN with read-only Workers Scripts permission to check the configured account.",
     'It checks every page of the account-scoped Workers Scripts API and requires interactive exact-name confirmation when no script exists.',

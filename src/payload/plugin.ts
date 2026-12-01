@@ -13,6 +13,7 @@ import {
   warnSanityStorageConfig,
 } from '@/core/config'
 import { resolvePreviewSize } from '@/core/config/previewSize'
+import { SANITY_STORAGE_NAMESPACE, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import { mergeSanityStorageTranslations } from '@/core/i18n'
 import { applySanityStorageToAssetCollection } from '@/payload/collection'
 import { getLocalizationLocales } from '@/payload/fields'
@@ -292,7 +293,6 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
           webhookSecret: resolvedSync.webhook.secret,
           projectId,
           dataset,
-          path: resolvedSync.webhook.path,
           onDeleted: resolvedSync.onDeleted,
         })
       )
@@ -303,7 +303,6 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         createSanityReconcileEndpoint({
           client,
           collectionSlug: resolvedSync.reconcile.collectionSlug,
-          path: resolvedSync.reconcile.path,
           access: resolvedSync.access,
         })
       )
@@ -318,29 +317,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
       }
       if (collection.endpoints === false) {
         throw new Error(
-          `payload-storage-sanity: collection "${slug}" disables endpoints but Sanity media usage requires one`
-        )
-      }
-      if (
-        collection.endpoints?.some(
-          (endpoint) => endpoint.method.toLowerCase() === 'get' && endpoint.path === '/:id/usage'
-        )
-      ) {
-        throw new Error(
-          `payload-storage-sanity: collection endpoint GET /:id/usage conflicts on "${slug}"`
-        )
-      }
-    }
-    for (const endpoint of incomingConfig.endpoints ?? []) {
-      if (
-        endpoints.some(
-          (sanityEndpoint) =>
-            endpoint.method.toLowerCase() === sanityEndpoint.method.toLowerCase() &&
-            endpoint.path === sanityEndpoint.path
-        )
-      ) {
-        throw new Error(
-          `payload-storage-sanity: endpoint ${endpoint.method.toUpperCase()} ${endpoint.path} conflicts with a host endpoint`
+          `payload-storage-sanity: collection "${slug}" disables endpoints required for the media API`
         )
       }
     }
@@ -355,6 +332,49 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
     const maxUploadBytes = computeMaxUploadByteLimit(pluginUploadMaxSize, collections)
     const resolvedOptions: SanityStoragePluginOptions = { ...options, collections }
     const priorOnInit = config.onInit
+
+    const mediaConfiguredCollections = (config.collections ?? []).map((collection) =>
+      applySanityStorageToAssetCollection(collection, {
+        client,
+        options: resolvedOptions,
+        collections,
+        configuredMediaSlugs,
+        registerEndpoint: (endpoint) => endpoints.push(endpoint),
+        localizationLocales,
+        pluginAdmin,
+        pluginUploadMaxSize,
+        dedupeUploads,
+        preventDeleteWhenReferenced,
+        cloudStorageEnabled,
+        storageMode,
+        cdnBaseUrl,
+        sharpConfigured,
+        mongo: config.db?.name === 'mongoose',
+      })
+    )
+
+    // Payload dispatches a first segment matching a collection slug to collection routes.
+    if (
+      endpoints.length &&
+      config.collections?.some(({ slug }) => slug === SANITY_STORAGE_NAMESPACE)
+    ) {
+      throw new Error(
+        `payload-storage-sanity: collection slug "${SANITY_STORAGE_NAMESPACE}" is reserved for plugin endpoints`
+      )
+    }
+    for (const endpoint of config.endpoints ?? []) {
+      if (
+        endpoints.some(
+          (sanityEndpoint) =>
+            endpoint.method.toLowerCase() === sanityEndpoint.method.toLowerCase() &&
+            endpoint.path === sanityEndpoint.path
+        )
+      ) {
+        throw new Error(
+          `payload-storage-sanity: endpoint ${endpoint.method.toUpperCase()} ${endpoint.path} conflicts with a host endpoint`
+        )
+      }
+    }
 
     let nextConfig: Config = {
       ...config,
@@ -409,30 +429,13 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
                 endpoint: uploadTransport.endpoint,
                 maxSizeBytes: uploadTransport.maxSizeBytes,
                 protocolVersion: uploadTransport.protocolVersion,
-                ticketPath: '/sanity-upload/tickets',
+                ticketPath: SANITY_STORAGE_PATHS.uploadTickets,
               },
             },
           }
         : undefined),
       endpoints: [...(config.endpoints ?? []), ...endpoints],
-      collections: (config.collections ?? []).map((collection) =>
-        applySanityStorageToAssetCollection(collection, {
-          client,
-          options: resolvedOptions,
-          collections,
-          configuredMediaSlugs,
-          localizationLocales,
-          pluginAdmin,
-          pluginUploadMaxSize,
-          dedupeUploads,
-          preventDeleteWhenReferenced,
-          cloudStorageEnabled,
-          storageMode,
-          cdnBaseUrl,
-          sharpConfigured,
-          mongo: config.db?.name === 'mongoose',
-        })
-      ),
+      collections: mediaConfiguredCollections,
     }
 
     // Rich text can embed media, so writes to rich-text hosts take the same lock as the media delete guard.

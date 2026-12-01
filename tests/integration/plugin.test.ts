@@ -93,13 +93,13 @@ describe('sanityStorage', () => {
     expect(sessionCollection?.fields.some((field) => 'name' in field && field.name === 'id')).toBe(
       true
     )
-    expect(config.endpoints?.map(({ path }) => path)).toContain('/sanity-upload/tickets')
-    expect(config.endpoints?.map(({ path }) => path)).toContain('/sanity-upload/claims')
+    expect(config.endpoints?.map(({ path }) => path)).toContain('/sanity-storage/upload/tickets')
+    expect(config.endpoints?.map(({ path }) => path)).toContain('/sanity-storage/upload/claim')
     expect(config.custom?.sanityStorageUpload).toEqual({
       endpoint: 'https://uploads.example.test/v1/upload',
       maxSizeBytes: 50 * 1024 * 1024,
       protocolVersion: 1,
-      ticketPath: '/sanity-upload/tickets',
+      ticketPath: '/sanity-storage/upload/tickets',
     })
     expect(JSON.stringify(config.custom)).not.toContain(secret)
   })
@@ -797,8 +797,8 @@ describe('sanityStorage', () => {
     }
 
     const paths = (config.endpoints ?? []).map((endpoint) => endpoint.path)
-    expect(paths).toContain('/sanity-storage/webhook')
-    expect(paths).toContain('/sanity-storage/reconcile')
+    expect(paths).toContain('/sanity-storage/sync/webhook')
+    expect(paths).toContain('/sanity-storage/sync/reconcile')
   })
 
   test('rejects configured upload collections missing from earlier plugin config', () => {
@@ -834,13 +834,13 @@ describe('sanityStorage', () => {
         collections: [{ slug: 'media', upload: true, fields: [] }],
         endpoints: [
           {
-            path: '/sanity-storage/webhook',
+            path: '/sanity-storage/sync/webhook',
             method: 'post',
             handler: async () => Response.json({ host: true }),
           },
         ],
       } as Config)
-    ).toThrow('endpoint POST /sanity-storage/webhook conflicts with a host endpoint')
+    ).toThrow('endpoint POST /sanity-storage/sync/webhook conflicts with a host endpoint')
   })
 
   test('rejects host collisions with the media usage endpoint', () => {
@@ -860,17 +860,17 @@ describe('sanityStorage', () => {
             slug: 'media',
             upload: true,
             fields: [],
-            endpoints: [
-              {
-                path: '/:id/usage',
-                method: 'get',
-                handler: async () => Response.json({ host: true }),
-              },
-            ],
+          },
+        ],
+        endpoints: [
+          {
+            path: '/sanity-storage/usage/media/:id',
+            method: 'get',
+            handler: async () => Response.json({ host: true }),
           },
         ],
       } as Config)
-    ).toThrow('collection endpoint GET /:id/usage conflicts on "media"')
+    ).toThrow('endpoint GET /sanity-storage/usage/media/:id conflicts with a host endpoint')
   })
 
   test('does not register sync endpoints when sync is disabled', () => {
@@ -895,8 +895,8 @@ describe('sanityStorage', () => {
     }
 
     const paths = (config.endpoints ?? []).map((endpoint) => endpoint.path)
-    expect(paths).not.toContain('/sanity-storage/webhook')
-    expect(paths).not.toContain('/sanity-storage/reconcile')
+    expect(paths).not.toContain('/sanity-storage/sync/webhook')
+    expect(paths).not.toContain('/sanity-storage/sync/reconcile')
   })
 
   test('replaces cloud-storage afterChange tail with chained upload rollback hook in full mode', () => {
@@ -1169,9 +1169,10 @@ describe('sanityStorage', () => {
       path: '@klnap/payload-storage-sanity/admin#AssetUpload',
       clientProps: {
         deferLocalImageCrop: false,
+        filenameTitleFallback: true,
         savePosterWithDocument: true,
         titleInput: true,
-        videoSourceSegment: 'video-source',
+        serveVideoSource: true,
       },
     })
     expect(media?.fields?.some((f) => 'name' in f && f.name === '_objectKey')).toBe(false)

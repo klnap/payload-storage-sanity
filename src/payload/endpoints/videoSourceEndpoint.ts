@@ -1,10 +1,9 @@
 import type { Endpoint } from 'payload'
 import type { SanityMediaDocument } from '@/assets/document'
+import { mediaEndpointPath, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import { getSanityAssetFromMedia, getSanityAssetId } from '@/sanity/assets'
 import { fetchSanityUpstreamAsset } from '@/sanity/cdn'
 import { resolvePublicUrl } from '../../assets/delivery/resolvePublicUrl'
-
-export const VIDEO_SOURCE_SEGMENT = 'video-source'
 
 export function createVideoSourceEndpoint({
   collection,
@@ -19,7 +18,7 @@ export function createVideoSourceEndpoint({
 }): Endpoint {
   return {
     method: 'get',
-    path: `/:id/${VIDEO_SOURCE_SEGMENT}`,
+    path: mediaEndpointPath(SANITY_STORAGE_PATHS.videoSource, collection),
     handler: async (req) => {
       if (!req.user) return new Response('Sign in to view this video.', { status: 401 })
       const id = req.routeParams?.id

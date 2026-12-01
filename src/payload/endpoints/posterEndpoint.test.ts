@@ -2,14 +2,14 @@ import { describe, expect, mock, test } from 'bun:test'
 import type { SanityClient } from '@sanity/client'
 import type { Endpoint } from 'payload'
 import {
-  SANITY_UPLOAD_FINALIZATION_SUFFIX,
-  SANITY_UPLOAD_SESSION_COLLECTION,
-} from '../upload-transport/sessionCollection'
-import {
   SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
   signSanityUploadReceipt,
   signSanityUploadTicket,
 } from '../../transports/protocol'
+import {
+  SANITY_UPLOAD_FINALIZATION_SUFFIX,
+  SANITY_UPLOAD_SESSION_COLLECTION,
+} from '../upload-transport/sessionCollection'
 import { createSanityVideoPosterEndpoint } from './posterEndpoint'
 
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
@@ -47,7 +47,7 @@ async function makeExternalRequest({
   const issuedAt = Date.now() - 1_000
   const claims = {
     audience: 'https://upload.example.test',
-    claimEndpoint: 'https://payload.example.test/api/sanity-upload/claims',
+    claimEndpoint: 'https://payload.example.test/api/sanity-storage/upload/claim',
     collection: 'media',
     dataset: 'production',
     documentId: 'video-1',

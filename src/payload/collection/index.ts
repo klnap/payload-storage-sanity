@@ -1,5 +1,12 @@
 import type { SanityClient } from '@sanity/client'
-import type { CollectionAfterChangeHook, CollectionConfig, Field, UploadConfig } from 'payload'
+import type {
+  CollectionAfterChangeHook,
+  CollectionConfig,
+  Endpoint,
+  Field,
+  UploadConfig,
+} from 'payload'
+import { SANITY_ADMIN_THUMBNAIL_WIDTH, sanityAdminThumbnail } from '@/assets/delivery'
 import type {
   SanityStorageCollectionOptions,
   SanityStorageModeResolution,
@@ -11,11 +18,7 @@ import {
   resolveCollectionAdmin,
   resolveUploadMaxSizeBytes,
 } from '@/core/config'
-import { SANITY_ADMIN_THUMBNAIL_WIDTH, sanityAdminThumbnail } from '@/assets/delivery'
-import {
-  createVideoSourceEndpoint,
-  VIDEO_SOURCE_SEGMENT,
-} from '@/payload/endpoints/videoSourceEndpoint'
+import { POSTER_DRAFT_FIELD, VIDEO_UPLOAD_MEASUREMENT_FIELD } from '@/core/contracts'
 import {
   createSanityMediaAfterReadHook,
   createSanityMediaBeforeChangeHook,
@@ -25,11 +28,16 @@ import {
   createSanityMediaUrlFieldAfterReadHook,
   type SanityMediaDocument,
 } from '@/payload/document'
+import { captureSanitySnapshotRead } from '@/payload/document/read/afterReadHook'
 import {
   createServerImageCropHook,
   verifyServerImageCrop,
 } from '@/payload/document/write/serverImageCrop'
+import { createSanityVideoPosterEndpoint } from '@/payload/endpoints/posterEndpoint'
+import { createVideoSourceEndpoint } from '@/payload/endpoints/videoSourceEndpoint'
 import {
+  ASSET_UPLOAD_IMPORT,
+  ASSET_UPLOAD_NEXT_VIDEO_IMPORT,
   appendAfterReadToUrlField,
   collectionHasAltField,
   collectionHasTitleField,
@@ -38,8 +46,6 @@ import {
   type LocaleLike,
   localizedAltGroupField,
   localizedTextField,
-  ASSET_UPLOAD_IMPORT,
-  ASSET_UPLOAD_NEXT_VIDEO_IMPORT,
   MEDIA_GALLERY_LIST_IMPORT,
   MEDIA_UPLOAD_BUSY_SHIELD_IMPORT,
   plainAltTextField,
@@ -64,19 +70,16 @@ import {
   createSanityMediaUploadMaxSizeBeforeChangeHook,
   createSanityUploadAfterChangeChain,
 } from '@/payload/lifecycle/upload'
+import { prepareVideoUploadMeasurement } from '@/payload/lifecycle/upload/videoUploadMeasurement'
 import {
   presetUsesDefaultPopulate,
   resolvePopulateOptionsForCollection,
   sanityMediaDefaultPopulateSelect,
   sanityMediaForceSelect,
 } from '@/payload/populate'
-import { createSanityVideoPosterEndpoint } from '@/payload/endpoints/posterEndpoint'
+import { createPosterDraftHooks } from '@/payload/posters/posterDraftHooks'
 import { SANITY_POSTER_MAX_SIZE_BYTES } from '@/payload/upload-transport'
 import { createSanityExternalUploadAfterChangeHook } from '@/payload/upload-transport/finalizeExternalUpload'
-import { captureSanitySnapshotRead } from '@/payload/document/read/afterReadHook'
-import { POSTER_DRAFT_FIELD, VIDEO_UPLOAD_MEASUREMENT_FIELD } from '@/core/contracts'
-import { prepareVideoUploadMeasurement } from '@/payload/lifecycle/upload/videoUploadMeasurement'
-import { createPosterDraftHooks } from '@/payload/posters/posterDraftHooks'
 import { createMediaUsageEndpoint } from '@/payload/usage'
 
 function mergeAfterReadHooks(
@@ -155,6 +158,7 @@ export type ApplySanityMediaCollectionContext = {
   /** Enabled collections only; `false` entries are removed before this step. */
   collections: Record<string, true | SanityStorageCollectionOptions>
   configuredMediaSlugs: Set<string>
+  registerEndpoint: (endpoint: Endpoint) => void
   localizationLocales: LocaleLike[]
   pluginAdmin: SanityStoragePluginOptions['admin']
   pluginUploadMaxSize: SanityStoragePluginOptions['uploadMaxSize']
@@ -180,6 +184,7 @@ export function applySanityStorageToAssetCollection(
     options,
     collections,
     configuredMediaSlugs,
+    registerEndpoint,
     localizationLocales,
     pluginAdmin,
     pluginUploadMaxSize,
@@ -213,9 +218,6 @@ export function applySanityStorageToAssetCollection(
           })
         : undefined
 
-    const collectionEndpoints = Array.isArray(nextCollection.endpoints)
-      ? nextCollection.endpoints
-      : []
     const videoSourceEndpoint =
       cloudStorageEnabled && storageMode.mode === 'full'
         ? createVideoSourceEndpoint({
@@ -225,16 +227,6 @@ export function applySanityStorageToAssetCollection(
             cdnBaseUrl,
           })
         : null
-    if (
-      videoSourceEndpoint &&
-      collectionEndpoints.some(
-        (endpoint) =>
-          endpoint.method.toLowerCase() === 'get' && endpoint.path === videoSourceEndpoint.path
-      )
-    )
-      throw new Error(
-        `payload-storage-sanity: collection endpoint GET ${videoSourceEndpoint.path} conflicts on "${slug}"`
-      )
     const posterOptions =
       ctx.client && cloudStorageEnabled && storageMode.mode === 'full'
         ? {
@@ -255,6 +247,20 @@ export function applySanityStorageToAssetCollection(
         : null
     const posterEndpoint = posterOptions ? createSanityVideoPosterEndpoint(posterOptions) : null
     if (posterOptions) posterDraftHooks = createPosterDraftHooks(posterOptions)
+
+    const registerMediaEndpoint = (endpoint: Endpoint) => {
+      registerEndpoint({
+        ...endpoint,
+        handler: (req) => {
+          // Payload only adds the collection parameter for collection-mounted routes.
+          req.routeParams = { ...req.routeParams, collection: slug }
+          return endpoint.handler(req)
+        },
+      })
+    }
+    registerMediaEndpoint(createMediaUsageEndpoint({ mediaCollectionSlug: slug }))
+    if (videoSourceEndpoint) registerMediaEndpoint(videoSourceEndpoint)
+    if (posterEndpoint) registerMediaEndpoint(posterEndpoint)
 
     const upload: UploadConfig = {
       ...uploadConfig,
@@ -380,12 +386,6 @@ export function applySanityStorageToAssetCollection(
         ? sanityMediaDefaultPopulateSelect()
         : nextCollection.defaultPopulate,
       forceSelect: { ...sanityMediaForceSelect, ...nextCollection.forceSelect },
-      endpoints: [
-        ...collectionEndpoints,
-        createMediaUsageEndpoint({ mediaCollectionSlug: slug }),
-        ...(videoSourceEndpoint ? [videoSourceEndpoint] : []),
-        ...(posterEndpoint ? [posterEndpoint] : []),
-      ],
       admin: {
         ...nextCollection.admin,
         disableCopyToLocale: nextCollection.admin?.disableCopyToLocale ?? true,
@@ -424,7 +424,7 @@ export function applySanityStorageToAssetCollection(
                 filenameTitleFallback:
                   nextCollection.admin?.useAsTitle == null ||
                   nextCollection.admin.useAsTitle === 'title',
-                videoSourceSegment: videoSourceEndpoint ? VIDEO_SOURCE_SEGMENT : undefined,
+                serveVideoSource: Boolean(videoSourceEndpoint),
                 savePosterWithDocument: Boolean(posterDraftHooks),
                 titleInput,
               },
