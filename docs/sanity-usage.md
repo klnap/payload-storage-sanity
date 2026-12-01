@@ -19,7 +19,7 @@ boolean. Return `true` only for users entitled to see usage for the entire
 Sanity project.
 
 The plugin uses the existing `SANITY_API_TOKEN` to read the project snapshot
-and project details from Sanity. That credential needs read access to the
+from Sanity. That credential needs read access to the
 project's Usage API. An asset upload succeeding does not establish that the
 token can read usage. Sanity's Usage reference requires authentication and
 does not publish a named permission grant for the snapshot endpoint. Verify the
@@ -38,11 +38,42 @@ drawer warns that usage is approaching the quota. At 100% the warning
 distinguishes hard limits from billable overages when the applicable policy is
 known.
 
-Sanity's public endpoints do not publish project quotas, plan names or the
-wire units for storage and bandwidth. The drawer shows usage on the provider's
-numeric scale when units are unspecified and omits the bar and percentage when
-the quota is unknown. Use **Manage in Sanity** for project plan, quota and
-overage details.
+Usage is displayed in decimal units (1 GB = 1,000,000,000 bytes). The
+Usage API reference leaves the wire units unspecified. A read-only comparison
+with Sanity Manage confirmed the byte scale for these two metrics.
+
+## Included quotas
+
+The public Usage and Projects APIs do not expose the project's applicable
+plan or quotas. Usage is shown with **Included quota unavailable** until a quota
+is configured. Confirm the plan and quota under **Manage in Sanity**, then
+select the matching base plan in the existing plugin options:
+
+```ts
+admin: {
+  usage: { plan: 'free' },
+},
+```
+
+The `'free'` and `'growth'` presets use the published base quotas from
+[Sanity pricing](https://www.sanity.io/pricing). For add-ons or custom plans,
+set the applicable amounts in bytes. Per-metric overrides take precedence
+over a preset and can also be used without one:
+
+```ts
+admin: {
+  usage: {
+    quotas: {
+      assets: { bytes: 500_000_000_000, behavior: 'billable-overage' },
+      bandwidth: { bytes: 500_000_000_000, behavior: 'billable-overage' },
+    },
+  },
+},
+```
+
+The amounts above are examples. Set `behavior` to `'hard-limit'` or
+`'billable-overage'` only if it matches your plan. Omitting it uses a neutral
+warning when usage approaches or reaches the included amount.
 
 ## Refreshing
 

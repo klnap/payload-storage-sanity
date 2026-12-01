@@ -51,6 +51,22 @@ test('uses native admin and full read access on a configured collection by defau
   ).toBe('forbidden')
 })
 
+test('quota configuration preserves default authorization', async () => {
+  const access = resolveSanityUsageAccess({ plan: 'free' }, new Set(['library']))
+  expect(
+    await checkSanityUsageAccess(
+      request(() => true, true),
+      access
+    )
+  ).toBe('allowed')
+  expect(
+    await checkSanityUsageAccess(
+      request(() => false, true),
+      access
+    )
+  ).toBe('forbidden')
+})
+
 test('retains the explicit policy override and opt-out', () => {
   const collections = new Set(['library'])
   const access = () => true

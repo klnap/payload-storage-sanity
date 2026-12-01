@@ -1,15 +1,15 @@
-export const SANITY_USAGE_METRICS = {
-  assets: 'unreported',
-  bandwidth: 'unreported',
-  apirequests: 'count',
-  apicdnrequests: 'count',
-  documents: 'count',
-} as const
+export const SANITY_USAGE_METRICS = ['assets', 'bandwidth'] as const
+export type SanityUsageMetricId = (typeof SANITY_USAGE_METRICS)[number]
+export type SanityUsageQuotaBehavior = 'hard-limit' | 'billable-overage'
+
+export type SanityUsageQuotas = Partial<
+  Record<SanityUsageMetricId, { bytes: number; behavior?: SanityUsageQuotaBehavior }>
+>
 
 export type SanityUsageMetric = {
-  id: keyof typeof SANITY_USAGE_METRICS
-  unit: 'bytes' | (typeof SANITY_USAGE_METRICS)[keyof typeof SANITY_USAGE_METRICS]
-  quotaBehavior?: 'hard-limit' | 'billable-overage'
+  id: SanityUsageMetricId
+  unit: 'bytes'
+  quotaBehavior?: SanityUsageQuotaBehavior
   recordedAt: string | null
 } & (
   | { state: 'available'; used: number; limit: number | null }
@@ -18,9 +18,6 @@ export type SanityUsageMetric = {
 
 export type SanityUsageSnapshot = {
   projectId: string
-  projectName: string | null
-  projectStatus: 'active' | 'blocked' | 'disabled' | null
-  projectDetailsUnavailable: boolean
   periodStart: string
   periodEnd: string
   fetchedAt: string

@@ -269,7 +269,10 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
     const usageAccess = resolveSanityUsageAccess(pluginAdmin?.usage, configuredMediaSlugs)
     if (usageAccess) {
       endpoints.push(
-        createSanityUsageEndpoint(usageAccess, createSanityUsageReader(client, projectId))
+        createSanityUsageEndpoint(
+          usageAccess,
+          createSanityUsageReader(client, projectId, pluginAdmin?.usage)
+        )
       )
     }
 

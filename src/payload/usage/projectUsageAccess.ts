@@ -7,7 +7,7 @@ export function resolveSanityUsageAccess(
   collectionSlugs: ReadonlySet<string>
 ): SanityUsageAccess | undefined {
   if (usage === false || collectionSlugs.size === 0) return
-  if (usage && typeof usage === 'object') {
+  if (usage && typeof usage === 'object' && 'access' in usage && usage.access !== undefined) {
     return typeof usage.access === 'function' ? usage.access : undefined
   }
 

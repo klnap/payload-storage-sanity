@@ -6,9 +6,6 @@ import { createSanityUsageEndpoint } from './sanityUsageEndpoint'
 
 const usage: SanityUsageSnapshot = {
   projectId: 'configured',
-  projectName: null,
-  projectStatus: null,
-  projectDetailsUnavailable: false,
   periodStart: '2026-12-01',
   periodEnd: '2027-01-01',
   fetchedAt: '2026-12-01',

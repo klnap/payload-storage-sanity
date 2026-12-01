@@ -1,6 +1,11 @@
 import type { SanityClient } from '@sanity/client'
+import type { SanityStoragePluginOptions } from '@/core/config'
 import type { JsonValue } from '@/core/contracts'
-import { SANITY_USAGE_METRICS, type SanityUsageErrorCode } from '@/core/sanityUsage'
+import {
+  SANITY_USAGE_METRICS,
+  type SanityUsageErrorCode,
+  type SanityUsageQuotas,
+} from '@/core/sanityUsage'
 import { normalizeSanityUsage } from './normalize'
 
 const TIMEOUT_MS = 6000
@@ -42,7 +47,22 @@ function providerError(error: unknown, timeout: AbortSignal) {
   return new SanityUsageReadError('unavailable')
 }
 
-export function createSanityUsageReader(client: SanityClient, projectId: string) {
+export function createSanityUsageReader(
+  client: SanityClient,
+  projectId: string,
+  options?: NonNullable<SanityStoragePluginOptions['admin']>['usage']
+) {
+  const { plan, quotas: overrides } = options && typeof options === 'object' ? options : {}
+  const quotas: SanityUsageQuotas = { ...overrides }
+  if (plan === 'free' || plan === 'growth') {
+    // Published base quotas: https://www.sanity.io/pricing
+    const included = {
+      bytes: 100_000_000_000,
+      behavior: plan === 'free' ? 'hard-limit' : 'billable-overage',
+    } as const
+    quotas.assets ??= included
+    quotas.bandwidth ??= included
+  }
   // Use the same token and configured fetch, with the version and global host required by Usage API.
   const management = client.withConfig({
     apiVersion: '2026-09-01',
@@ -55,38 +75,26 @@ export function createSanityUsageReader(client: SanityClient, projectId: string)
 
     const requestedDate = new Date()
     const deadline = AbortSignal.timeout(TIMEOUT_MS)
-    const controller = new AbortController()
     const request = {
-      signal: AbortSignal.any([signal, deadline, controller.signal]),
+      signal: AbortSignal.any([signal, deadline]),
       timeout: TIMEOUT_MS + 250,
       maxRetries: 0,
       maxRedirects: 0,
       useGlobalApi: true,
     }
     try {
-      const [snapshot, project] = await Promise.all([
-        management.request<JsonValue>({
-          ...request,
-          url: `/usage/project/${id}/snapshot`,
-          query: {
-            period: 'month',
-            date: requestedDate.toISOString().slice(0, 10),
-            metrics: Object.keys(SANITY_USAGE_METRICS).join(','),
-          },
-        }),
-        management
-          .request<JsonValue>({
-            ...request,
-            url: `/projects/${id}`,
-            query: { includeMembers: 'false', includeFeatures: 'false' },
-          })
-          .catch(() => null),
-      ])
-      return normalizeSanityUsage(snapshot, project, projectId, requestedDate, new Date())
+      const snapshot = await management.request<JsonValue>({
+        ...request,
+        url: `/usage/project/${id}/snapshot`,
+        query: {
+          period: 'month',
+          date: requestedDate.toISOString().slice(0, 10),
+          metrics: SANITY_USAGE_METRICS.join(','),
+        },
+      })
+      return normalizeSanityUsage(snapshot, projectId, requestedDate, new Date(), quotas)
     } catch (error) {
       throw providerError(error, deadline)
-    } finally {
-      controller.abort()
     }
   }
 }

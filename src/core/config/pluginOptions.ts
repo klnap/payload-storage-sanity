@@ -1,10 +1,10 @@
 import type { ClientConfig } from '@sanity/client'
 import type { UploadCollectionSlug } from 'payload'
+import type { SanityUsageQuotas } from '../sanityUsage'
 import type { SanityMediaFolderOption, SanityMediaFolders } from './assetFolders'
 import type { SanityStorageMode } from './storageMode'
 import type { SanitySyncAccessFn } from './syncAccess'
 import type { SanityStorageUploadMaxSizeInput } from './uploadMaxSizeTypes'
-
 import type { SanityUsageAccess } from './usageAccess'
 import type { VideoOptimizationOptions } from './videoOptimization'
 
@@ -155,7 +155,15 @@ export type SanityStoragePluginOptions = {
     /** Default preview size for upload relationship fields. @default 'small' */
     previewSize?: import('./previewSize').PreviewSize
     /** Sanity project usage in the admin. Defaults to native admin and collection read access. */
-    usage?: boolean | { access: SanityUsageAccess }
+    usage?:
+      | boolean
+      | {
+          access?: SanityUsageAccess
+          /** Published base quotas for a confirmed plan. Use quotas for add-ons or custom plans. */
+          plan?: 'free' | 'growth'
+          /** Project-specific included amounts in bytes, overriding the selected plan. */
+          quotas?: SanityUsageQuotas
+        }
   }
   projectId: string
   dataset: string
