@@ -1,6 +1,14 @@
 import { PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE } from './constants'
 
 const strings = {
+  sanityUsageDrawerTitle: 'Storage Usage',
+  sanityUsageBillingPeriod: 'Billing period {{period}} (UTC)',
+  sanityUsageUpdated: 'Updated {{time}}',
+  sanityUsageNearLimit: 'Approaching quota.',
+  sanityUsageNearHardLimit: 'Approaching the hard limit.',
+  sanityUsageHardLimitReached: 'Hard limit reached. Further usage may be restricted.',
+  sanityUsageNearIncludedQuota: 'Approaching the included quota. Additional usage is billed.',
+  sanityUsageBillableOverage: 'Usage above the included quota is billed.',
   sanityUsageTitle: 'Sanity Usage',
   sanityUsageRefresh: 'Refresh',
   sanityUsageRefreshing: 'Refreshing usage…',
@@ -43,8 +51,10 @@ const strings = {
   documentPreviewLoading: 'Loading document preview',
   documentPreviewTruncated: 'Showing part of this file. Download it to view the full contents.',
   documentPreviewEmpty: 'This file is empty.',
-  documentPreviewUnsupportedPdf: 'PDF preview is unavailable here. Open or download the file using the toolbar.',
-  documentPreviewUnavailable: 'Could not load the document preview. Use the toolbar to open or download the file.',
+  documentPreviewUnsupportedPdf:
+    'PDF preview is unavailable here. Open or download the file using the toolbar.',
+  documentPreviewUnavailable:
+    'Could not load the document preview. Use the toolbar to open or download the file.',
   videoProcessingPreparing: 'Preparing video…',
   videoProcessingProgress: 'Processing video ({{percent}}%)',
   videoOptimization: 'Optimization',
@@ -179,6 +189,16 @@ export const sanityStoragePluginTranslations = {
       uploadRequestAborted: 'Anulowano przesyłanie.',
       uploadRedirectMismatch:
         'Usługa przekierowała żądanie. Sprawdź skonfigurowany adres przesyłania.',
+      sanityUsageDrawerTitle: 'Wykorzystanie zasobów',
+      sanityUsageBillingPeriod: 'Okres rozliczeniowy {{period}} (UTC)',
+      sanityUsageUpdated: 'Zaktualizowano {{time}}',
+      sanityUsageNearLimit: 'Zbliżasz się do limitu.',
+      sanityUsageNearHardLimit: 'Zbliżasz się do nieprzekraczalnego limitu.',
+      sanityUsageHardLimitReached:
+        'Osiągnięto nieprzekraczalny limit. Dalsze użycie może być ograniczone.',
+      sanityUsageNearIncludedQuota:
+        'Zbliżasz się do limitu w ramach planu. Dodatkowe użycie jest płatne.',
+      sanityUsageBillableOverage: 'Użycie powyżej limitu w ramach planu jest płatne.',
       sanityUsageTitle: 'Użycie Sanity',
       sanityUsageRefresh: 'Odśwież',
       sanityUsageRefreshing: 'Odświeżanie statystyk…',
@@ -222,8 +242,10 @@ export const sanityStoragePluginTranslations = {
       documentPreviewLoading: 'Wczytywanie podglądu dokumentu',
       documentPreviewTruncated: 'Wyświetlono część pliku. Pobierz go, aby zobaczyć całą zawartość.',
       documentPreviewEmpty: 'Ten plik jest pusty.',
-      documentPreviewUnsupportedPdf: 'Podgląd PDF jest tutaj niedostępny. Otwórz lub pobierz plik z paska narzędzi.',
-      documentPreviewUnavailable: 'Nie udało się wczytać podglądu dokumentu. Otwórz lub pobierz plik z paska narzędzi.',
+      documentPreviewUnsupportedPdf:
+        'Podgląd PDF jest tutaj niedostępny. Otwórz lub pobierz plik z paska narzędzi.',
+      documentPreviewUnavailable:
+        'Nie udało się wczytać podglądu dokumentu. Otwórz lub pobierz plik z paska narzędzi.',
       videoProcessingPreparing: 'Przygotowywanie filmu…',
       videoProcessingProgress: 'Przetwarzanie wideo ({{percent}}%)',
       videoOptimization: 'Optymalizacja',

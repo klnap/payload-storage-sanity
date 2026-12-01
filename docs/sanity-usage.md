@@ -28,18 +28,21 @@ drawer and is isolated from media operations. The token stays on the server.
 
 ## What the drawer reports
 
-- **Asset Storage**, **Bandwidth**, **API Requests**, **API CDN Requests** and
-  **Documents** use the documented monthly snapshot. Each metric retains its
-  Sanity timestamp when one is returned.
-- Usage applies to the whole Sanity project, across datasets and applications.
-  The displayed billing period is the UTC calendar month. Sanity meters usage
-  periodically. Asset storage and documents are point-in-time metrics.
-- The snapshot returns numbers and timestamps. Sanity's reference does not
-  specify the wire units for storage or bandwidth, so those two values keep the
-  provider's numeric scale. The project endpoint provides a name and status
-  flags. The two endpoints do not publish a subscription plan or project
-  quotas, so the drawer omits limits, utilization percentages and bars when a
-  limit is unknown. Use **Manage in Sanity** for plan, quota and overage details.
+The drawer shows **Asset Storage** and **Bandwidth** for the whole Sanity project
+across datasets and applications. Hover or focus **Bandwidth** to see its UTC
+calendar billing month. The footer shows the most recent measurement time for
+the displayed metrics when available. Sanity collects usage periodically.
+
+A known quota adds the used amount, percentage and a progress bar. At 80% the
+drawer warns that usage is approaching the quota. At 100% the warning
+distinguishes hard limits from billable overages when the applicable policy is
+known.
+
+Sanity's public endpoints do not publish project quotas, plan names or the
+wire units for storage and bandwidth. The drawer shows usage on the provider's
+numeric scale when units are unspecified and omits the bar and percentage when
+the quota is unknown. Use **Manage in Sanity** for project plan, quota and
+overage details.
 
 ## Refreshing
 

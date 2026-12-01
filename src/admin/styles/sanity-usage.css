@@ -5,7 +5,7 @@
 .pss-sanity-usage__header {
   align-items: center;
   display: flex;
-  gap: calc(var(--base) * 0.5);
+  gap: calc(var(--base) * 0.25);
   padding-block: var(--base);
 }
 
@@ -15,41 +15,51 @@
 }
 
 .pss-sanity-usage__body {
-  padding-block-end: calc(var(--base) * 2);
-}
-
-.pss-sanity-usage__project > div {
-  display: grid;
-  gap: calc(var(--base) * 0.5);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  margin-block-end: calc(var(--base) * 0.25);
-}
-
-.pss-sanity-usage__project dd {
-  margin: 0;
-  overflow-wrap: anywhere;
+  padding-block-end: var(--base);
 }
 
 .pss-sanity-usage__metrics {
+  display: grid;
+  gap: var(--base);
   list-style: none;
+  margin-block: 0 var(--base);
   padding: 0;
 }
 
 .pss-sanity-usage__metrics li {
-  border-block-start: 1px solid var(--theme-elevation-150);
   display: grid;
-  gap: calc(var(--base) * 0.2);
-  padding-block: calc(var(--base) * 0.5);
+  gap: calc(var(--base) * 0.25);
 }
 
-.pss-sanity-usage__metric-label {
-  font-weight: 600;
+.pss-sanity-usage__metric-heading,
+.pss-sanity-usage__footer {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--base) * 0.5);
+  justify-content: space-between;
+}
+
+.pss-sanity-usage__metric-heading {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.pss-sanity-usage__period {
+  position: relative;
+}
+
+.pss-sanity-usage__period-label.btn {
+  padding: 0;
+  min-height: auto;
+  font: inherit;
+  color: inherit;
 }
 
 .pss-sanity-usage__metrics progress {
   display: block;
   inline-size: 100%;
-  accent-color: var(--theme-success-500);
+  block-size: 4px;
+  accent-color: var(--theme-elevation-800);
 }
 
 .pss-sanity-usage__metrics [data-level="warning"] progress {
@@ -60,6 +70,25 @@
   accent-color: var(--theme-error-500);
 }
 
-.pss-sanity-usage__recorded:empty {
-  display: none;
+.pss-sanity-usage__amount,
+.pss-sanity-usage__footer small {
+  color: var(--theme-elevation-650);
+}
+
+.pss-sanity-usage__warning {
+  color: var(--theme-warning-800);
+}
+
+.pss-sanity-usage__metrics [data-level="limit"] .pss-sanity-usage__warning {
+  color: var(--theme-error-650);
+}
+
+.pss-sanity-usage__footer {
+  flex-wrap: wrap;
+  border-block-start: 1px solid var(--theme-elevation-150);
+  padding-block-start: calc(var(--base) * 0.75);
+}
+
+.pss-sanity-usage__footer a {
+  margin-inline-start: auto;
 }

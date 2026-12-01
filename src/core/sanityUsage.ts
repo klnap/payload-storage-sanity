@@ -8,7 +8,8 @@ export const SANITY_USAGE_METRICS = {
 
 export type SanityUsageMetric = {
   id: keyof typeof SANITY_USAGE_METRICS
-  unit: (typeof SANITY_USAGE_METRICS)[keyof typeof SANITY_USAGE_METRICS]
+  unit: 'bytes' | (typeof SANITY_USAGE_METRICS)[keyof typeof SANITY_USAGE_METRICS]
+  quotaBehavior?: 'hard-limit' | 'billable-overage'
   recordedAt: string | null
 } & (
   | { state: 'available'; used: number; limit: number | null }

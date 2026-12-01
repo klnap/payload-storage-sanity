@@ -5,6 +5,7 @@ import {
   Button,
   Drawer,
   Spinner,
+  Tooltip,
   useAuth,
   useConfig,
   useDrawerSlug,
@@ -12,7 +13,7 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 import { RefreshIcon } from '@payloadcms/ui/icons/Refresh'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { payloadApiPath, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
@@ -24,6 +25,7 @@ import {
   type SanityUsageErrorCode,
   type SanityUsageSnapshot,
 } from '@/core/sanityUsage'
+import { storageQuota } from './storageQuota'
 import '../styles/sanity-usage.css'
 
 const errors = {
@@ -36,19 +38,36 @@ const errors = {
   unavailable: K.sanityUsageUnavailable,
 } satisfies Record<SanityUsageErrorCode, string>
 
-const names = {
-  assets: K.sanityUsageAssets,
-  bandwidth: K.sanityUsageBandwidth,
-  apirequests: K.sanityUsageApiRequests,
-  apicdnrequests: K.sanityUsageCdnRequests,
-  documents: K.sanityUsageDocuments,
-} as const
+const storageMetrics = ['assets', 'bandwidth'] as const
+const labels = { assets: K.sanityUsageAssets, bandwidth: K.sanityUsageBandwidth } as const
 
-const statuses = {
-  active: K.sanityUsageActive,
-  blocked: K.sanityUsageBlocked,
-  disabled: K.sanityUsageDisabled,
-} as const
+function BillingPeriod({ label, period }: { label: string; period: string }) {
+  const [show, setShow] = useState(false)
+  const tooltipId = useId()
+  return (
+    <span className='pss-sanity-usage__period'>
+      <Button
+        buttonStyle='none'
+        className='pss-sanity-usage__period-label'
+        extraButtonProps={{
+          'aria-describedby': tooltipId,
+          onBlur: () => setShow(false),
+          onFocus: () => setShow(true),
+          onPointerEnter: () => setShow(true),
+          onPointerLeave: () => setShow(false),
+        }}
+        margin={false}
+        onClick={() => setShow(true)}
+        type='button'
+      >
+        {label}
+      </Button>
+      <Tooltip show={show} staticPositioning alignCaret='left'>
+        <span id={tooltipId}>{period}</span>
+      </Tooltip>
+    </span>
+  )
+}
 
 function isAccessError(code: SanityUsageErrorCode) {
   return code === 'unauthorized' || code === 'forbidden' || code === 'sanityForbidden'
@@ -181,17 +200,33 @@ function UsageDrawer({ projectId }: { projectId: string }) {
   }, [load, open])
 
   const shown = verified ? data : undefined
-  const available = shown?.metrics.some((metric) => metric.state === 'available')
-  const partial =
-    shown?.projectDetailsUnavailable ||
-    shown?.metrics.some((metric) => metric.state !== 'available')
+  const metrics = storageMetrics.map((id) => shown?.metrics.find((metric) => metric.id === id))
+  const recordedAt = metrics.reduce<string | undefined>((latest, metric) => {
+    const time = metric?.recordedAt
+    return time && (!latest || time > latest) ? time : latest
+  }, undefined)
   const number = new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 15 })
+  const percent = new Intl.NumberFormat(i18n.language, {
+    style: 'percent',
+    maximumFractionDigits: 2,
+  })
+  const size = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 })
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
   const period = new Intl.DateTimeFormat(i18n.language, {
     year: 'numeric',
     month: 'long',
     timeZone: 'UTC',
   })
+  const amount = (value: number, unit: string) => {
+    if (unit !== 'bytes') return number.format(value)
+    const suffixes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+    let index = 0
+    while (value >= 1000 && index < suffixes.length - 1) {
+      value /= 1000
+      index++
+    }
+    return `${size.format(value)} ${suffixes[index]}`
+  }
   const canRetry = error !== 'unauthorized' && error !== 'forbidden'
 
   return (
@@ -228,7 +263,7 @@ function UsageDrawer({ projectId }: { projectId: string }) {
         slug={slug}
         Header={
           <header className='pss-sanity-usage__header'>
-            <h2>{mt(K.sanityUsageTitle)}</h2>
+            <h2>{mt(K.sanityUsageDrawerTitle)}</h2>
             <Button
               aria-label={mt(K.sanityUsageRefresh)}
               buttonStyle='icon-label'
@@ -256,10 +291,9 @@ function UsageDrawer({ projectId }: { projectId: string }) {
         }
       >
         <div className='pss-sanity-usage__body'>
-          <p>{mt(K.sanityUsageScope)}</p>
-          {loading && (
+          {loading && !shown && (
             <div role='status'>
-              <Spinner size='sm' loadingText={shown ? mt(K.sanityUsageRefreshing) : undefined} />
+              <Spinner size='sm' />
             </div>
           )}
           {error && (
@@ -268,105 +302,74 @@ function UsageDrawer({ projectId }: { projectId: string }) {
                 {shown && <p>{mt(K.sanityUsageStale)}</p>}
                 {mt(errors[error])}
               </Banner>
-              {canRetry && (
-                <Button
-                  buttonStyle='secondary'
-                  disabled={loading}
-                  onClick={() => void load(true)}
-                  size='small'
-                  type='button'
-                >
-                  {mt(K.sanityUsageRetry)}
-                </Button>
-              )}
             </div>
           )}
           {shown && (
-            <>
-              <dl className='pss-sanity-usage__project'>
-                {shown.projectName && (
-                  <div>
-                    <dt>{mt(K.sanityUsageProject)}</dt>
-                    <dd>{shown.projectName}</dd>
-                  </div>
-                )}
-                <div>
-                  <dt>{mt(K.sanityUsageProjectId)}</dt>
-                  <dd>{projectId}</dd>
-                </div>
-                <div>
-                  <dt>{mt(K.sanityUsagePeriod)}</dt>
-                  <dd>{period.format(new Date(shown.periodStart))} (UTC)</dd>
-                </div>
-                {shown.projectStatus && (
-                  <div>
-                    <dt>{mt(K.sanityUsageStatus)}</dt>
-                    <dd>{mt(statuses[shown.projectStatus])}</dd>
-                  </div>
-                )}
-              </dl>
-              {!available ? (
-                <Banner type='info'>{mt(K.sanityUsageEmpty)}</Banner>
-              ) : (
-                partial && <Banner type='info'>{mt(K.sanityUsagePartial)}</Banner>
-              )}
-              {available && (
-                <ul className='pss-sanity-usage__metrics'>
-                  {shown.metrics.map((metric) => {
-                    const percent =
-                      metric.used != null && metric.limit != null && metric.limit > 0
-                        ? (metric.used / metric.limit) * 100
-                        : null
-                    const label = mt(names[metric.id])
-                    return (
-                      <li key={metric.id}>
-                        <span className='pss-sanity-usage__metric-label'>{label}</span>
-                        <span>
-                          {metric.used == null
-                            ? mt(
-                                metric.state === 'missing'
-                                  ? K.sanityUsageNoData
-                                  : K.sanityUsageMetricUnavailable
-                              )
-                            : number.format(metric.used)}
-                          {metric.used != null && metric.unit === 'unreported' && (
-                            <small> · {mt(K.sanityUsageUnreportedUnit)}</small>
-                          )}
-                        </span>
-                        {percent != null && metric.limit != null && (
-                          <div
-                            data-level={
-                              percent >= 100 ? 'limit' : percent >= 80 ? 'warning' : 'normal'
-                            }
-                          >
-                            <progress aria-label={label} max={100} value={Math.min(100, percent)} />
-                            <small>
-                              {number.format(metric.limit)} · {number.format(percent)}%{' '}
-                              {percent >= 100 ? mt(K.sanityUsageLimit) : ''}
-                            </small>
-                          </div>
-                        )}
-                        <small className='pss-sanity-usage__recorded'>
-                          {metric.recordedAt &&
-                            mt(K.sanityUsageRecorded, {
-                              time: date.format(new Date(metric.recordedAt)),
-                            })}
-                        </small>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-              <p>{mt(K.sanityUsageFetched, { time: date.format(new Date(shown.fetchedAt)) })}</p>
-            </>
+            <ul className='pss-sanity-usage__metrics' aria-busy={loading}>
+              {storageMetrics.map((id, index) => {
+                const metric = metrics[index]
+                const utilization =
+                  metric && storageQuota(metric.used, metric.limit, metric.quotaBehavior)
+                const label = mt(labels[id])
+                return (
+                  <li key={id} data-level={utilization?.level}>
+                    <div className='pss-sanity-usage__metric-heading'>
+                      {id === 'bandwidth' ? (
+                        <BillingPeriod
+                          label={label}
+                          period={mt(K.sanityUsageBillingPeriod, {
+                            period: period.format(new Date(shown.periodStart)),
+                          })}
+                        />
+                      ) : (
+                        <span>{label}</span>
+                      )}
+                      {utilization && <span>{percent.format(utilization.ratio)}</span>}
+                    </div>
+                    {utilization && (
+                      <progress aria-label={label} max={1} value={Math.min(1, utilization.ratio)} />
+                    )}
+                    <small className='pss-sanity-usage__amount'>
+                      {metric?.used == null
+                        ? mt(
+                            metric?.state === 'missing'
+                              ? K.sanityUsageNoData
+                              : K.sanityUsageMetricUnavailable
+                          )
+                        : amount(metric.used, metric.unit)}
+                      {utilization && metric?.limit != null && (
+                        <> / {amount(metric.limit, metric.unit)}</>
+                      )}
+                      {metric?.used != null && metric.unit === 'unreported' && (
+                        <> · {mt(K.sanityUsageUnreportedUnit)}</>
+                      )}
+                    </small>
+                    {utilization?.warning && (
+                      <small className='pss-sanity-usage__warning'>{mt(utilization.warning)}</small>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
           )}
-          <a
-            href={`https://www.sanity.io/manage/project/${encodeURIComponent(projectId)}`}
-            target='_blank'
-            rel='noreferrer'
-          >
-            {mt(K.sanityUsageManage)}
-          </a>
+          <footer className='pss-sanity-usage__footer'>
+            {shown && (
+              <small
+                title={mt(K.sanityUsageFetched, { time: date.format(new Date(shown.fetchedAt)) })}
+              >
+                {mt(recordedAt ? K.sanityUsageUpdated : K.sanityUsageFetched, {
+                  time: date.format(new Date(recordedAt ?? shown.fetchedAt)),
+                })}
+              </small>
+            )}
+            <a
+              href={`https://www.sanity.io/manage/project/${encodeURIComponent(projectId)}`}
+              target='_blank'
+              rel='noreferrer'
+            >
+              {mt(K.sanityUsageManage)}
+            </a>
+          </footer>
         </div>
       </Drawer>
     </>
