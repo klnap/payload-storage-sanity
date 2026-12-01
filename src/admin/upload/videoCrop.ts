@@ -1,6 +1,6 @@
 export type { VideoCropRect } from './videoCropGeometry'
 
-import type { ResolvedVideoOptimization } from '@/core/config/videoOptimization'
+import type { ResolvedVideoOptimization } from '@/core/config/assetOptimization'
 import type { VideoCropRect } from './videoCropGeometry'
 import { VideoProcessingError } from './videoOptimization'
 

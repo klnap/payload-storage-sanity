@@ -1176,6 +1176,7 @@ describe('sanityStorage', () => {
         savePosterWithDocument: true,
         titleInput: true,
         serveVideoSource: true,
+        imageOptimization: { maxLongEdge: 4096 },
         videoOptimization: { maxLongEdge: 2560, maxShortEdge: 1440, maxFrameRate: 60 },
       },
     })
@@ -1224,6 +1225,21 @@ describe('sanityStorage', () => {
           bitrate: 4_000_000,
         },
         videoMaxOutputBytes: 25_000_000,
+      },
+    })
+  })
+  test('serializes independent image policy and limits for the upload field', () => {
+    const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+      optimization: { image: { maxLongEdge: 3000 }, video: false },
+      uploadMaxSize: { byType: { image: 8_000_000 } },
+    })
+    expect(
+      config.collections?.find(({ slug }) => slug === 'media')?.admin?.components?.edit?.Upload
+    ).toMatchObject({
+      clientProps: {
+        imageOptimization: { maxLongEdge: 3000 },
+        imageMaxOutputBytes: 8_000_000,
+        videoOptimization: false,
       },
     })
   })

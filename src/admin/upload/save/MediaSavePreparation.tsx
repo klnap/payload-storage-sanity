@@ -9,7 +9,7 @@ import {
   type VideoUploadMeasurement,
 } from '@/core/contracts'
 
-export function VideoSavePreparation({
+export function MediaSavePreparation({
   prepare,
 }: {
   prepare: (
@@ -45,7 +45,7 @@ export function VideoSavePreparation({
   useWatchForm()
   useLayoutEffect(() => {
     const createFormData = form.createFormData
-    const withVideoPreparation: typeof createFormData = async (overrides, options) => {
+    const withMediaPreparation: typeof createFormData = async (overrides, options) => {
       const data = options?.data ?? form.getData()
       const prepared = await prepare(
         data.file,
@@ -68,9 +68,9 @@ export function VideoSavePreparation({
         { ...options, data: file ? { ...data, file } : data }
       )
     }
-    form.createFormData = withVideoPreparation
+    form.createFormData = withMediaPreparation
     return () => {
-      if (form.createFormData === withVideoPreparation) form.createFormData = createFormData
+      if (form.createFormData === withMediaPreparation) form.createFormData = createFormData
     }
   })
   return null

@@ -2,7 +2,7 @@
 const pending = new WeakMap<object, AbortController>()
 const listeners = new Set<() => void>()
 
-export function trackVideoPreparation(form: object, controller: AbortController) {
+export function trackMediaPreparation(form: object, controller: AbortController) {
   pending.set(form, controller)
   for (const listener of listeners) listener()
   return () => {
@@ -12,13 +12,13 @@ export function trackVideoPreparation(form: object, controller: AbortController)
   }
 }
 
-export function subscribeToVideoPreparation(listener: () => void) {
+export function subscribeToMediaPreparation(listener: () => void) {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
   }
 }
 
-export function isPreparingVideo(form: object) {
+export function isPreparingMedia(form: object) {
   return pending.has(form)
 }

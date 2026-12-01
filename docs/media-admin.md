@@ -160,6 +160,43 @@ Cropping does not delete the uncropped asset or revoke its URL. Video crop also 
 the same selected frame and crop rectangle, remaps the shared focal point into the new coordinates,
 and stages both outputs for the normal Payload save flow. See [asset lifecycle](./asset-lifecycle.md).
 
+### Image optimization
+
+In `full` storage mode, new and replacement photos uploaded through the plugin's Payload admin
+are limited to **4096 px on the long edge**. That gives a Full HD-wide container enough pixels for
+a 2× display, with room for responsive gallery and portfolio layouts. The browser preserves
+proportions and keeps images at or below the limit byte for byte. For example, a 6000 × 4000 photo
+becomes 4096 × 2731, and its portrait counterpart becomes 2731 × 4096. An 8000 × 8000 photo becomes
+4096 × 4096.
+
+Keep the default by omitting `optimization` or passing `optimization: {}`. Override the image
+limit with `optimization: { image: { maxLongEdge: 6000 } }`. For archives or master files, raise
+the limit or use `optimization: { image: false }` to keep the original file. Set
+`optimization: false` to disable both image and video preparation.
+
+**Resizing replaces the full-resolution image for this upload.** The browser encodes the result in
+the same format with quality set to 100% where the encoder accepts a quality setting. For JPEG and
+WebP this can still use lossy encoding. Quality and file size depend on the input and browser.
+Sanity's Image CDN uses the stored result to produce the smaller sizes, formats and quality levels
+requested by the frontend. Payload generates no additional image variants for this feature.
+
+The browser worker prepares supported sRGB JPEG, PNG and WebP files while retaining transparency,
+interpreting JPEG Exif orientation and preserving metadata it can safely carry forward. This includes
+supported JPEG Exif and comment segments and standard PNG text tags such as copyright. The worker
+keeps animated or metadata-bearing supported files within the limit as originals. SVG and GIF always
+retain their original bytes during automatic preparation. Oversized APNG or animated WebP and
+required transformations with unsupported profiles, bit depths, metadata or raster formats fail
+with a diagnostic before upload. For example, a custom ICC profile or embedded preview that cannot
+be kept correctly requires another source or an explicit opt-out. Available decoding and encoding
+depend on the browser.
+
+Image processing is bounded to 50 MiB and 64 megapixels at input and 100 MB at output. Lower upload
+and hosting limits apply. A crop on a newly selected image with optimization active crops and
+resizes together. Apply Changes stages that result and remaps the focal point. Save prepares any
+remaining new image and submits it using the configured transport. Poster, focal point and metadata
+edits on saved assets leave their media bytes in place. Explicit crops on persisted images continue
+through the configured image crop path.
+
 ### Video optimization
 
 In `full` storage mode, new and replacement video files uploaded through the plugin's Payload admin
@@ -232,10 +269,9 @@ bitrate come from the stored video. Prepare the file ahead of upload to reduce i
 delivery cost. [Sanity asset types](https://www.sanity.io/docs/content-lake/assets) ·
 [Sanity technical limits](https://www.sanity.io/docs/content-lake/technical-limits)
 
-Automatic preparation applies to new and replacement videos in the plugin's Payload admin upload.
-Existing videos stay in place until an editor applies a physical crop or selects a replacement.
-REST and Local API calls upload
-the file supplied by the caller. Browser processing is a publishing convenience. Server-side
+Automatic preparation applies to new and replacement images and videos in the plugin's Payload
+admin upload. Audio, documents and other files keep their original bytes. REST and Local API calls
+upload the file supplied by the caller. Browser processing is a publishing convenience. Server-side
 validation, authorization and upload limits apply independently.
 
 ## Focal point

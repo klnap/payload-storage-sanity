@@ -1,7 +1,7 @@
 import {
   type ResolvedVideoOptimization,
   VIDEO_BITRATE_REFERENCE,
-} from '@/core/config/videoOptimization'
+} from '@/core/config/assetOptimization'
 
 import type { SANITY_STORAGE_I18N_KEYS } from '@/core/i18n'
 

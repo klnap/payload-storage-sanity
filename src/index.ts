@@ -6,8 +6,12 @@ export type {
   SanityStorageUploadMaxSizeInput,
   UploadTransport,
 } from '@/core/config'
+export type {
+  AssetOptimizationOptions,
+  ImageOptimizationOptions,
+  VideoOptimizationOptions,
+} from '@/core/config/assetOptimization'
 export type { PreviewSize } from '@/core/config/previewSize'
-export type { VideoOptimizationOptions } from '@/core/config/videoOptimization'
 export type { SanityStorageOptions } from '@/payload/plugin'
 export { sanityStorage } from '@/payload/plugin'
 export type {

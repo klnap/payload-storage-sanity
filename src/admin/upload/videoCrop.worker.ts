@@ -16,8 +16,8 @@ import {
   UrlSource,
   VideoSampleSink,
 } from 'mediabunny'
+import type { ResolvedVideoOptimization } from '@/core/config/assetOptimization'
 import { formatBytesForMessage } from '@/core/config/uploadMaxSize'
-import type { ResolvedVideoOptimization } from '@/core/config/videoOptimization'
 import { isVideoSourcePath } from '@/core/endpointPaths'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { normalizeVideoCrop } from './videoCropGeometry'

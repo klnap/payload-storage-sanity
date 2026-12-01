@@ -50,7 +50,7 @@ for images, video, audio, and files. The plugin registers its plain CSS automati
 Payload's import map. Editors can use localized alt text and add localized captions or credits in
 the collection configuration. Video and its poster share one focal point.
 
-- **Images:** Sanity serves resized and format-negotiated CDN variants. Physical crops produce new bytes on Save. Browser processing works without Sharp. The previous asset is retained.
+- **Images:** new admin uploads fit within 4096 px on the long edge by default. Images within the limit retain their original bytes. Sanity delivers the resized and format-negotiated variants requested by the frontend. Set `optimization: { image: false }` to keep full-resolution originals. [Image preparation and supported formats](./docs/media-admin.md#image-optimization)
 - **Video:** the saved video remains a Sanity file asset. Editors can select a poster frame and save it with the document. Apply Changes prepares physical crops in a browser worker with WebCodecs. New admin video uploads use adaptive web delivery settings by default. Set `optimization: { video: false }` to upload originals. Save uses the configured upload transport. [Configuration and codec limits](./docs/media-admin.md#video-optimization)
 - **Documents** preview PDF in the browser's native viewer, TXT, JSON, XML and Markdown as text, and CSV as a table. Other formats retain file details and download. Audio uses its existing native player.
 - **Editorial data:** Payload stores its native upload fields and editorial values. Sanity snapshots remain under `sanity.asset` and `poster.sanity.asset`. [Asset population](./docs/media-population.md)

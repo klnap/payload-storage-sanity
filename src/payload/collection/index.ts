@@ -18,8 +18,11 @@ import {
   resolveCollectionAdmin,
   resolveUploadMaxSizeBytes,
 } from '@/core/config'
+import type {
+  ResolvedImageOptimization,
+  ResolvedVideoOptimization,
+} from '@/core/config/assetOptimization'
 import type { SanityUsageAccess } from '@/core/config/usageAccess'
-import type { ResolvedVideoOptimization } from '@/core/config/videoOptimization'
 import { POSTER_DRAFT_FIELD, VIDEO_UPLOAD_MEASUREMENT_FIELD } from '@/core/contracts'
 import {
   createSanityMediaAfterReadHook,
@@ -165,8 +168,9 @@ export type ApplySanityMediaCollectionContext = {
   registerEndpoint: (endpoint: Endpoint) => void
   localizationLocales: LocaleLike[]
   pluginAdmin: SanityStoragePluginOptions['admin']
+  imageOptimization?: ResolvedImageOptimization
   videoOptimization: ResolvedVideoOptimization
-  internalVideoUploadMaxBytes?: number
+  internalUploadMaxBytes?: number
   pluginUploadMaxSize: SanityStoragePluginOptions['uploadMaxSize']
   dedupeUploads: boolean
   preventDeleteWhenReferenced: boolean
@@ -194,8 +198,9 @@ export function applySanityStorageToAssetCollection(
     registerEndpoint,
     localizationLocales,
     pluginAdmin,
+    imageOptimization,
     videoOptimization,
-    internalVideoUploadMaxBytes,
+    internalUploadMaxBytes,
     pluginUploadMaxSize,
     dedupeUploads,
     preventDeleteWhenReferenced,
@@ -211,12 +216,14 @@ export function applySanityStorageToAssetCollection(
       throw new Error(`Missing storage options for configured media collection "${slug}".`)
     }
     const collectionUploadMaxSize = collOptions === true ? undefined : collOptions.uploadMaxSize
+    const maxSizes = mergeUploadMaxSizeConfig(pluginUploadMaxSize, collectionUploadMaxSize)
+    const imageMaxOutputBytes = Math.min(
+      internalUploadMaxBytes ?? Infinity,
+      resolveUploadMaxSizeBytes('image', maxSizes) ?? Infinity
+    )
     const videoMaxOutputBytes = Math.min(
-      internalVideoUploadMaxBytes ?? Infinity,
-      resolveUploadMaxSizeBytes(
-        'video',
-        mergeUploadMaxSizeConfig(pluginUploadMaxSize, collectionUploadMaxSize)
-      ) ?? Infinity
+      internalUploadMaxBytes ?? Infinity,
+      resolveUploadMaxSizeBytes('video', maxSizes) ?? Infinity
     )
     const collectionAdmin = resolveCollectionAdmin(pluginAdmin, collOptions)
     const altOptions = resolveCollectionAltOptions(collOptions)
@@ -455,6 +462,8 @@ export function applySanityStorageToAssetCollection(
                 serveVideoSource: Boolean(videoSourceEndpoint),
                 savePosterWithDocument: Boolean(posterDraftHooks),
                 titleInput,
+                imageOptimization: imageOptimization ?? false,
+                ...(Number.isFinite(imageMaxOutputBytes) && { imageMaxOutputBytes }),
                 videoOptimization: posterDraftHooks ? videoOptimization : false,
                 ...(Number.isFinite(videoMaxOutputBytes) && { videoMaxOutputBytes }),
               },

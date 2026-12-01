@@ -44,6 +44,7 @@ sanityStorage({
 | `mode` | `'full'` | Cloud storage and field registration mode. |
 | `dedupeUploads` | `false` | Reject duplicate media creates by SHA-1. |
 | `preventDeleteWhenReferenced` | `true` | Protect referenced Payload media rows. |
+| `optimization.image` | 4096 px long edge in full mode | Browser preparation for new and replacement photos. Set `optimization: { image: false }` to keep full-resolution originals. [Image settings and limits](./media-admin.md#image-optimization). |
 | `optimization.video` | 2560 × 1440 bounds, 60 FPS in full mode | Browser preparation for new and replacement admin videos. Set `optimization: false` or `optimization: { video: false }` to keep originals. See [settings and limits](./media-admin.md#video-optimization). |
 | `uploadMaxSize` | Payload default | Global maximum and optional media-type upload limits. |
 | `upload.transport` | internal Sanity upload | Optional direct-to-HTTP-transport upload using the versioned ticket protocol. |
@@ -53,6 +54,25 @@ sanityStorage({
 `mode: 'full'` uploads files to Sanity and registers the cloud-storage adapter. `fields-only` disables cloud storage and keeps Sanity fields and hooks. `off` disables cloud-storage registration; selected collections may still receive Sanity fields, hooks, and routes.
 
 `token` is optional in the TypeScript contract for modes that do not upload. In the default `full` mode, startup validation requires a non-empty token. Keep it server-only.
+
+The `optimization` object accepts independent partial image and video settings. Omitting it or
+passing `{}` enables both defaults in full storage mode. Set any supplied limits directly:
+
+```ts
+optimization: {
+  image: { maxLongEdge: 4096 },
+  video: {
+    maxLongEdge: 2560,
+    maxShortEdge: 1440,
+    maxFrameRate: 60,
+    bitrate: 10_000_000,
+    removeAudio: false,
+  },
+},
+```
+
+The example sets a fixed video bitrate target. Leave `bitrate` out to select it adaptively based
+on the output resolution and frame rate.
 
 ## Plugin API routes
 

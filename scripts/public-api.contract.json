@@ -4,9 +4,11 @@
     "runtime": ["createPopulate", "fullPopulate", "sanityStorage"],
     "types": [
       "Asset",
+      "AssetOptimizationOptions",
       "AudioAsset",
       "FileAsset",
       "ImageAsset",
+      "ImageOptimizationOptions",
       "PopulateFn",
       "PopulateOptions",
       "PopulateSelect",

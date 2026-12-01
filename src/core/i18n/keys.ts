@@ -36,6 +36,7 @@ export const SANITY_STORAGE_I18N_KEYS = {
   sanityUsageRateLimited: `${ns}:sanityUsageRateLimited`,
   sanityUsageSanityRateLimited: `${ns}:sanityUsageSanityRateLimited`,
   sanityUsageUnavailable: `${ns}:sanityUsageUnavailable`,
+  imageProcessingPreparing: `${ns}:imageProcessingPreparing`,
   videoProcessingPreparing: `${ns}:videoProcessingPreparing`,
   videoProcessingProgress: `${ns}:videoProcessingProgress`,
   videoCancelProcessing: `${ns}:videoCancelProcessing`,

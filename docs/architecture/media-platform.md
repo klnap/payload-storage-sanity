@@ -141,6 +141,13 @@ default 2560 × 1440 bounds and adaptive bitrate in full mode, or the policy con
 keeps ordinary upload bytes. Preparation leaves existing documents alone during poster, focal-point
 and metadata edits. See [video configuration](../media-admin.md#video-optimization).
 
+Save also prepares newly selected JPEG, PNG and WebP images within the default 4096-pixel long edge
+when their dimensions require it. The image worker shares the browser crop renderer, validates the
+metadata before decoding, and combines a newly selected image's crop and resize in one encode.
+Playground and production use the same defaults from the plugin configuration resolver. The admin
+passes the resulting file through the normal upload and finalization lifecycle for every transport.
+[Image metadata and resource limits](../media-admin.md#image-optimization)
+
 The worker supports local files and trusted Sanity CDN URLs through range reads, subject
 to CORS, browser codec support, and the documented source/duration/output
 limits. Video crop stages the transformed video and a poster cropped from the
@@ -154,8 +161,8 @@ API crop of an existing image uses the Sanity CDN and the existing upload adapte
 PostgreSQL transaction. Bounded retrieval and re-upload let Payload validate the resulting bytes and
 reuse its upload hooks. The documented Sanity Assets `/from-url` endpoint is not required. Unsupported
 byte transformations are rejected. Sharp-specific collection upload options
-also fail early when Sharp is not configured. Ordinary upload, poster
-selection, and focal-only edits remain available without a video processor.
+also fail early when Sharp is not configured. Poster selection and focal edits on existing media
+use their existing paths, as do original uploads when automatic preparation is disabled.
 
 The worker writes Fast Start MP4 into bounded pages up to 100 MB in browser memory,
 limits source frames to approximately 4K resolution, and refuses local source

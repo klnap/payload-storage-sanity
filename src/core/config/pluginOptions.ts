@@ -2,11 +2,11 @@ import type { ClientConfig } from '@sanity/client'
 import type { UploadCollectionSlug } from 'payload'
 import type { SanityUsageQuotas } from '../sanityUsage'
 import type { SanityMediaFolderOption, SanityMediaFolders } from './assetFolders'
+import type { AssetOptimizationOptions } from './assetOptimization'
 import type { SanityStorageMode } from './storageMode'
 import type { SanitySyncAccessFn } from './syncAccess'
 import type { SanityStorageUploadMaxSizeInput } from './uploadMaxSizeTypes'
 import type { SanityUsageAccess } from './usageAccess'
-import type { VideoOptimizationOptions } from './videoOptimization'
 
 export type SanityStorageSyncWebhookConfig = {
   secret: string
@@ -193,11 +193,6 @@ export type SanityStoragePluginOptions = {
   /** Logical Sanity folders by classified media type. Set `false` to disable folder assignment. */
   folders?: false | SanityMediaFolders
   /** Browser media preparation for the plugin’s Payload admin upload in full storage mode. */
-  optimization?:
-    | false
-    | {
-        /** Override individual video limits. Use false to keep original video uploads. */
-        video?: false | VideoOptimizationOptions
-      }
+  optimization?: AssetOptimizationOptions
   upload?: SanityStorageUploadConfig
 }

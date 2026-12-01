@@ -17,8 +17,8 @@ import {
 } from '@/core/i18n'
 import { hasMediaBytesUpload, isMediaUploadBusy, MEDIA_UPLOAD_TOAST_ID } from './isAssetUploadBusy'
 import { lockPageDuringMediaOperation } from './save/lockPageDuringMediaOperation'
+import { isPreparingMedia, subscribeToMediaPreparation } from './save/mediaPreparationStatus'
 import { useInternalUploadProgress } from './save/useInternalUploadProgress'
-import { isPreparingVideo, subscribeToVideoPreparation } from './save/videoPreparationStatus'
 
 export function MediaUploadBusyShield() {
   const { t } = useTranslation()
@@ -43,13 +43,13 @@ export function MediaUploadBusyShield() {
     docHeight,
   })
 
-  const preparingVideo = useSyncExternalStore(
-    subscribeToVideoPreparation,
-    () => isPreparingVideo(formRef),
+  const preparingMedia = useSyncExternalStore(
+    subscribeToMediaPreparation,
+    () => isPreparingMedia(formRef),
     () => false
   )
   const busy =
-    !preparingVideo &&
+    !preparingMedia &&
     isMediaUploadBusy({
       processing,
       uploadStatus,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { resolveVideoOptimization } from '@/core/config/videoOptimization'
+import { resolveAssetOptimization } from '@/core/config/assetOptimization'
 import { inspectMp4 } from './videoMp4'
 import {
   createFrameRateLimiter,
@@ -7,7 +7,7 @@ import {
   videoOutputDimensions,
 } from './videoOptimization'
 
-const policy = resolveVideoOptimization(undefined)
+const policy = resolveAssetOptimization(undefined).video
 if (!policy) throw new Error('Expected enabled optimization')
 
 const source = {
@@ -63,6 +63,13 @@ describe('video preparation policy', () => {
     expect(planVideoProcessing({ ...input, policy: { ...policy, maxFrameRate: 30 } }).bitrate).toBe(
       6_000_000
     )
+    expect(
+      planVideoProcessing({
+        ...input,
+        policy: { ...policy, bitrate: 3_000_000 },
+        dimensions: { width: 1280, height: 720 },
+      }).bitrate
+    ).toBe(3_000_000)
     expect(planVideoProcessing({ ...source, videoCompatible: false }).bitrate).toBe(
       source.sourceBitrate
     )

@@ -12,8 +12,8 @@ import {
   validateSanityStoragePluginOptions,
   warnSanityStorageConfig,
 } from '@/core/config'
+import { resolveAssetOptimization } from '@/core/config/assetOptimization'
 import { resolvePreviewSize } from '@/core/config/previewSize'
-import { resolveVideoOptimization } from '@/core/config/videoOptimization'
 import { SANITY_STORAGE_NAMESPACE, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import { mergeSanityStorageTranslations } from '@/core/i18n'
 import { applySanityStorageToAssetCollection } from '@/payload/collection'
@@ -130,9 +130,13 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
   const storageMode = resolveSanityStorageMode({ mode: modeOption })
   const { cloudStorageEnabled, alwaysInsertFields } = storageMode
 
-  const videoOptimization = resolveVideoOptimization(options.optimization, cloudStorageEnabled)
-  if (videoOptimization && !cloudStorageEnabled) {
-    throw new Error('payload-storage-sanity: optimization.video requires storage mode "full".')
+  const { image: imageOptimization, video: videoOptimization } = resolveAssetOptimization(
+    options.optimization,
+    cloudStorageEnabled
+  )
+  if (!cloudStorageEnabled && (imageOptimization || videoOptimization)) {
+    const kind = imageOptimization ? 'image' : 'video'
+    throw new Error(`payload-storage-sanity: optimization.${kind} requires storage mode "full".`)
   }
 
   return (incomingConfig: Config): Config => {
@@ -353,7 +357,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         : applyPayloadUploadFileSizeLimit(storageConfig, maxUploadBytes)
     const localizationLocales = getLocalizationLocales(config)
     const requestSizeLimit = config.upload?.requestSizeLimit
-    const internalVideoUploadMaxBytes = uploadTransport
+    const internalUploadMaxBytes = uploadTransport
       ? undefined
       : Math.min(
           config.upload?.limits?.fileSize ?? config.bodyParser?.limits?.fileSize ?? Infinity,
@@ -372,9 +376,10 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         registerEndpoint: (endpoint) => endpoints.push(endpoint),
         localizationLocales,
         pluginAdmin,
+        imageOptimization,
         videoOptimization,
-        internalVideoUploadMaxBytes: Number.isFinite(internalVideoUploadMaxBytes)
-          ? internalVideoUploadMaxBytes
+        internalUploadMaxBytes: Number.isFinite(internalUploadMaxBytes)
+          ? internalUploadMaxBytes
           : undefined,
         pluginUploadMaxSize,
         dedupeUploads,

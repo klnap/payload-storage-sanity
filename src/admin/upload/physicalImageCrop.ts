@@ -13,9 +13,9 @@ export type PixelCrop = { left: number; top: number; width: number; height: numb
 const MAX_DECODED_PIXELS = 50_000_000
 const MAX_CROP_SOURCE_BYTES = 50 * 1024 * 1024
 
-type RasterHeader = { mimeType: string; width: number; height: number }
+export type RasterHeader = { mimeType: string; width: number; height: number }
 
-function rasterHeader(bytes: Uint8Array): RasterHeader {
+export function rasterHeader(bytes: Uint8Array): RasterHeader {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (
     bytes.length >= 24 &&
@@ -54,12 +54,12 @@ function rasterHeader(bytes: Uint8Array): RasterHeader {
     }
   }
   if (
-    bytes.length >= 30 &&
+    bytes.length >= 25 &&
     String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' &&
     String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP'
   ) {
     const chunk = String.fromCharCode(...bytes.subarray(12, 16))
-    if (chunk === 'VP8X') {
+    if (chunk === 'VP8X' && bytes.length >= 30) {
       return {
         mimeType: 'image/webp',
         width: 1 + bytes[24] + (bytes[25] << 8) + (bytes[26] << 16),
@@ -75,6 +75,7 @@ function rasterHeader(bytes: Uint8Array): RasterHeader {
     }
     if (
       chunk === 'VP8 ' &&
+      bytes.length >= 30 &&
       bytes.length >= 30 &&
       bytes[23] === 0x9d &&
       bytes[24] === 0x01 &&
@@ -98,7 +99,8 @@ function finite(value: number, label: string): number {
 export function resolvePhysicalImageCrop(
   crop: ImageCrop,
   sourceWidth: number,
-  sourceHeight: number
+  sourceHeight: number,
+  maxPixels = MAX_DECODED_PIXELS
 ): PixelCrop {
   if (!Number.isSafeInteger(sourceWidth) || sourceWidth <= 0) {
     throw new Error('The source image has invalid pixel dimensions.')
@@ -133,7 +135,7 @@ export function resolvePhysicalImageCrop(
     throw new Error('The selected crop must be a non-empty rectangle inside the source image.')
   }
 
-  if (pixelWidth * pixelHeight > MAX_DECODED_PIXELS) {
+  if (pixelWidth * pixelHeight > maxPixels) {
     throw new Error('This image is too large to crop safely in this browser.')
   }
 
@@ -185,13 +187,17 @@ export function isImageCrop(value: unknown): value is ImageCrop {
   )
 }
 
-function canvasBlob(canvas: HTMLCanvasElement | OffscreenCanvas, type: string): Promise<Blob> {
-  if ('convertToBlob' in canvas) return canvas.convertToBlob({ type, quality: 0.92 })
+function canvasBlob(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  type: string,
+  quality: number
+): Promise<Blob> {
+  if ('convertToBlob' in canvas) return canvas.convertToBlob({ type, quality })
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error('Image encoding failed.'))),
       type,
-      0.92
+      quality
     )
   })
 }
@@ -235,26 +241,70 @@ export async function createPhysicallyCroppedImage(
   ) {
     throw new Error('This image is too large to crop safely in this browser.')
   }
-  if (typeof createImageBitmap !== 'function') {
-    throw new Error('This browser does not support image cropping. The original file is unchanged.')
-  }
+  return renderRasterImage(source, filename, header.mimeType, {
+    crop,
+    signal,
+    maxPixels: MAX_DECODED_PIXELS,
+  })
+}
 
+export function imageOutputDimensions(width: number, height: number, maxLongEdge = Infinity) {
+  const scale = Math.min(1, maxLongEdge / Math.max(width, height))
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  }
+}
+
+export async function renderRasterImage(
+  source: Blob,
+  filename: string,
+  mimeType: string,
+  {
+    crop,
+    signal,
+    maxPixels,
+    maxLongEdge,
+    quality = 0.92,
+    expectedDimensions,
+  }: {
+    crop?: ImageCrop
+    signal?: AbortSignal
+    maxPixels: number
+    maxLongEdge?: number
+    quality?: number
+    expectedDimensions?: { width: number; height: number }
+  }
+) {
+  if (typeof createImageBitmap !== 'function') {
+    throw new Error('This browser does not support image preparation. Try another browser.')
+  }
   const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' })
   try {
     if (signal?.aborted) throw new DOMException('Image processing cancelled.', 'AbortError')
-    if (bitmap.width * bitmap.height > MAX_DECODED_PIXELS) {
+    if (bitmap.width * bitmap.height > maxPixels) {
       throw new Error('This image is too large to crop safely in this browser.')
     }
-    const rect = resolvePhysicalImageCrop(crop, bitmap.width, bitmap.height)
+    if (
+      expectedDimensions &&
+      (bitmap.width !== expectedDimensions.width || bitmap.height !== expectedDimensions.height)
+    ) {
+      throw new Error('The browser did not respect the source image orientation.')
+    }
+    const rect = crop
+      ? resolvePhysicalImageCrop(crop, bitmap.width, bitmap.height, maxPixels)
+      : { left: 0, top: 0, width: bitmap.width, height: bitmap.height }
+    const dimensions = imageOutputDimensions(rect.width, rect.height, maxLongEdge)
     const canvas: HTMLCanvasElement | OffscreenCanvas =
       typeof OffscreenCanvas === 'function'
-        ? new OffscreenCanvas(rect.width, rect.height)
+        ? new OffscreenCanvas(dimensions.width, dimensions.height)
         : Object.assign(document.createElement('canvas'), {
-            width: rect.width,
-            height: rect.height,
+            width: dimensions.width,
+            height: dimensions.height,
           })
-    const context = canvas.getContext('2d')
+    const context = canvas.getContext('2d', { colorSpace: 'srgb' })
     if (!context) throw new Error('This browser could not prepare the cropped image.')
+    context.imageSmoothingQuality = 'high'
     context.drawImage(
       bitmap,
       rect.left,
@@ -263,23 +313,22 @@ export async function createPhysicallyCroppedImage(
       rect.height,
       0,
       0,
-      rect.width,
-      rect.height
+      dimensions.width,
+      dimensions.height
     )
-    const blob = await canvasBlob(canvas as HTMLCanvasElement, header.mimeType)
+    const blob = await canvasBlob(canvas, mimeType, quality)
     if (signal?.aborted) throw new DOMException('Image processing cancelled.', 'AbortError')
-    if (blob.type !== header.mimeType) {
-      throw new Error(`This browser cannot encode ${header.mimeType} without changing its format.`)
+    if (blob.type !== mimeType) {
+      throw new Error(`This browser cannot encode ${mimeType} without changing its format.`)
     }
-    const extension =
-      header.mimeType === 'image/jpeg' ? 'jpg' : header.mimeType.slice('image/'.length)
+    const extension = mimeType === 'image/jpeg' ? 'jpg' : mimeType.slice('image/'.length)
     const stem = filename.replace(/\.[^.]+$/, '') || 'image'
     return {
       file: new File([blob], `${stem}.${extension}`, {
-        type: header.mimeType,
+        type: mimeType,
         lastModified: Date.now(),
       }),
-      dimensions: { width: rect.width, height: rect.height },
+      dimensions,
       sourceDimensions: { width: bitmap.width, height: bitmap.height },
     }
   } finally {

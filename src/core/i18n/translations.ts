@@ -38,6 +38,7 @@ const strings = {
     'PDF preview is unavailable here. Open or download the file using the toolbar.',
   documentPreviewUnavailable:
     'Could not load the document preview. Use the toolbar to open or download the file.',
+  imageProcessingPreparing: 'Preparing image…',
   videoProcessingPreparing: 'Preparing video…',
   videoProcessingProgress: 'Processing video ({{percent}}%)',
   videoCancelProcessing: 'Cancel processing',
@@ -212,6 +213,7 @@ export const sanityStoragePluginTranslations = {
         'Podgląd PDF jest tutaj niedostępny. Otwórz lub pobierz plik z paska narzędzi.',
       documentPreviewUnavailable:
         'Nie udało się wczytać podglądu dokumentu. Otwórz lub pobierz plik z paska narzędzi.',
+      imageProcessingPreparing: 'Przygotowywanie zdjęcia…',
       videoProcessingPreparing: 'Przygotowywanie filmu…',
       videoProcessingProgress: 'Przetwarzanie wideo ({{percent}}%)',
       videoCancelProcessing: 'Anuluj przetwarzanie',

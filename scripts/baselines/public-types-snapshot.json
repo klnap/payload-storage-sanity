@@ -6,6 +6,11 @@
       "declaration": "Asset"
     },
     {
+      "name": "AssetOptimizationOptions",
+      "kind": "type",
+      "declaration": "AssetOptimizationOptions"
+    },
+    {
       "name": "AudioAsset",
       "kind": "type",
       "declaration": "AudioAsset"
@@ -29,6 +34,11 @@
       "name": "ImageAsset",
       "kind": "type",
       "declaration": "ImageAsset"
+    },
+    {
+      "name": "ImageOptimizationOptions",
+      "kind": "type",
+      "declaration": "ImageOptimizationOptions"
     },
     {
       "name": "PopulateFn",
