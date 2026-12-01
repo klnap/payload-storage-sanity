@@ -104,7 +104,9 @@ export function AssetMetadata({
     <div className='pss-asset-metadata'>
       {url ? (
         <div className='pss-file-metadata__url-row'>
-          <span className='pss-file-metadata__url'>{url}</span>
+          <a className='pss-file-metadata__url' href={url} rel='noreferrer' target='_blank'>
+            {url}
+          </a>
           <CopyAssetUrl url={url} />
           {urlActions}
         </div>
