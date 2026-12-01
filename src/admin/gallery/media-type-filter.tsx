@@ -118,6 +118,7 @@ export function MediaTypeFilter({ mongo }: { mongo?: boolean }) {
         </Pill>
       }
       buttonType='custom'
+      className='pss-gallery-type-filter'
       horizontalAlign='right'
       id={id}
       render={({ close }) => (

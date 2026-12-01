@@ -214,6 +214,20 @@
   align-items: center;
 }
 
+/* Payload's beforeActions slot renders before Columns. Place the media filter just after it. */
+.list-controls
+  .search-bar__actions:has(> .list-controls__toggle-columns):has(> .pss-gallery-type-filter) {
+  reading-flow: flex-visual;
+
+  > .pss-gallery-type-filter {
+    order: 1;
+  }
+
+  > .list-controls__toggle-columns ~ :not(.pss-gallery-type-filter) {
+    order: 2;
+  }
+}
+
 .pss-gallery-type-filter__label {
   position: absolute;
   width: 1px;
