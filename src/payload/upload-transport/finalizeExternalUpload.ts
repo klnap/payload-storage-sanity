@@ -7,7 +7,7 @@ import type { JsonObject } from '@/core/contracts'
 import { isDraftUpdate } from '@/payload/document/draftStatus'
 import { finalizeSanityUpload } from '@/payload/lifecycle/upload/finalizeSanityUpload'
 import type { SanityAsset } from '@/sanity/assets'
-import { verifySanityClientUploadContext } from '../../transports/protocol'
+import { verifyFinalizableSanityUploadContext } from '../../transports/protocol'
 import { readClientUploadContext } from './clientUploadContext'
 import { authorizeUploadRequest } from './endpoints'
 import { readSanityAssetSignature } from './readAssetSignature'
@@ -18,7 +18,7 @@ import {
 
 function recordMatches(
   record: Record<string, unknown>,
-  claims: Awaited<ReturnType<typeof verifySanityClientUploadContext>>['ticket'],
+  claims: Awaited<ReturnType<typeof verifyFinalizableSanityUploadContext>>['ticket'],
   docId: string | number
 ): boolean {
   return (
@@ -62,7 +62,7 @@ export function createSanityExternalUploadAfterChangeHook({
     const uploadContext = readClientUploadContext(req)
     if (uploadContext == null) return
 
-    const { receipt, ticket } = await verifySanityClientUploadContext(
+    const { receipt, ticket } = await verifyFinalizableSanityUploadContext(
       uploadContext,
       transport.secret,
       { audience: transport.endpoint, maxSizeBytes: transport.maxSizeBytes }

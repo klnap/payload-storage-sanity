@@ -340,6 +340,17 @@ The Worker runtime still recognizes the original `SANITY_TOKEN` and
 - If a claim cannot be confirmed, check that Payload's `serverURL` is reachable
   by the Worker at its configured API route. A hosting access gate can block
   the Worker's server-to-server request.
+- A ticket can start an upload for five minutes. Payload allows 15 additional
+  minutes for transfers with a durable claim to finish and finalize. A late
+  transfer still requires the original signed receipt, matching claim, and
+  current authorization. An expired ticket cannot start another transfer.
 - A failed transfer can consume its claim. Retry the upload with a fresh
   ticket. An asset already accepted by Sanity can remain unlinked if
   finalization fails. The package does not delete it automatically.
+
+
+Upload claim and finalization records remain in Payload's hidden session
+collection. Plan retention for this collection on busy installations. Keep
+records throughout the admission and completion windows so replay protection
+and retry behavior remain intact. Deleting a session record does not delete
+the associated Sanity asset.

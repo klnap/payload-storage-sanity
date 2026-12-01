@@ -13,7 +13,7 @@ import {
 } from '@/payload/upload-transport/sessionCollection'
 import { getSanityAssetId, type SanityImageAsset } from '@/sanity/assets'
 import { fetchSanityAsset } from '@/sanity/client'
-import { verifySanityClientUploadContext } from '@/transports/protocol'
+import { verifyFinalizableSanityUploadContext } from '@/transports/protocol'
 import type { PosterOptions } from './options'
 import { persistPoster, readVideoDocument } from './persistPoster'
 import { assignPosterFolder } from './uploadPosterImage'
@@ -22,7 +22,7 @@ function jsonError(message: string, status: number): Response {
   return Response.json({ error: message }, { status })
 }
 
-type PosterClaims = Awaited<ReturnType<typeof verifySanityClientUploadContext>>['ticket'] & {
+type PosterClaims = Awaited<ReturnType<typeof verifyFinalizableSanityUploadContext>>['ticket'] & {
   role: 'poster'
   posterTimestamp: number
   sourceAssetId: string
@@ -105,9 +105,9 @@ export async function finalizeExternalPoster(
   if (transport?.protocolVersion !== 2) {
     return jsonError('Poster uploads require transport protocol version 2.', 400)
   }
-  let verified: Awaited<ReturnType<typeof verifySanityClientUploadContext>>
+  let verified: Awaited<ReturnType<typeof verifyFinalizableSanityUploadContext>>
   try {
-    verified = await verifySanityClientUploadContext(value, transport.secret, {
+    verified = await verifyFinalizableSanityUploadContext(value, transport.secret, {
       audience: transport.endpoint,
       maxSizeBytes: transport.maxSizeBytes,
     })

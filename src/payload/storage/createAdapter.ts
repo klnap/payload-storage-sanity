@@ -1,29 +1,29 @@
 import type { Adapter, GeneratedAdapter } from '@payloadcms/plugin-cloud-storage/types'
 import type { SanityClient } from '@sanity/client'
 import { APIError, type Field } from 'payload'
+import { resolvePublicUrl } from '@/assets/delivery'
+import type { SanityMediaDocument } from '@/assets/document'
+import { mediaSyncStatus, type WithMediaSync } from '@/assets/sync/assetSync'
+import { isUnavailableSyncStatus, normalizeSyncStatus } from '@/assets/sync/status'
 import type { SanityMediaFolderOption, SanityMediaFolders, UploadTransport } from '@/core/config'
 import { assertSanityReadyForUpload, classifyMedia } from '@/core/config'
 import type { JsonValue } from '@/core/contracts'
-import { mediaSyncStatus, type WithMediaSync } from '@/assets/sync/assetSync'
-import { isUnavailableSyncStatus, normalizeSyncStatus } from '@/assets/sync/status'
-import { resolvePublicUrl } from '@/assets/delivery'
-import type { SanityMediaDocument } from '@/assets/document'
 import { verifyServerImageCropUpload } from '@/payload/document/write/serverImageCrop'
 import { sanityMediaAdminFields } from '@/payload/fields'
 import { lockSanityAssetHash, measureUploadBytes } from '@/payload/lifecycle/asset-lock'
 import { takePosterVideoUploadBinding } from '@/payload/posters/uploadBinding'
-import { readUploadSignature, resolveSanityUploadBody } from './uploadBody'
-import { slugifyFilename } from './slugify'
 import { throwSanityUploadAPIError } from '@/payload/storage/rollback'
 import { SANITY_UPLOAD_CONTEXT_KEY } from '@/payload/upload-transport/clientUploadContext'
-import { verifySanityClientUploadContext } from '@/transports/protocol'
 import { SANITY_UPLOAD_SESSION_COLLECTION } from '@/payload/upload-transport/sessionCollection'
 import { getSanityAssetPath } from '@/sanity/assets'
 import { fetchSanityUpstreamAsset, isSanityCompatibleHost } from '@/sanity/cdn'
 import { SANITY_IMAGE_METADATA_EXTRACT } from '@/sanity/client'
 import { findUploadedVideo } from '@/sanity/client/findUploadedVideo'
+import { verifyFinalizableSanityUploadContext } from '@/transports/protocol'
 import { finalizeSanityUpload } from '../lifecycle/upload/finalizeSanityUpload'
 import { mapSanityUploadResult } from './metadata'
+import { slugifyFilename } from './slugify'
+import { readUploadSignature, resolveSanityUploadBody } from './uploadBody'
 
 export type CreateSanityAdapterArgs = {
   client: SanityClient
@@ -194,7 +194,7 @@ export function createSanityAdapter({
       let doc = argDoc as SanityMediaDocument | undefined
       if (params.clientUploadContext !== undefined && transport) {
         try {
-          const { receipt, ticket } = await verifySanityClientUploadContext(
+          const { receipt, ticket } = await verifyFinalizableSanityUploadContext(
             params.clientUploadContext,
             transport.secret,
             { audience: transport.endpoint, maxSizeBytes: transport.maxSizeBytes }

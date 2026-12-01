@@ -4,6 +4,7 @@ import {
   SANITY_UPLOAD_PROTOCOL_VERSION,
   signSanityUploadReceipt,
   signSanityUploadTicket,
+  verifyFinalizableSanityUploadContext,
   verifySanityClientUploadContext,
   verifySanityUploadReceipt,
   verifySanityUploadTicket,
@@ -49,6 +50,46 @@ describe('upload protocol', () => {
     await expect(
       verifySanityUploadTicket(ticket.token, secret, { now: ticketClaims.expiresAt })
     ).rejects.toThrow('Upload ticket has expired.')
+  })
+
+  test('allows bounded finalization after expiry without admitting a new transfer', async () => {
+    const ticket = await signSanityUploadTicket(ticketClaims, secret)
+    const receipt = await signSanityUploadReceipt(
+      {
+        assetId: 'file-asset-123',
+        audience: ticketClaims.audience,
+        dataset: ticketClaims.dataset,
+        filename: ticketClaims.filename,
+        issuedAt: ticketClaims.expiresAt + 1_000,
+        mimeType: ticketClaims.mimeType,
+        nonce: ticketClaims.nonce,
+        projectId: ticketClaims.projectId,
+        size: ticketClaims.size,
+        version: ticketClaims.version,
+      },
+      secret
+    )
+    const context = {
+      sanityUpload: {
+        protocolVersion: ticketClaims.version,
+        ticket: ticket.token,
+        receipt: receipt.token,
+      },
+    }
+    const now = ticketClaims.expiresAt + 2_000
+    await expect(verifySanityUploadTicket(ticket.token, secret, { now })).rejects.toThrow('expired')
+    await expect(verifySanityClientUploadContext(context, secret, { now })).rejects.toThrow(
+      'expired'
+    )
+    expect(await verifyFinalizableSanityUploadContext(context, secret, { now })).toEqual({
+      ticket: ticket.claims,
+      receipt: receipt.claims,
+    })
+    await expect(
+      verifyFinalizableSanityUploadContext(context, secret, {
+        now: ticketClaims.expiresAt + 15 * 60 * 1_000,
+      })
+    ).rejects.toThrow('expired')
   })
 
   test('signs and verifies transport receipts and rejects a different signing secret', async () => {

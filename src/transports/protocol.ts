@@ -180,10 +180,21 @@ export async function signSanityUploadTicket(
   return { claims, token: await signClaims(claims, secret) }
 }
 
-export async function verifySanityUploadTicket(
+type TicketVerificationOptions = { audience?: string; now?: number }
+
+export function verifySanityUploadTicket(
   token: string,
   secret: string,
   options: { audience?: string; now?: number } = {}
+): Promise<SanityUploadTicketClaims> {
+  return verifyUploadTicket(token, secret, options, 0)
+}
+
+async function verifyUploadTicket(
+  token: string,
+  secret: string,
+  options: TicketVerificationOptions,
+  completionGraceMs: number
 ): Promise<SanityUploadTicketClaims> {
   const claims = await verifyClaims<SanityUploadTicketClaims>(token, secret)
   if (
@@ -242,7 +253,7 @@ export async function verifySanityUploadTicket(
   if (options.audience !== undefined && claims.audience !== options.audience) {
     throw new Error('Upload ticket audience mismatch.')
   }
-  if (claims.expiresAt <= (options.now ?? Date.now())) {
+  if (claims.expiresAt + completionGraceMs <= (options.now ?? Date.now())) {
     throw new Error('Upload ticket has expired.')
   }
   if (claims.issuedAt > (options.now ?? Date.now())) {
@@ -326,10 +337,35 @@ export async function verifySanityUploadReceipt(
   return claims
 }
 
-export async function verifySanityClientUploadContext(
+type UploadContextVerificationOptions = TicketVerificationOptions & { maxSizeBytes?: number }
+
+export function verifySanityClientUploadContext(
   value: unknown,
   secret: string,
   options: { audience?: string; maxSizeBytes?: number; now?: number } = {}
+): Promise<{
+  receipt: SanityUploadReceiptClaims
+  ticket: SanityUploadTicketClaims
+}> {
+  return verifyUploadContext(value, secret, options, 0)
+}
+
+const UPLOAD_COMPLETION_GRACE_MS = 15 * 60 * 1_000
+
+/** Payload must still verify that the Worker obtained a durable claim before transfer. */
+export function verifyFinalizableSanityUploadContext(
+  value: unknown,
+  secret: string,
+  options: UploadContextVerificationOptions
+) {
+  return verifyUploadContext(value, secret, options, UPLOAD_COMPLETION_GRACE_MS)
+}
+
+async function verifyUploadContext(
+  value: unknown,
+  secret: string,
+  options: UploadContextVerificationOptions,
+  completionGraceMs: number
 ): Promise<{
   receipt: SanityUploadReceiptClaims
   ticket: SanityUploadTicketClaims
@@ -352,7 +388,13 @@ export async function verifySanityClientUploadContext(
   ) {
     throw new Error('Invalid Sanity upload context.')
   }
-  const ticket = await verifySanityUploadTicket(context.ticket, secret, options)
+  const now = options.now ?? Date.now()
+  const ticket = await verifyUploadTicket(
+    context.ticket,
+    secret,
+    { ...options, now },
+    completionGraceMs
+  )
   if (context.protocolVersion !== ticket.version) {
     throw new Error('Upload context version does not match its ticket.')
   }
@@ -361,7 +403,7 @@ export async function verifySanityClientUploadContext(
   }
   const receipt = await verifySanityUploadReceipt(context.receipt, secret, {
     audience: ticket.audience,
-    now: options.now,
+    now,
   })
   if (
     receipt.nonce !== ticket.nonce ||
@@ -373,7 +415,7 @@ export async function verifySanityClientUploadContext(
     receipt.size !== ticket.size ||
     receipt.size > ticket.maxSize ||
     receipt.issuedAt < ticket.issuedAt ||
-    receipt.issuedAt > ticket.expiresAt
+    receipt.issuedAt > ticket.expiresAt + completionGraceMs
   ) {
     throw new Error('Upload receipt does not match its ticket.')
   }

@@ -36,8 +36,9 @@ const asset: SanityAsset = {
   url: 'https://cdn.sanity.io/files/project/production/file-id-report-pdf',
 }
 
-async function makeContext() {
-  const issuedAt = Date.now()
+async function makeContext(expired = false) {
+  const now = Date.now()
+  const issuedAt = expired ? now - 120_000 : now
   const claims = {
     audience: transport.endpoint,
     claimEndpoint: `https://payload.example.test/api${SANITY_UPLOAD_CLAIM_PATH}`,
@@ -62,7 +63,7 @@ async function makeContext() {
       audience: claims.audience,
       dataset: claims.dataset,
       filename: claims.filename,
-      issuedAt,
+      issuedAt: now,
       mimeType: claims.mimeType,
       nonce: claims.nonce,
       projectId: claims.projectId,
@@ -75,7 +76,7 @@ async function makeContext() {
 }
 
 describe('external upload finalization lifecycle', () => {
-  test('verifies the durable claim and persists the shared Sanity finalization', async () => {
+  test('verifies a durable claim and finalizes an already-started transfer after expiry', async () => {
     const originalFetch = globalThis.fetch
     globalThis.fetch = mock(
       async () =>
@@ -84,7 +85,7 @@ describe('external upload finalization lifecycle', () => {
           headers: { 'Content-Range': 'bytes 0-7/256' },
         })
     ) as typeof fetch
-    const context = await makeContext()
+    const context = await makeContext(true)
     const calls: string[] = []
     const claim = {
       id: 'nonce-1',
