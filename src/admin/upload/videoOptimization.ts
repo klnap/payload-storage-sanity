@@ -1,4 +1,7 @@
-import type { VideoOptimizationPreset } from '@/core/config/videoOptimization'
+import type {
+  ResolvedVideoOptimization,
+  VideoOptimizationPreset,
+} from '@/core/config/videoOptimization'
 import type { SANITY_STORAGE_I18N_KEYS } from '@/core/i18n'
 
 type SanityStorageI18nKey = (typeof SANITY_STORAGE_I18N_KEYS)[keyof typeof SANITY_STORAGE_I18N_KEYS]
@@ -15,6 +18,14 @@ export class VideoProcessingError extends Error {
 export type VideoOptimization = {
   preset?: VideoOptimizationPreset
   removeAudio: boolean
+}
+
+export function configuredVideoOptimization(
+  config: ResolvedVideoOptimization
+): VideoOptimization | undefined {
+  if (!config) return
+  const preset = config.presets.find(({ id }) => id === config.defaultPreset)
+  return preset ? { preset, removeAudio: false } : undefined
 }
 
 export function fitsVideoPreset(width: number, height: number, maxResolution: number) {
@@ -34,14 +45,6 @@ export function videoPresetDimensions(width: number, height: number, maxResoluti
     width: 2 * Math.floor((width * scale) / 2),
     height: 2 * Math.floor((height * scale) / 2),
   }
-}
-
-export function estimateVideoPresetBytes(
-  duration: number,
-  videoBitrate: number,
-  removeAudio: boolean
-) {
-  return Math.ceil(((videoBitrate + (removeAudio ? 0 : 192_000)) * duration * 1.02) / 8)
 }
 
 /** Detect a non-fragmented movie box before the first top-level media data box. */

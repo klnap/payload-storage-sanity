@@ -40,22 +40,14 @@ const strings = {
     'Could not load the document preview. Use the toolbar to open or download the file.',
   videoProcessingPreparing: 'Preparing video…',
   videoProcessingProgress: 'Processing video ({{percent}}%)',
-  videoOptimization: 'Optimization',
-  videoPreset: 'Preset',
-  videoPresetOriginal: 'Original',
-  videoPresetRecommended: '{{preset}} (Recommended)',
-  videoOutputResolution: 'Output resolution',
-  videoEstimatedSize: 'Estimated size',
-  videoActualSize: 'Actual size',
-  videoRemoveAudio: 'Remove audio',
   videoCancelProcessing: 'Cancel processing',
-  videoProcessingFailed: 'Could not process the video. Try another preset or keep the original.',
+  videoProcessingFailed:
+    'Could not process the video. Try another browser or use a compatible video.',
   videoProcessingCodec:
-    'This browser cannot decode the source or encode H.264 with these settings. Try a smaller preset, another browser, or keep the original.',
+    'This browser cannot decode the source or encode H.264 with these settings. Try another browser or use a compatible video.',
   videoProcessingAudio:
-    'The audio cannot be converted to AAC on this device. Remove audio or keep the original.',
-  videoProcessingSize:
-    'The result exceeds the {{size}} limit. Choose a smaller preset or a shorter video.',
+    'The audio cannot be converted to AAC on this device. Try another browser or use a video with compatible audio.',
+  videoProcessingSize: 'The result exceeds the {{size}} limit. Choose a smaller or shorter video.',
   videoProcessingInput:
     'The source video could not be read or is outside the editing limits. Try another file or keep the original.',
   videoDownloadFailed:
@@ -215,23 +207,15 @@ export const sanityStoragePluginTranslations = {
         'Nie udało się wczytać podglądu dokumentu. Otwórz lub pobierz plik z paska narzędzi.',
       videoProcessingPreparing: 'Przygotowywanie filmu…',
       videoProcessingProgress: 'Przetwarzanie wideo ({{percent}}%)',
-      videoOptimization: 'Optymalizacja',
-      videoPreset: 'Preset',
-      videoPresetOriginal: 'Oryginał',
-      videoPresetRecommended: '{{preset}} (zalecany)',
-      videoOutputResolution: 'Rozdzielczość wynikowa',
-      videoEstimatedSize: 'Szacowany rozmiar',
-      videoActualSize: 'Rzeczywisty rozmiar',
-      videoRemoveAudio: 'Usuń dźwięk',
       videoCancelProcessing: 'Anuluj przetwarzanie',
       videoProcessingFailed:
-        'Nie udało się przetworzyć filmu. Wybierz inny preset lub zachowaj oryginał.',
+        'Nie udało się przetworzyć filmu. Użyj innej przeglądarki lub wybierz zgodny plik.',
       videoProcessingCodec:
-        'Ta przeglądarka nie może odczytać filmu lub zakodować H.264 z tymi ustawieniami. Wybierz niższy preset, inną przeglądarkę lub zachowaj oryginał.',
+        'Ta przeglądarka nie może odczytać filmu lub zakodować H.264 z tymi ustawieniami. Użyj innej przeglądarki lub wybierz zgodny plik.',
       videoProcessingAudio:
-        'To urządzenie nie może przekonwertować dźwięku do AAC. Usuń dźwięk lub zachowaj oryginał.',
+        'To urządzenie nie może przekonwertować dźwięku do AAC. Użyj innej przeglądarki lub wybierz zgodną ścieżkę audio.',
       videoProcessingSize:
-        'Plik wynikowy przekracza limit {{size}}. Wybierz niższy preset lub krótszy film.',
+        'Plik wynikowy przekracza limit {{size}}. Wybierz mniejszy lub krótszy film.',
       videoProcessingInput:
         'Nie można odczytać pliku lub przekracza on limity edytora. Spróbuj z innym plikiem lub zachowaj oryginał.',
       videoDownloadFailed:

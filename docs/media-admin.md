@@ -163,60 +163,18 @@ and stages both outputs for the normal Payload save flow. See [asset lifecycle](
 
 ### Video optimization
 
-Open **Optimization** in the video editor. **Original** is selected by default,
-and **Web** is marked Recommended.
+The plugin applies the configured video policy when an editor saves a new or replacement video.
+When the editor applies a physical crop, the browser prepares it together with any configured video
+optimization. Save submits the prepared video and its matching poster through the configured
+transport. Existing videos keep their bytes during poster, focal-point and metadata edits.
 
-| Preset | Maximum frame bounds | Target video bitrate | Maximum FPS |
-| --- | --- | --- | --- |
-| Original | Source | Source | Source |
-| High | 2560 × 1440 | 8 Mbps | 30 |
-| Web | 1920 × 1080 | 4 Mbps | 30 |
-| Compact | 1280 × 720 | 2 Mbps | 30 |
+Configure `admin.videoOptimization.defaultPreset` on the plugin or a collection. The built-in
+preset IDs are `high`, `web`, and `compact`. Set `defaultPreset: 'original'` or
+`admin.videoOptimization: false` to keep ordinary upload bytes. Physical crop stays available.
 
-The bounds swap for portrait video. Encoded dimensions preserve aspect ratio and
-round down to even pixels without upscaling. The estimate uses the target
-bitrate, clip duration and an allowance for retained audio and container
-overhead. The measured result can differ, particularly when compatible tracks
-are copied. The editor checks the actual output against the browser processing
-limit (128 MiB) and any lower collection or upload transport limit.
-
-Optimized output is H.264 in a regular Fast Start MP4. AAC audio is copied when
-compatible. Other supported audio is encoded as AAC, using the existing
-lazy-loaded fallback if native AAC encoding is unavailable. **Remove audio**
-omits audio from the resulting file. Compatible video is copied when only the
-container, Fast Start layout or audio needs changing. Matching Fast Start MP4s
-are kept as-is when the editor can confirm that layout. Original leaves the
-video intact unless you apply a physical crop.
-
-**Apply Changes** runs the crop and optimization together in the browser,
-with progress and cancellation, and stages the result and matching poster
-locally. **Save** submits the staged result through the existing upload
-transport. Changing only the poster or focal point of a staged edit reuses its
-processed video. If processing fails, try a smaller preset, remove audio if the
-error is audio-specific, or select Original and clear the crop to retain the
-source. Codec support depends on the file, browser and device.
-
-Set `admin.videoOptimization` on the plugin or a collection. Omit it for
-the built-in presets and the Original default. Use `false` to hide the
-optimization section. A `presets` map replaces the built-in editable list,
-so you can override entries, add presets, or omit entries. Original is always
-available. `defaultPreset` accepts `'original'` or any configured ID.
-
-```ts
-admin: {
-  videoOptimization: {
-    defaultPreset: 'web',
-    presets: {
-      web: { label: 'Web', maxResolution: 1080, videoBitrate: 4_000_000, maxFps: 30 },
-      uhd: { label: '4K', maxResolution: 2160, videoBitrate: 16_000_000, maxFps: 30 },
-    },
-  },
-},
-```
-
-`maxResolution` is the maximum short edge. The corresponding long edge is
-bounded to 16:9. The root package exports `VideoOptimizationOptions` and
-`VideoOptimizationPreset`.
+The worker preserves compliant originals when possible, copies compatible tracks when only the
+container layout needs to change, and prepares H.264 MP4 when encoding is required. Codec support
+and upload limits depend on the browser and the configured transport.
 
 ## Focal point
 
