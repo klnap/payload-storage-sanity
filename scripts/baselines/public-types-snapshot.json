@@ -89,6 +89,16 @@
       "name": "VideoAsset",
       "kind": "type",
       "declaration": "VideoAsset"
+    },
+    {
+      "name": "VideoOptimizationOptions",
+      "kind": "type",
+      "declaration": "VideoOptimizationOptions"
+    },
+    {
+      "name": "VideoOptimizationPreset",
+      "kind": "type",
+      "declaration": "VideoOptimizationPreset"
     }
   ],
   "./admin": [

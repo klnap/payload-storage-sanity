@@ -1,65 +1,45 @@
-import { createPhysicallyCroppedImage, remapFocalPointToCrop } from '../physicalImageCrop'
-import { cropVideoFile, type VideoCropProgress, type VideoCropRect } from '../videoCrop'
+import { remapFocalPointToCrop } from '../physicalImageCrop'
+import type { VideoCropRect } from '../videoCropGeometry'
+import { captureVideoFrameAt } from '../videoFrame'
 import { createPosterDraft } from './preparePosterDraft'
 
 export async function prepareCroppedVideo({
-  source,
-  filename,
-  rect,
-  compress,
-  maxOutputBytes,
+  processed,
   sourceWidth,
   sourceHeight,
   frame,
   point,
   signal,
-  onProgress,
 }: {
-  source: File | { url: string }
-  filename?: string
-  rect: VideoCropRect
-  compress?: boolean
-  maxOutputBytes?: number
+  processed: { file: File; width: number; height: number; duration: number; crop?: VideoCropRect }
   sourceWidth: number
   sourceHeight: number
-  frame: { blob: Blob; timestamp: number }
+  frame: { timestamp: number }
   point: { x: number; y: number }
   signal: AbortSignal
-  onProgress: (progress: VideoCropProgress) => void
 }) {
-  const processed = await cropVideoFile({
-    source,
-    filename,
-    crop: rect,
-    compress,
-    maxOutputBytes,
-    signal,
-    onProgress,
-  })
+  const { file, width, height, crop } = processed
   const pixelCrop = {
     unit: 'px' as const,
-    x: processed.crop.left,
-    y: processed.crop.top,
-    width: processed.crop.width,
-    height: processed.crop.height,
+    x: crop?.left ?? 0,
+    y: crop?.top ?? 0,
+    width: crop?.width ?? sourceWidth,
+    height: crop?.height ?? sourceHeight,
   }
-  const poster = await createPhysicallyCroppedImage(
-    frame.blob,
-    processed.file.name,
-    pixelCrop,
-    signal
-  )
-  const { draft } = await createPosterDraft(poster.file, frame.timestamp, processed.file)
+  const timestamp = Math.min(frame.timestamp, Math.max(0, processed.duration - 0.05))
+  const poster = await captureVideoFrameAt(file, timestamp, signal)
+  const { draft, poster: preparedPoster } = await createPosterDraft(poster, timestamp, file)
   signal.throwIfAborted()
 
   return {
-    file: processed.file,
-    point: remapFocalPointToCrop(point, pixelCrop, sourceWidth, sourceHeight),
+    file,
+    previewPoster: preparedPoster,
+    point: crop ? remapFocalPointToCrop(point, pixelCrop, sourceWidth, sourceHeight) : point,
     poster: draft,
     measurement: {
-      width: processed.width,
-      height: processed.height,
-      fileSize: processed.file.size,
+      width,
+      height,
+      fileSize: file.size,
       sourceHash: 'sourceHash' in draft ? draft.sourceHash : undefined,
     },
   }

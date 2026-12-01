@@ -14,12 +14,7 @@ import {
   type SanityStorageTranslateFn,
   sanityStorageTranslate,
 } from '@/core/i18n'
-import {
-  hasMediaBytesUpload,
-  isMediaUploadBusy,
-  MEDIA_UPLOAD_TOAST_ID,
-  VIDEO_CROP_TOAST_CLASS,
-} from './isAssetUploadBusy'
+import { hasMediaBytesUpload, isMediaUploadBusy, MEDIA_UPLOAD_TOAST_ID } from './isAssetUploadBusy'
 import { lockPageDuringMediaOperation } from './save/lockPageDuringMediaOperation'
 import { useInternalUploadProgress } from './save/useInternalUploadProgress'
 
@@ -69,14 +64,6 @@ export function MediaUploadBusyShield() {
     if (!toastEnabled || !busy) {
       saveToastId.current = undefined
       dismissFallback()
-      return
-    }
-
-    const cropToast = toast
-      .getToasts()
-      .findLast((item) => 'className' in item && item.className === VIDEO_CROP_TOAST_CLASS)
-    if (cropToast) {
-      if (cropToast.id !== MEDIA_UPLOAD_TOAST_ID) dismissFallback()
       return
     }
 

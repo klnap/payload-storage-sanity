@@ -17,7 +17,9 @@
       "SanityStorageOptions",
       "SanityStorageUploadMaxSizeInput",
       "UploadTransport",
-      "VideoAsset"
+      "VideoAsset",
+      "VideoOptimizationOptions",
+      "VideoOptimizationPreset"
     ]
   },
   "./admin": {

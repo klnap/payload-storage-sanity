@@ -7,6 +7,10 @@ export type {
   UploadTransport,
 } from '@/core/config'
 export type { PreviewSize } from '@/core/config/previewSize'
+export type {
+  VideoOptimizationOptions,
+  VideoOptimizationPreset,
+} from '@/core/config/videoOptimization'
 export type { SanityStorageOptions } from '@/payload/plugin'
 export { sanityStorage } from '@/payload/plugin'
 export type {

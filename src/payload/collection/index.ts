@@ -18,6 +18,7 @@ import {
   resolveCollectionAdmin,
   resolveUploadMaxSizeBytes,
 } from '@/core/config'
+import { resolveVideoOptimization } from '@/core/config/videoOptimization'
 import { POSTER_DRAFT_FIELD, VIDEO_UPLOAD_MEASUREMENT_FIELD } from '@/core/contracts'
 import {
   createSanityMediaAfterReadHook,
@@ -427,6 +428,13 @@ export function applySanityStorageToAssetCollection(
                 serveVideoSource: Boolean(videoSourceEndpoint),
                 savePosterWithDocument: Boolean(posterDraftHooks),
                 titleInput,
+                videoOptimization: posterDraftHooks
+                  ? resolveVideoOptimization(collectionAdmin.videoOptimization)
+                  : false,
+                videoMaxOutputBytes: resolveUploadMaxSizeBytes(
+                  'video',
+                  mergeUploadMaxSizeConfig(pluginUploadMaxSize, collectionUploadMaxSize)
+                ),
               },
             },
             ...(uploadBusyShieldControls

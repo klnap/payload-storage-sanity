@@ -3,13 +3,6 @@
 import { Button } from '@payloadcms/ui'
 import { type ComponentType, type CSSProperties, type ReactEventHandler, useState } from 'react'
 import { DEFAULT_VIDEO_RATIO } from '../../videoDimensions'
-import type { VideoCropRect } from '../videoCropGeometry'
-
-export type VideoPreviewCrop = {
-  rect: VideoCropRect
-  sourceWidth: number
-  sourceHeight: number
-}
 
 export type VideoPreviewPlayerProps = {
   src: string
@@ -23,7 +16,6 @@ export type VideoPreviewPlayerProps = {
 
 export function VideoAssetPreview({
   Player,
-  crop,
   dimensions,
   fill,
   onLoadedMetadata,
@@ -32,7 +24,6 @@ export function VideoAssetPreview({
   src,
 }: {
   Player?: ComponentType<VideoPreviewPlayerProps>
-  crop?: VideoPreviewCrop
   dimensions?: { width: number; height: number }
   fill?: boolean
   onLoadedMetadata?: ReactEventHandler<HTMLVideoElement>
@@ -44,15 +35,8 @@ export function VideoAssetPreview({
   const [failedSrc, setFailedSrc] = useState<string>()
   const [retry, setRetry] = useState(0)
   const measuredRatio = measurement && measurement.src === src ? measurement.ratio : undefined
-  const ratio = crop
-    ? crop.rect.width / crop.rect.height
-    : (measuredRatio ?? (dimensions ? dimensions.width / dimensions.height : DEFAULT_VIDEO_RATIO))
-  const cropStyle = crop && {
-    '--pss-video-crop-x': `${(-crop.rect.left / crop.rect.width) * 100}%`,
-    '--pss-video-crop-y': `${(-crop.rect.top / crop.rect.height) * 100}%`,
-    '--pss-video-crop-scale-x': crop.sourceWidth / crop.rect.width,
-    '--pss-video-crop-scale-y': crop.sourceHeight / crop.rect.height,
-  }
+  const ratio =
+    measuredRatio ?? (dimensions ? dimensions.width / dimensions.height : DEFAULT_VIDEO_RATIO)
   const failed = src && failedSrc === src
   const props: VideoPreviewPlayerProps | undefined =
     src && !failed
@@ -75,11 +59,9 @@ export function VideoAssetPreview({
   return (
     <div
       className='pss-video-preview'
-      data-preview-crop={Boolean(crop)}
       style={
         {
           '--pss-video-preview-ratio': ratio,
-          ...cropStyle,
           ...(fill
             ? { width: '100%', height: '100%' }
             : {

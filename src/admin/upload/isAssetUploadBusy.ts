@@ -3,7 +3,6 @@ import type { UploadEdits } from 'payload'
 import { uploadEditsRequireBytesReupload } from '@/assets/uploadEdits'
 
 export const MEDIA_UPLOAD_TOAST_ID = 'payload-sanity-media-upload'
-export const VIDEO_CROP_TOAST_CLASS = 'pss-video-crop-toast'
 
 export type MediaUploadBusyUploadStatus = 'failed' | 'idle' | 'uploading' | undefined
 

@@ -1136,7 +1136,6 @@ describe('sanityStorage', () => {
     const tabs = media?.fields?.find((f) => f.type === 'tabs')
     expect(tabs).toBeDefined()
     const labels = tabs && 'tabs' in tabs ? tabs.tabs?.map((tab) => tab.label) : []
-    expect(labels).toEqual([expect.any(Function), expect.any(Function)])
     const t = ((key: string) => key) as never
     expect(labels?.map((label) => (typeof label === 'function' ? label({ t }) : label))).toEqual([
       'Asset',
@@ -1167,7 +1166,7 @@ describe('sanityStorage', () => {
     const sync = media?.fields?.find((f) => 'name' in f && f.name === 'sync')
     expect(sync).toBeDefined()
     expect(sync && 'hidden' in sync && sync.hidden === true).toBe(true)
-    expect(media?.admin?.components?.edit?.Upload).toEqual({
+    expect(media?.admin?.components?.edit?.Upload).toMatchObject({
       path: '@klnap/payload-storage-sanity/admin#AssetUpload',
       clientProps: {
         deferLocalImageCrop: false,
@@ -1175,11 +1174,40 @@ describe('sanityStorage', () => {
         savePosterWithDocument: true,
         titleInput: true,
         serveVideoSource: true,
+        videoOptimization: {
+          defaultPreset: 'original',
+          presets: [{ id: 'high' }, { id: 'web' }, { id: 'compact' }],
+        },
       },
     })
     expect(media?.fields?.some((f) => 'name' in f && f.name === '_objectKey')).toBe(false)
     const rootSanityCount =
       media?.fields?.filter((f) => 'name' in f && f.name === 'sanity').length ?? 0
     expect(rootSanityCount).toBe(1)
+  })
+  test('passes custom video presets and limits to the drawer and supports disabling by collection', () => {
+    const uhd = { label: '4K', maxResolution: 2160, videoBitrate: 16_000_000, maxFps: 30 }
+    const config = applyPluginOptions(
+      [
+        { slug: 'media', upload: true, fields: [] },
+        { slug: 'archive', upload: true, fields: [] },
+      ],
+      {
+        collections: { media: true, archive: { admin: { videoOptimization: false } } },
+        admin: { videoOptimization: { presets: { uhd }, defaultPreset: 'uhd' } },
+        uploadMaxSize: { byType: { video: 25_000_000 } },
+      }
+    )
+    expect(
+      config.collections?.find(({ slug }) => slug === 'media')?.admin?.components?.edit?.Upload
+    ).toMatchObject({
+      clientProps: {
+        videoOptimization: { defaultPreset: 'uhd', presets: [{ id: 'uhd', ...uhd }] },
+        videoMaxOutputBytes: 25_000_000,
+      },
+    })
+    expect(
+      config.collections?.find(({ slug }) => slug === 'archive')?.admin?.components?.edit?.Upload
+    ).toMatchObject({ clientProps: { videoOptimization: false } })
   })
 })

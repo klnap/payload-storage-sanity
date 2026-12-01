@@ -5,6 +5,8 @@ import type { SanityStorageMode } from './storageMode'
 import type { SanitySyncAccessFn } from './syncAccess'
 import type { SanityStorageUploadMaxSizeInput } from './uploadMaxSizeTypes'
 
+import type { VideoOptimizationOptions } from './videoOptimization'
+
 export type SanityStorageSyncWebhookConfig = {
   secret: string
   collection?: string
@@ -52,6 +54,8 @@ export type SanityStorageAdminOptions = {
   gallery?: boolean
   /** Use next-video with the YouTube player.style theme in the media detail preview. Requires optional `next-video` and `player.style` peers. @default 'native' */
   videoPlayer?: 'native' | 'next-video'
+  /** Optional presets for the browser video editor. Original is selected by default. */
+  videoOptimization?: false | VideoOptimizationOptions
 }
 
 export type SanityStorageAltOptions = {

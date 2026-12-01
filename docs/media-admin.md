@@ -143,21 +143,62 @@ Cropping does not delete the uncropped asset or revoke its URL. Video crop also 
 the same selected frame and crop rectangle, remaps the shared focal point into the new coordinates,
 and stages both outputs for the normal Payload save flow. See [asset lifecycle](./asset-lifecycle.md).
 
-### Optional video compression
+### Video optimization
 
-In the video editor, enable **Compress video** to target up to 25 MiB and a
-1920-pixel longest edge. Smaller frames are never enlarged. Cropping and
-compression run in one browser Worker conversion. Compatible AAC audio is
-copied. For decodable non-AAC audio, the editor uses native AAC encoding when
-available and loads Mediabunny's AAC encoder only if needed. Output remains
-MP4/H.264. The size estimate reserves space for audio and container overhead.
-The Worker checks the actual file against the limit and preserves the original
-if it cannot meet the target. Deselect compression to save without it.
+Open **Optimization** in the video editor. **Original** is selected by default,
+and **Web** is marked Recommended.
 
-Files already within both bounds skip compression. Video capability depends
-on the file, browser, device and codec configuration. A browser that cannot
-capture an automatic first-frame poster can still submit the original video.
-Playback support depends on the viewer's device.
+| Preset | Maximum frame bounds | Target video bitrate | Maximum FPS |
+| --- | --- | --- | --- |
+| Original | Source | Source | Source |
+| High | 2560 × 1440 | 8 Mbps | 30 |
+| Web | 1920 × 1080 | 4 Mbps | 30 |
+| Compact | 1280 × 720 | 2 Mbps | 30 |
+
+The bounds swap for portrait video. Encoded dimensions preserve aspect ratio and
+round down to even pixels without upscaling. The estimate uses the target
+bitrate, clip duration and an allowance for retained audio and container
+overhead. The measured result can differ, particularly when compatible tracks
+are copied. The editor checks the actual output against the browser processing
+limit (128 MiB) and any lower collection or upload transport limit.
+
+Optimized output is H.264 in a regular Fast Start MP4. AAC audio is copied when
+compatible. Other supported audio is encoded as AAC, using the existing
+lazy-loaded fallback if native AAC encoding is unavailable. **Remove audio**
+omits audio from the resulting file. Compatible video is copied when only the
+container, Fast Start layout or audio needs changing. Matching Fast Start MP4s
+are kept as-is when the editor can confirm that layout. Original leaves the
+video intact unless you apply a physical crop.
+
+**Apply Changes** runs the crop and optimization together in the browser,
+with progress and cancellation, and stages the result and matching poster
+locally. **Save** submits the staged result through the existing upload
+transport. Changing only the poster or focal point of a staged edit reuses its
+processed video. If processing fails, try a smaller preset, remove audio if the
+error is audio-specific, or select Original and clear the crop to retain the
+source. Codec support depends on the file, browser and device.
+
+Set `admin.videoOptimization` on the plugin or a collection. Omit it for
+the built-in presets and the Original default. Use `false` to hide the
+optimization section. A `presets` map replaces the built-in editable list,
+so you can override entries, add presets, or omit entries. Original is always
+available. `defaultPreset` accepts `'original'` or any configured ID.
+
+```ts
+admin: {
+  videoOptimization: {
+    defaultPreset: 'web',
+    presets: {
+      web: { label: 'Web', maxResolution: 1080, videoBitrate: 4_000_000, maxFps: 30 },
+      uhd: { label: '4K', maxResolution: 2160, videoBitrate: 16_000_000, maxFps: 30 },
+    },
+  },
+},
+```
+
+`maxResolution` is the maximum short edge. The corresponding long edge is
+bounded to 16:9. The root package exports `VideoOptimizationOptions` and
+`VideoOptimizationPreset`.
 
 ## Focal point
 

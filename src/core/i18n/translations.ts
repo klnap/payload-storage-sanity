@@ -1,10 +1,26 @@
 import { PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE } from './constants'
 
 const strings = {
-  videoProcessingProgress: 'Compressing video ({{percent}}%)',
-  videoCompress: 'Compress video (up to 1920 px and {{size}})',
-  videoCompressionTooSmall:
-    'This video cannot fit the size target at a usable quality. Keep the original or shorten the video.',
+  videoProcessingPreparing: 'Preparing video…',
+  videoProcessingProgress: 'Processing video ({{percent}}%)',
+  videoOptimization: 'Optimization',
+  videoPreset: 'Preset',
+  videoPresetOriginal: 'Original',
+  videoPresetRecommended: '{{preset}} (Recommended)',
+  videoOutputResolution: 'Output resolution',
+  videoEstimatedSize: 'Estimated size',
+  videoActualSize: 'Actual size',
+  videoRemoveAudio: 'Remove audio',
+  videoCancelProcessing: 'Cancel processing',
+  videoProcessingFailed: 'Could not process the video. Try another preset or keep the original.',
+  videoProcessingCodec:
+    'This browser cannot decode the source or encode H.264 with these settings. Try a smaller preset, another browser, or keep the original.',
+  videoProcessingAudio:
+    'The audio cannot be converted to AAC on this device. Remove audio or keep the original.',
+  videoProcessingSize:
+    'The result exceeds the {{size}} limit. Choose a smaller preset or a shorter video.',
+  videoProcessingInput:
+    'The source video could not be read or is outside the editing limits. Try another file or keep the original.',
   videoDownloadFailed:
     'Could not read the source video. Check your connection and video access, then try again.',
   videoPosterSkipped:
@@ -119,10 +135,27 @@ export const sanityStoragePluginTranslations = {
       uploadRequestAborted: 'Anulowano przesyłanie.',
       uploadRedirectMismatch:
         'Usługa przekierowała żądanie. Sprawdź skonfigurowany adres przesyłania.',
-      videoProcessingProgress: 'Kompresowanie wideo ({{percent}}%)',
-      videoCompress: 'Kompresuj wideo (maks. 1920 px i {{size}})',
-      videoCompressionTooSmall:
-        'Film nie zmieści się w limicie przy akceptowalnej jakości. Zachowaj oryginał lub skróć film.',
+      videoProcessingPreparing: 'Przygotowywanie filmu…',
+      videoProcessingProgress: 'Przetwarzanie wideo ({{percent}}%)',
+      videoOptimization: 'Optymalizacja',
+      videoPreset: 'Preset',
+      videoPresetOriginal: 'Oryginał',
+      videoPresetRecommended: '{{preset}} (zalecany)',
+      videoOutputResolution: 'Rozdzielczość wynikowa',
+      videoEstimatedSize: 'Szacowany rozmiar',
+      videoActualSize: 'Rzeczywisty rozmiar',
+      videoRemoveAudio: 'Usuń dźwięk',
+      videoCancelProcessing: 'Anuluj przetwarzanie',
+      videoProcessingFailed:
+        'Nie udało się przetworzyć filmu. Wybierz inny preset lub zachowaj oryginał.',
+      videoProcessingCodec:
+        'Ta przeglądarka nie może odczytać filmu lub zakodować H.264 z tymi ustawieniami. Wybierz niższy preset, inną przeglądarkę lub zachowaj oryginał.',
+      videoProcessingAudio:
+        'To urządzenie nie może przekonwertować dźwięku do AAC. Usuń dźwięk lub zachowaj oryginał.',
+      videoProcessingSize:
+        'Plik wynikowy przekracza limit {{size}}. Wybierz niższy preset lub krótszy film.',
+      videoProcessingInput:
+        'Nie można odczytać pliku lub przekracza on limity edytora. Spróbuj z innym plikiem lub zachowaj oryginał.',
       videoDownloadFailed:
         'Nie udało się odczytać filmu. Sprawdź połączenie i dostęp do pliku, a następnie spróbuj ponownie.',
       videoPosterSkipped:

@@ -29,10 +29,42 @@ export async function capturePoster(video: HTMLVideoElement, maxEdge?: number): 
   return blob
 }
 
+function waitForVideo(
+  video: HTMLVideoElement,
+  event: 'loadedmetadata' | 'loadeddata' | 'seeked',
+  start: () => void,
+  signal?: AbortSignal
+): Promise<void> {
+  signal?.throwIfAborted()
+  return new Promise((resolve, reject) => {
+    const finish = (error?: unknown) => {
+      clearTimeout(timeout)
+      video.removeEventListener(event, onReady)
+      video.removeEventListener('error', onError)
+      signal?.removeEventListener('abort', onAbort)
+      if (error) reject(error)
+      else resolve()
+    }
+    const onReady = () => finish()
+    const onError = () => finish(new Error('Could not read the video preview.'))
+    const onAbort = () => finish(signal?.reason)
+    const timeout = setTimeout(onError, 10_000)
+    video.addEventListener(event, onReady)
+    video.addEventListener('error', onError)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      start()
+    } catch (error) {
+      finish(error)
+    }
+  })
+}
+
 async function readLocalVideo<T>(
   file: File,
   readyEvent: 'loadedmetadata' | 'loadeddata',
-  read: (video: HTMLVideoElement) => T | Promise<T>
+  read: (video: HTMLVideoElement) => T | Promise<T>,
+  signal?: AbortSignal
 ): Promise<T> {
   const video = document.createElement('video')
   const url = URL.createObjectURL(file)
@@ -41,25 +73,14 @@ async function readLocalVideo<T>(
   video.playsInline = true
 
   try {
-    await new Promise<void>((resolve, reject) => {
-      const cleanup = () => {
-        clearTimeout(timeout)
-        video.removeEventListener(readyEvent, onFrame)
-        video.removeEventListener('error', onError)
-      }
-      const onFrame = () => {
-        cleanup()
-        resolve()
-      }
-      const onError = () => {
-        cleanup()
-        reject(new Error('Could not read the video preview.'))
-      }
-      const timeout = setTimeout(onError, 10_000)
-      video.addEventListener(readyEvent, onFrame)
-      video.addEventListener('error', onError)
-      video.src = url
-    })
+    await waitForVideo(
+      video,
+      readyEvent,
+      () => {
+        video.src = url
+      },
+      signal
+    )
     return await read(video)
   } finally {
     video.removeAttribute('src')
@@ -70,6 +91,28 @@ async function readLocalVideo<T>(
 
 export function captureFirstVideoFrame(file: File): Promise<Blob> {
   return readLocalVideo(file, 'loadeddata', (video) => capturePoster(video, 1280))
+}
+
+export function captureVideoFrameAt(file: File, timestamp: number, signal: AbortSignal) {
+  return readLocalVideo(
+    file,
+    'loadeddata',
+    async (video) => {
+      if (Math.abs(video.currentTime - timestamp) > 0.001) {
+        await waitForVideo(
+          video,
+          'seeked',
+          () => {
+            video.currentTime = timestamp
+          },
+          signal
+        )
+      }
+      signal.throwIfAborted()
+      return capturePoster(video, 1280)
+    },
+    signal
+  )
 }
 
 export function readLocalVideoMetadata(file: File) {

@@ -1,22 +1,24 @@
 export type { VideoCropRect } from './videoCropGeometry'
 
 import type { VideoCropRect } from './videoCropGeometry'
+import { type VideoOptimization, VideoProcessingError } from './videoOptimization'
 
 export { normalizeVideoCrop } from './videoCropGeometry'
 
-export type VideoCropProgress = { progress: number; processedTime: number }
+type VideoCropProgress = { progress: number; processedTime: number }
 
 type CropRequest = {
   source: File | { url: string }
-  crop: VideoCropRect
+  crop?: VideoCropRect
   filename?: string
-  compress?: boolean
+  optimization?: VideoOptimization
   maxOutputBytes?: number
   onProgress?: (progress: VideoCropProgress) => void
   signal?: AbortSignal
 }
 
 type WorkerResponse =
+  | { id: number; type: 'unchanged'; size: number | null }
   | { id: number; type: 'progress'; progress: number; processedTime: number }
   | {
       id: number
@@ -25,25 +27,23 @@ type WorkerResponse =
       width: number
       height: number
       duration: number
-      crop: VideoCropRect
+      crop?: VideoCropRect
     }
-  | { id: number; type: 'error'; message: string }
+  | { id: number; type: 'error'; key: VideoProcessingError['key']; vars?: Record<string, string> }
+
+export type VideoProcessingResult =
+  | { file: File; width: number; height: number; duration: number; crop?: VideoCropRect }
+  | { file?: undefined; size: number | null }
 
 export function cropVideoFile({
   source,
   crop,
   filename,
-  compress,
+  optimization,
   maxOutputBytes,
   onProgress,
   signal,
-}: CropRequest): Promise<{
-  file: File
-  width: number
-  height: number
-  duration: number
-  crop: VideoCropRect
-}> {
+}: CropRequest): Promise<VideoProcessingResult> {
   if (typeof Worker === 'undefined') {
     return Promise.reject(new Error('This browser does not support isolated video processing.'))
   }
@@ -58,16 +58,7 @@ export function cropVideoFile({
       signal?.removeEventListener('abort', abort)
       worker.terminate()
     }
-    const finish = (
-      error?: Error,
-      result?: {
-        file: File
-        width: number
-        height: number
-        duration: number
-        crop: VideoCropRect
-      }
-    ) => {
+    const finish = (error?: Error, result?: VideoProcessingResult) => {
       if (settled) return
       settled = true
       cleanup()
@@ -90,8 +81,10 @@ export function cropVideoFile({
           progress: Math.max(0, Math.min(1, message.progress)),
           processedTime: message.processedTime,
         })
+      } else if (message.type === 'unchanged') {
+        finish(undefined, { size: message.size })
       } else if (message.type === 'error') {
-        finish(new Error(message.message))
+        finish(new VideoProcessingError(message.key, message.vars))
       } else {
         if (
           !(message.blob instanceof Blob) ||
@@ -120,9 +113,10 @@ export function cropVideoFile({
       }
     }
     if (
-      ![crop.left, crop.top, crop.width, crop.height].every(Number.isFinite) ||
-      crop.width <= 0 ||
-      crop.height <= 0
+      crop &&
+      (![crop.left, crop.top, crop.width, crop.height].every(Number.isFinite) ||
+        crop.width <= 0 ||
+        crop.height <= 0)
     ) {
       finish(new Error('The selected video crop is invalid.'))
       return
@@ -132,7 +126,7 @@ export function cropVideoFile({
         id,
         source: 'url' in source ? { type: 'url', url: source.url } : { type: 'file', file: source },
         crop,
-        compress,
+        optimization,
         maxOutputBytes,
       })
     } catch (cause) {
