@@ -41,10 +41,20 @@ export function readCloudflareTransport() {
   return transport
 }
 
-export function requireSanityWriteToken(): string {
+export function requireSanityUploadSettings() {
+  const projectId = requiredEnv('SANITY_PROJECT_ID')
+  const dataset = requiredEnv('SANITY_DATASET')
+  if (projectId === 'abc123' || !/^[a-z0-9]+$/i.test(projectId)) {
+    throw new Error(
+      'Set SANITY_PROJECT_ID to the project containing your disposable Sanity dataset.'
+    )
+  }
+  if (!/^[a-z0-9_-]+$/i.test(dataset)) {
+    throw new Error('SANITY_DATASET must contain only letters, numbers, underscores, or hyphens.')
+  }
   const token = requiredEnv('SANITY_API_TOKEN')
   if (token === 'your_sanity_write_token') {
     throw new Error('Set SANITY_API_TOKEN to a write token for your disposable Sanity dataset.')
   }
-  return token
+  return { projectId, dataset, token }
 }

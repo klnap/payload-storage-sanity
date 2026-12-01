@@ -2,13 +2,13 @@ import { spawn } from 'node:child_process'
 import { chmod, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { readCloudflareTransport, requireSanityWriteToken } from '../src/cloudflareEnv'
+import { readCloudflareTransport, requireSanityUploadSettings } from '../src/cloudflareEnv'
 
 const transport = readCloudflareTransport()
 if (!transport) {
   throw new Error('Set SANITY_UPLOAD_WORKER_URL and SANITY_UPLOAD_SECRET in .env.local first.')
 }
-const token = requireSanityWriteToken()
+const { token } = requireSanityUploadSettings()
 const { hostname, port } = new URL(transport.endpoint)
 const directory = fileURLToPath(new URL('../workers/payload-sanity-storage/', import.meta.url))
 const envFile = resolve(directory, '.dev.vars')

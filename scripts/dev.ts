@@ -1,7 +1,8 @@
-import { spawn, type ChildProcess } from 'node:child_process'
-import { chmod, readFile, writeFile } from 'node:fs/promises'
+import { type ChildProcess, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { chmod, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { parseEnv } from 'node:util'
 
 const root = resolve(import.meta.dir, '..')
 const app = resolve(root, 'examples/payload-sandbox')
@@ -35,16 +36,14 @@ set(
 set('PAYLOAD_SERVER_URL', `http://127.0.0.1:${appPort}`)
 await writeFile(envPath, env, { mode: 0o600 })
 await chmod(envPath, 0o600)
-const sandboxEnv = Object.fromEntries(
-  env
-    .split(/\r?\n/)
-    .filter((line) => line && !line.startsWith('#') && line.includes('='))
-    .map((line) => {
-      const separator = line.indexOf('=')
-      return [line.slice(0, separator), line.slice(separator + 1)]
-    })
-)
-for (const name of ['SANITY_PROJECT_ID', 'SANITY_DATASET', 'SANITY_API_TOKEN']) {
+const sandboxEnv = parseEnv(env)
+for (const name of [
+  'SANITY_PROJECT_ID',
+  'SANITY_DATASET',
+  'SANITY_API_TOKEN',
+  'SANITY_UPLOAD_WORKER_URL',
+  'SANITY_UPLOAD_SECRET',
+]) {
   const value = process.env[name]
   if (value !== undefined) sandboxEnv[name] = value
 }

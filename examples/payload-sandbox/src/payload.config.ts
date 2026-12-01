@@ -4,7 +4,7 @@ import { sanityStorage } from '@klnap/payload-storage-sanity'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
-import { readCloudflareTransport, requiredEnv, requireSanityWriteToken } from './cloudflareEnv'
+import { readCloudflareTransport, requiredEnv, requireSanityUploadSettings } from './cloudflareEnv'
 import { Articles } from './collections/Articles'
 import { Media } from './collections/Media'
 import { Users } from './collections/Users'
@@ -19,13 +19,22 @@ if (transport) {
     !url ||
     url.origin !== serverURL ||
     url.protocol !== 'http:' ||
-    url.hostname !== '127.0.0.1'
+    url.hostname !== '127.0.0.1' ||
+    !url.port ||
+    url.port === '0'
   ) {
     throw new Error(
       'Set PAYLOAD_SERVER_URL to the local Payload origin, for example http://127.0.0.1:4700.'
     )
   }
 }
+const sanity = transport
+  ? requireSanityUploadSettings()
+  : {
+      projectId: requiredEnv('SANITY_PROJECT_ID'),
+      dataset: requiredEnv('SANITY_DATASET'),
+      token: requiredEnv('SANITY_API_TOKEN'),
+    }
 
 export default buildConfig({
   admin: {
@@ -48,9 +57,7 @@ export default buildConfig({
   },
   plugins: [
     sanityStorage({
-      projectId: requiredEnv('SANITY_PROJECT_ID'),
-      dataset: requiredEnv('SANITY_DATASET'),
-      token: transport ? requireSanityWriteToken() : requiredEnv('SANITY_API_TOKEN'),
+      ...sanity,
       ...(transport ? { upload: { transport } } : {}),
       collections: {
         media: {

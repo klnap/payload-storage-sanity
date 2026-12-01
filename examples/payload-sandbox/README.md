@@ -61,12 +61,19 @@ if you change the token, project, dataset, or transport settings. See the [Worke
 
 Open <http://127.0.0.1:4700/admin> and upload a small image and a short video. In Network, look for
 `POST /api/sanity-storage/upload/tickets`, a `POST` to `http://127.0.0.1:8787/sanity-storage/upload`,
-and a successful Payload save. Try applying an image crop, selecting a video poster, changing the
-shared focal point, and replacing an asset. Focal-only edits should save without a new file upload.
-The transport defaults to a 50 MiB file limit, so use smaller files for the first check.
+and a successful Payload save. The transport defaults to a 50 MiB file limit.
+
+- Replace an asset, crop a newly selected image before its first save, or crop a video in a
+  browser that supports the required WebCodecs encoders. These operations send the resulting file
+  through the Worker.
+- Crop an already saved image or select a new frame for a saved video and save. Payload commits
+  the saved image crop and the poster through the server-side Sanity adapter. A poster-only change
+  keeps the original video bytes.
+- Adjust the shared focal point and save. The change updates the document without uploading a file.
 
 To return to internal uploads, remove or clear **both** `SANITY_UPLOAD_WORKER_URL` and
-`SANITY_UPLOAD_SECRET`, restart `bun run dev`, and stop the Worker.
+`SANITY_UPLOAD_SECRET` from `.env.local` and your shell environment, restart `bun run dev`, and stop
+the Worker.
 
 ## Safety and scope
 
