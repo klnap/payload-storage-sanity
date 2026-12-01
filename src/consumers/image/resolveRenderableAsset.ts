@@ -59,6 +59,7 @@ export function resolveRenderableAsset(value: unknown, cdnBaseUrl?: string): Ass
     const url = new URL(value.url)
     const segments = url.pathname.split('/').filter(Boolean)
     if (
+      (value.mimeType !== null && !value.mimeType.toLowerCase().startsWith('image/')) ||
       url.protocol !== 'https:' ||
       !isSanityCompatibleHost(value.url, { cdnBaseUrl }) ||
       !segments.includes('images') ||
