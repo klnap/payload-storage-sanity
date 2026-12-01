@@ -168,8 +168,8 @@
 
 .pss-asset-edit-upload .pss-editor-focal-marker {
   z-index: 2;
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
   pointer-events: auto;
   touch-action: none;
 }
@@ -607,10 +607,12 @@
 
 .pss-video-poster-frame {
   display: grid;
-  height: clamp(4.5rem, 15dvh, 10rem);
+  box-sizing: border-box;
+  height: clamp(5rem, 17dvh, 11rem);
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
+  padding-block: calc(var(--base) * 0.5);
   background: var(--theme-elevation-50);
   place-items: center;
 }
@@ -651,7 +653,7 @@
   padding-block-start: calc(var(--base) * 1.1);
 }
 
-.pss-video-edit .edit-upload__sidebar .edit-upload__reset {
+.pss-asset-edit-upload .edit-upload__sidebar .edit-upload__reset {
   margin-block: calc(var(--base) * 0.3);
 }
 
@@ -689,6 +691,14 @@
     margin-block-start: var(--pss-editor-panel-space);
     padding-block-start: var(--pss-editor-panel-space);
   }
+}
+
+.pss-asset-edit-upload
+  .edit-upload__sidebar
+  > .edit-upload__groupWrap:where(:has(> .pss-editor-focal-inputs), .pss-video-poster-group):not(
+    :first-child
+  ) {
+  padding-block-start: calc(var(--base) * 1.25);
 }
 
 .pss-file-metadata__url-row {
