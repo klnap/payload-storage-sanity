@@ -146,16 +146,6 @@
 
 .pss-asset-edit-upload .edit-upload__header {
   column-gap: var(--base);
-  padding-inline-end: calc(var(--base) * 0.35);
-}
-
-.pss-asset-editor-close.btn {
-  --btn-icon-size: 3rem;
-  display: inline-grid;
-  width: 3rem;
-  height: 3rem;
-  flex: none;
-  place-items: center;
 }
 
 .pss-asset-edit-upload .edit-upload__header .pss-asset-edit-title {
@@ -163,7 +153,8 @@
   flex: 1;
 }
 
-.pss-asset-editor-apply {
+.pss-asset-editor-apply,
+.pss-asset-editor-cancel {
   flex: none;
 }
 

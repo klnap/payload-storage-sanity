@@ -66,7 +66,6 @@ export function AssetEditorActions({
     }
   }, [dirty, discardSlug, drawerSlug, modalState, onClose, openModal])
 
-  const close = t('general:close')
   return (
     <>
       <Button
@@ -78,18 +77,13 @@ export function AssetEditorActions({
         {t('general:applyChanges')}
       </Button>
       <Button
-        aria-label={close}
-        buttonStyle='icon-label'
-        className='pss-asset-editor-close'
-        extraButtonProps={{ title: undefined }}
-        icon='x'
-        iconStyle='none'
-        margin={false}
+        buttonStyle='secondary'
+        className='pss-asset-editor-cancel'
         onClick={() => (dirty ? openModal(discardSlug) : onClose())}
-        size='large'
-        tooltip={close}
         type='button'
-      />
+      >
+        {t('general:cancel')}
+      </Button>
       <ConfirmationModal
         body={sanityStorageTranslate(t as SanityStorageTranslateFn, K.editorDiscardBody)}
         cancelLabel={sanityStorageTranslate(t as SanityStorageTranslateFn, K.editorKeepEditing)}
