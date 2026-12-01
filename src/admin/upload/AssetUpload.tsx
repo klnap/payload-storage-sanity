@@ -62,6 +62,8 @@ import {
 } from './physicalImageCrop'
 import { AssetMetadata } from './preview/AssetMetadata'
 import { AssetPreviewFrame } from './preview/AssetPreviewFrame'
+import { DocumentAssetPreview, DocumentDownload } from './preview/DocumentAssetPreview'
+import { documentFormat, resolveDocumentLinks } from './preview/documentPreview'
 import { ImageAssetPreview, resolveCropRect } from './preview/ImageAssetPreview'
 import { RevertReplacementIcon } from './preview/RevertReplacementIcon'
 import { VideoAssetPreview, type VideoPreviewPlayerProps } from './preview/VideoAssetPreview'
@@ -823,11 +825,29 @@ export function AssetUpload({
       }
     }
   }
+  const documentLinks =
+    uploadMediaType === 'file' && id != null && !replacingFile && !selectedFile && data
+      ? resolveDocumentLinks(data as SanityMediaDocument, cdnBaseUrl)
+      : undefined
+  const documentFilename =
+    typeof originalFilename === 'string' && originalFilename
+      ? originalFilename
+      : typeof data?.filename === 'string'
+        ? data.filename
+        : editDrawerLabel
+  const previewFormat =
+    documentLinks &&
+    documentFormat(
+      mime,
+      documentFilename.includes('.') ? documentFilename : new URL(documentLinks.preview).pathname
+    )
+  const showDocument = Boolean(documentLinks && previewFormat)
   const showPreview = isVideo
     ? Boolean(activeVideoSource) || (id != null && !replacingFile)
-    : hasPreview || Boolean(localPreviewSrc)
+    : showDocument || hasPreview || Boolean(localPreviewSrc)
   const hasLocalVideoPreview = isVideo && Boolean(localVideoPreviewSrc)
-  const hideNativeUpload = shouldHideNativeUpload(selectedFile?.type) || hasLocalVideoPreview
+  const hideNativeUpload =
+    shouldHideNativeUpload(selectedFile?.type) || hasLocalVideoPreview || showDocument
   const uploadRootClass = [
     'pss-asset-upload',
     duplicateId && 'pss-asset-upload--duplicate-warning',
@@ -897,7 +917,18 @@ export function AssetUpload({
           />
         </div>
       )}
+      {documentLinks && previewFormat && (
+        <DocumentAssetPreview
+          key={`${previewFormat}:${documentLinks.preview}`}
+          filename={documentFilename}
+          format={previewFormat}
+          links={documentLinks}
+          onReplace={canReplace ? openFileReplacement : undefined}
+          replaceLabel={replaceFileLabel}
+        />
+      )}
       {showPreview &&
+        !showDocument &&
         (isVideo ? (
           <AssetPreviewFrame
             fitViewport
@@ -1088,6 +1119,11 @@ export function AssetUpload({
         <AssetMetadata
           data={data as SanityMediaDocument | null | undefined}
           onReplace={canReplace && !showPreview ? openFileReplacement : undefined}
+          urlActions={
+            documentLinks && !showDocument ? (
+              <DocumentDownload href={documentLinks.download} />
+            ) : undefined
+          }
           replaceFileLabel={replaceFileLabel}
           video={videoDetails}
         />

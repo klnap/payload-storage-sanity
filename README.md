@@ -52,7 +52,7 @@ the collection configuration. Video and its poster share one focal point.
 
 - **Images:** Sanity serves resized and format-negotiated CDN variants. Physical crops produce new bytes on Save. Browser processing works without Sharp. The previous asset is retained.
 - **Video:** the saved video remains a Sanity file asset. Editors can select a poster frame and save it with the document. Physical video cropping runs in a browser worker on Save when the browser supports the required codecs. It does not require Sharp or a paid video-processing service.
-- **Audio and files:** Payload keeps its native file handling and previews where supported by the browser.
+- **Documents** preview PDF in the browser's native viewer, TXT, JSON, XML and Markdown as text, and CSV as a table. Other formats retain file details and download. Audio uses its existing native player.
 - **Editorial data:** Payload stores its native upload fields and editorial values. Sanity snapshots remain under `sanity.asset` and `poster.sanity.asset`. [Asset population](./docs/media-population.md)
 - **Sanity Usage** adds a project-wide usage drawer to the collection toolbar. It uses the existing server-side Sanity token and native Payload permissions. [Setup and API coverage](./docs/sanity-usage.md)
 - **References and deletion:** the default deletion guard checks supported Payload references, including drafts and historical versions. Deleting a Payload record never deletes its Sanity asset.

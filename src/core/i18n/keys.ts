@@ -3,6 +3,13 @@ import { PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE } from './constants'
 const ns = PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE
 
 export const SANITY_STORAGE_I18N_KEYS = {
+  documentPreviewDownload: `${ns}:documentPreviewDownload`,
+  documentPreviewOpen: `${ns}:documentPreviewOpen`,
+  documentPreviewLoading: `${ns}:documentPreviewLoading`,
+  documentPreviewTruncated: `${ns}:documentPreviewTruncated`,
+  documentPreviewEmpty: `${ns}:documentPreviewEmpty`,
+  documentPreviewUnsupportedPdf: `${ns}:documentPreviewUnsupportedPdf`,
+  documentPreviewUnavailable: `${ns}:documentPreviewUnavailable`,
   sanityUsageTitle: `${ns}:sanityUsageTitle`,
   sanityUsageRefresh: `${ns}:sanityUsageRefresh`,
   sanityUsageRefreshing: `${ns}:sanityUsageRefreshing`,

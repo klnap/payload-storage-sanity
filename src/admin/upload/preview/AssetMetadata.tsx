@@ -1,6 +1,6 @@
 import { Button, CopyIcon, toast, useTranslation } from '@payloadcms/ui'
 import { formatFilesize } from 'payload/shared'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import type { SanityMediaDocument } from '@/assets/document'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
@@ -50,11 +50,13 @@ export function AssetMetadata({
   onReplace,
   replaceFileLabel,
   video,
+  urlActions,
 }: {
   data?: SanityMediaDocument | null
   selectedFile?: File
   onReplace?: () => void
   replaceFileLabel?: string
+  urlActions?: ReactNode
   video?: { width?: number; height?: number; duration?: number }
 }) {
   const filename =
@@ -104,6 +106,7 @@ export function AssetMetadata({
         <div className='pss-file-metadata__url-row'>
           <span className='pss-file-metadata__url'>{url}</span>
           <CopyAssetUrl url={url} />
+          {urlActions}
         </div>
       ) : filename ? (
         <span className='pss-file-metadata__filename'>{filename}</span>
@@ -114,6 +117,7 @@ export function AssetMetadata({
           role='status'
         />
       )}
+      {!url && urlActions}
       {details.length > 0 ? (
         <div className='pss-file-metadata__items'>
           {details.map((detail) => (

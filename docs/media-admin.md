@@ -46,7 +46,7 @@ Opening a media document shows:
   install both optional packages in the Payload application to enable it.
 - Available dimensions and video duration. The preview reads duration from the video when it loads.
 - The media URL and a compact row of file details below the preview.
-- Audio uses native browser controls. Other files show the URL, size, and MIME type in the same details area.
+- Audio uses native browser controls. Supported documents preview in the same frame as images and video. File details and downloads are also available for other formats.
 - An **Asset** tab for editable title, alt text, and configured localized fields.
 - A **References** tab that lists where the asset is used. See [References](./references.md).
 
@@ -65,6 +65,24 @@ for any file type.
 `AssetPreviewFrame` is exported from `@klnap/payload-storage-sanity/admin` for custom admin
 previews. Compose media content as children and place optional controls in `startAction` and
 `endAction`; the shared frame keeps preview sizing and spacing consistent.
+
+### Document previews
+
+Saved documents preview directly from the configured Sanity CDN. PDF uses the browser's built-in viewer in the existing preview frame. The plugin
+checks that the CDN serves a PDF before embedding it. Inline display requires
+native PDF support, a cross-origin CDN that permits the verification request,
+and browser and server policies that allow framing. A browser can block the
+iframe without reporting a reliable error. The toolbar provides an open-in-new-tab
+link for cross-origin documents and a download link using the Sanity CDN's
+`dl` parameter.
+
+TXT, XML and Markdown are shown as source text. JSON is indented when it is
+small and valid. CSV is shown as a table with up to 60 rows, 12 columns and
+512 characters per cell. Large or incomplete previews show only a portion of
+the source, with a download link for the complete file. Text previews read up
+to 128 KiB from the CDN, require CORS for cross-origin requests, and scroll
+inside the frame. Other formats retain their file details and download action.
+Gallery cards and upload fields keep their lightweight file icons.
 
 ## Previews in upload fields
 
