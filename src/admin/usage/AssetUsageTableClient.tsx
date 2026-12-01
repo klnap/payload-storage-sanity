@@ -262,9 +262,8 @@ export function MediaUsageTableClient({
   }
 
   if (usages.length === 0) {
-    // Match Payload list empty state (`.no-results`) — copy is reference-specific
     return (
-      <div className='pss-usage-no-results'>
+      <div className='no-results'>
         <h3>{t('general:noResultsFound')}</h3>
         <p>{sanityStorageTranslate(st, SANITY_STORAGE_I18N_KEYS.usageNotReferenced)}</p>
       </div>
