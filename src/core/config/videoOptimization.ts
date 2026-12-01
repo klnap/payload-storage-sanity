@@ -19,6 +19,8 @@ export type VideoOptimizationOptions =
   | { preset: VideoOptimizationPreset; overrides?: Partial<VideoSettings>; custom?: never }
   | { custom: VideoSettings; preset?: never; overrides?: never }
 
+const defaultVideo = { preset: '1440p' } satisfies VideoOptimizationOptions
+
 export type ResolvedVideoOptimization =
   | false
   | (Omit<VideoSettings, 'bitrate'> & {
@@ -43,11 +45,18 @@ function object(value: unknown, path: string, keys: string[]) {
   return value as Record<string, unknown>
 }
 
-export function resolveVideoOptimization(options: unknown): ResolvedVideoOptimization {
-  if (options === undefined || options === false) return false
-  const { video } = object(options, '', ['video'])
-  if (video === undefined || video === false) return false
-  const config = object(video, '.video', ['preset', 'custom', 'overrides'])
+export function resolveVideoOptimization(
+  options: unknown,
+  useDefault = true
+): ResolvedVideoOptimization {
+  if (options === false) return false
+  const video = options === undefined ? undefined : object(options, '', ['video']).video
+  if (video === false || (video === undefined && !useDefault)) return false
+  const config = object(video === undefined ? defaultVideo : video, '.video', [
+    'preset',
+    'custom',
+    'overrides',
+  ])
   const isPreset = Object.hasOwn(config, 'preset')
   if (isPreset === Object.hasOwn(config, 'custom')) {
     return invalid('.video', 'configured with exactly one of preset or custom')

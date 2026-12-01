@@ -192,7 +192,12 @@ export type SanityStoragePluginOptions = {
   uploadMaxSize?: SanityStorageUploadMaxSizeInput
   /** Logical Sanity folders by classified media type. Set `false` to disable folder assignment. */
   folders?: false | SanityMediaFolders
-  /** Optional media preparation in the plugin’s Payload admin upload. */
-  optimization?: false | { video?: false | VideoOptimizationOptions }
+  /** Browser media preparation for the plugin’s Payload admin upload in full storage mode. */
+  optimization?:
+    | false
+    | {
+        /** Defaults to the 1440p preset. Use false to keep original video uploads. */
+        video?: false | VideoOptimizationOptions
+      }
   upload?: SanityStorageUploadConfig
 }

@@ -7,7 +7,7 @@ import {
   videoPresetDimensions,
 } from './videoOptimization'
 
-const policy = resolveVideoOptimization({ video: { preset: '1440p' } })
+const policy = resolveVideoOptimization(undefined)
 if (!policy) throw new Error('Expected enabled optimization')
 
 const source = {

@@ -1,10 +1,16 @@
 import { expect, test } from 'bun:test'
 import { resolveVideoOptimization } from './videoOptimization'
 
-test('optimization requires explicit opt-in', () => {
-  for (const value of [undefined, false, {}, { video: false }]) {
-    expect(resolveVideoOptimization(value)).toBe(false)
-  }
+test('omitted and empty optimization settings use the 1440p preset', () => {
+  const expected = resolveVideoOptimization({ video: { preset: '1440p' } })
+  expect(resolveVideoOptimization(undefined)).toEqual(expected)
+  expect(resolveVideoOptimization({})).toEqual(expected)
+  expect(resolveVideoOptimization({ video: undefined })).toEqual(expected)
+})
+
+test('global false and video false disable automatic preparation', () => {
+  expect(resolveVideoOptimization(false)).toBe(false)
+  expect(resolveVideoOptimization({ video: false })).toBe(false)
 })
 
 test('resolves all three built-in presets and honors typed overrides in bits per second', () => {

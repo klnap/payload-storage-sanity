@@ -162,18 +162,20 @@ and stages both outputs for the normal Payload save flow. See [asset lifecycle](
 
 ### Video optimization
 
-Opt in at the plugin level in `full` storage mode to prepare video for web delivery.
-The default preserves upload bytes and avoids spending processing time or depending on the editor's
-browser codecs. Omitting `optimization`, setting it to `false` or `{}`, and setting
-`optimization: { video: false }` all leave automatic video processing disabled.
+In `full` storage mode, new and replacement video files uploaded through the plugin's Payload admin
+use the `1440p` policy by default. Compliant files keep their original bytes. Editors can still apply
+physical crops, select posters, and set focal points on existing videos.
 
-```ts
-sanityStorage({
-  projectId: 'your-project',
-  dataset: 'production',
-  optimization: { video: { preset: '1440p' } },
-})
-```
+| Configuration | Video policy |
+| --- | --- |
+| Omitted `optimization` or `optimization: {}` | `1440p` |
+| `optimization: false` | All automatic media preparation disabled |
+| `optimization: { video: false }` | Automatic video preparation disabled |
+| `optimization: { video: { preset: '1080p' } }` | `1080p` |
+
+If your publishing workflow requires original video bytes, including files the editor's browser cannot
+prepare, set `optimization: { video: false }` at the plugin level. Explicit crops still run in the
+browser when requested. Existing upload limits apply.
 
 | Preset | Long edge | Short edge | FPS limit | Video at 30 FPS | Video at 60 FPS |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -257,7 +259,9 @@ bitrate come from the stored video. Prepare the file ahead of upload to reduce i
 delivery cost. [Sanity asset types](https://www.sanity.io/docs/content-lake/assets) ·
 [Sanity technical limits](https://www.sanity.io/docs/content-lake/technical-limits)
 
-Automatic preparation runs in the plugin's Payload admin upload. REST and Local API calls upload
+Automatic preparation applies to new and replacement videos in the plugin's Payload admin upload.
+Existing videos stay in place until an editor applies a physical crop or selects a replacement.
+REST and Local API calls upload
 the file supplied by the caller. Browser processing is a publishing convenience. Server-side
 validation, authorization and upload limits apply independently.
 

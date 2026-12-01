@@ -1176,13 +1176,34 @@ describe('sanityStorage', () => {
         savePosterWithDocument: true,
         titleInput: true,
         serveVideoSource: true,
-        videoOptimization: false,
+        videoOptimization: { maxLongEdge: 2560, maxShortEdge: 1440, maxFrameRate: 60 },
       },
     })
     expect(media?.fields?.some((f) => 'name' in f && f.name === '_objectKey')).toBe(false)
     const rootSanityCount =
       media?.fields?.filter((f) => 'name' in f && f.name === 'sanity').length ?? 0
     expect(rootSanityCount).toBe(1)
+  })
+  test('keeps the original upload path when optimization is explicitly disabled', () => {
+    for (const optimization of [false, { video: false }] as const) {
+      const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+        optimization,
+      })
+      expect(
+        config.collections?.find(({ slug }) => slug === 'media')?.admin?.components?.edit?.Upload
+      ).toMatchObject({ clientProps: { videoOptimization: false, savePosterWithDocument: true } })
+    }
+  })
+  test('scopes the default to full storage mode', () => {
+    for (const mode of ['fields-only', 'off'] as const) {
+      const collections = [
+        { slug: 'media', upload: true, fields: [] },
+      ] satisfies Config['collections']
+      expect(() => applyPluginOptions(collections, { mode, optimization: {} })).not.toThrow()
+      expect(() =>
+        applyPluginOptions(collections, { mode, optimization: { video: { preset: '1080p' } } })
+      ).toThrow('optimization.video requires storage mode "full"')
+    }
   })
   test('passes resolved video policy and upload limits as serializable admin props', () => {
     const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {

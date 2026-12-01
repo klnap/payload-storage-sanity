@@ -109,7 +109,6 @@ function resolveCollections(
 
 export function sanityStorage(options: SanityStorageOptions): Plugin {
   validateSanityStoragePluginOptions(options)
-  const videoOptimization = resolveVideoOptimization(options.optimization)
   const previewSize = resolvePreviewSize(options.admin?.previewSize, 'admin.previewSize')
 
   const {
@@ -131,6 +130,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
   const storageMode = resolveSanityStorageMode({ mode: modeOption })
   const { cloudStorageEnabled, alwaysInsertFields } = storageMode
 
+  const videoOptimization = resolveVideoOptimization(options.optimization, cloudStorageEnabled)
   if (videoOptimization && !cloudStorageEnabled) {
     throw new Error('payload-storage-sanity: optimization.video requires storage mode "full".')
   }
