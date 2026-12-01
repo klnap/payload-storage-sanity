@@ -259,14 +259,9 @@
 .pss-editor-crop-options {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
-  align-items: end;
+  align-items: center;
   column-gap: var(--base);
   margin-block-start: calc(var(--base) * 0.5);
-}
-
-.pss-editor-crop-aspect {
-  min-width: 0;
-  margin: 0;
 }
 
 .pss-editor-crop-options > .checkbox-input {

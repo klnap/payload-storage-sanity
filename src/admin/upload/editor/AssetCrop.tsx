@@ -1,7 +1,15 @@
 'use client'
 
-import { Button, CheckboxInput, SelectInput, useTranslation } from '@payloadcms/ui'
-import { useId, useState } from 'react'
+import {
+  Button,
+  CheckboxInput,
+  ChevronIcon,
+  Pill,
+  Popup,
+  PopupList,
+  useTranslation,
+} from '@payloadcms/ui'
+import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import ReactCrop, {
   convertToPercentCrop,
@@ -115,12 +123,29 @@ export function AssetCrop({
 }) {
   const { t } = useTranslation()
   const id = useId()
+  const popupId = `${id}-aspect`
+  const [presetsOpen, setPresetsOpen] = useState(false)
   const [preset, setPreset] = useState<(typeof presets)[number]['label'] | 'custom'>('custom')
   const [customAspect, setCustomAspect] = useState<number>()
   const aspect =
     presets.find((option) => option.label === preset)?.ratio ??
     (preset === 'custom' ? customAspect : undefined)
   const pixels = convertToPixelCrop(crop, source.width, source.height)
+
+  useEffect(() => {
+    if (!presetsOpen) return
+    // Close the menu before Payload's modal manager sees Escape.
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setPresetsOpen(false)
+      document.getElementById(popupId)?.querySelector<HTMLElement>('[role="button"]')?.focus()
+    }
+    window.addEventListener('keydown', closeOnEscape, true)
+    return () => window.removeEventListener('keydown', closeOnEscape, true)
+  }, [popupId, presetsOpen])
+
   const updateCrop = (next: PercentCrop, ratio = aspect) => {
     if (!ratio) {
       onChange(boundCrop(next, source, minimum))
@@ -151,7 +176,7 @@ export function AssetCrop({
     else updatePixels(aspect ? value * aspect : pixels.width, value)
   }
 
-  const choosePreset = (label: unknown) => {
+  const choosePreset = (label: typeof preset) => {
     if (label === 'custom') {
       setPreset('custom')
       setCustomAspect(undefined)
@@ -225,21 +250,37 @@ export function AssetCrop({
             />
           </div>
           <div className='pss-editor-crop-options'>
-            <SelectInput
-              className='pss-editor-crop-aspect'
-              isClearable={false}
-              label={sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectRatio)}
-              name={`${id}-aspect`}
-              onChange={(option) => choosePreset(!Array.isArray(option) && option?.value)}
-              options={[
-                {
-                  label: sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectCustom),
-                  value: 'custom',
-                },
-                ...presets.map(({ label }) => ({ label, value: label })),
-              ]}
-              path={`${id}-aspect`}
-              value={preset}
+            <Popup
+              button={
+                <Pill icon={<ChevronIcon direction='down' />} pillStyle='light' size='small'>
+                  {sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectRatio)}
+                </Pill>
+              }
+              buttonType='custom'
+              forceOpen={presetsOpen}
+              id={popupId}
+              onToggleClose={() => setPresetsOpen(false)}
+              onToggleOpen={setPresetsOpen}
+              render={() => (
+                <PopupList.ButtonGroup buttonSize='small'>
+                  <PopupList.Button
+                    active={preset === 'custom'}
+                    onClick={() => choosePreset('custom')}
+                  >
+                    {sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectCustom)}
+                  </PopupList.Button>
+                  {presets.map(({ label }) => (
+                    <PopupList.Button
+                      active={preset === label}
+                      key={label}
+                      onClick={() => choosePreset(label)}
+                    >
+                      {label}
+                    </PopupList.Button>
+                  ))}
+                </PopupList.ButtonGroup>
+              )}
+              size='fit-content'
             />
             <CheckboxInput
               checked={aspect !== undefined}
