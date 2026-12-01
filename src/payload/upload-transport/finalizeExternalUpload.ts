@@ -1,19 +1,19 @@
 import type { SanityClient } from '@sanity/client'
 import type { CollectionAfterChangeHook } from 'payload'
+import type { SanityMediaDocument } from '@/assets/document'
 import type { SanityMediaFolderOption, SanityMediaFolders, UploadTransport } from '@/core/config'
 import { classifyMedia } from '@/core/config'
-import type { SanityMediaDocument } from '@/assets/document'
 import type { JsonObject } from '@/core/contracts'
 import { finalizeSanityUpload } from '@/payload/lifecycle/upload/finalizeSanityUpload'
 import type { SanityAsset } from '@/sanity/assets'
+import { verifySanityClientUploadContext } from '../../transports/protocol'
+import { readClientUploadContext } from './clientUploadContext'
+import { authorizeUploadRequest } from './endpoints'
+import { readSanityAssetSignature } from './readAssetSignature'
 import {
   SANITY_UPLOAD_FINALIZATION_SUFFIX,
   SANITY_UPLOAD_SESSION_COLLECTION,
 } from './sessionCollection'
-import { readClientUploadContext } from './clientUploadContext'
-import { authorizeUploadRequest } from './endpoints'
-import { readSanityAssetSignature } from './readAssetSignature'
-import { verifySanityClientUploadContext } from '../../transports/protocol'
 
 function recordMatches(
   record: Record<string, unknown>,
@@ -27,9 +27,9 @@ function recordMatches(
     record.collection === claims.collection &&
     record.operation === claims.operation &&
     record.documentId === String(docId) &&
-    record.role === claims.role &&
-    record.posterTimestamp === claims.posterTimestamp &&
-    record.sourceAssetId === claims.sourceAssetId &&
+    (record.role ?? undefined) === claims.role &&
+    (record.posterTimestamp ?? undefined) === claims.posterTimestamp &&
+    (record.sourceAssetId ?? undefined) === claims.sourceAssetId &&
     record.projectId === claims.projectId &&
     record.dataset === claims.dataset
   )
@@ -108,9 +108,10 @@ export function createSanityExternalUploadAfterChangeHook({
       claim.subject !== ticket.subject ||
       claim.collection !== ticket.collection ||
       claim.operation !== ticket.operation ||
-      claim.role !== ticket.role ||
-      claim.posterTimestamp !== ticket.posterTimestamp ||
-      claim.sourceAssetId !== ticket.sourceAssetId ||
+      // PostgreSQL returns null for optional fields omitted from the signed ticket.
+      (claim.role ?? undefined) !== ticket.role ||
+      (claim.posterTimestamp ?? undefined) !== ticket.posterTimestamp ||
+      (claim.sourceAssetId ?? undefined) !== ticket.sourceAssetId ||
       claim.projectId !== ticket.projectId ||
       claim.dataset !== ticket.dataset ||
       claim.size !== ticket.size ||
