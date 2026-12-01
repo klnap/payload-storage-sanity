@@ -25,7 +25,6 @@ export const SANITY_STORAGE_I18N_KEYS = {
   sanityUsageBandwidth: `${ns}:sanityUsageBandwidth`,
   sanityUsageNoData: `${ns}:sanityUsageNoData`,
   sanityUsageMetricUnavailable: `${ns}:sanityUsageMetricUnavailable`,
-  sanityUsageQuotaUnavailable: `${ns}:sanityUsageQuotaUnavailable`,
   sanityUsageLimit: `${ns}:sanityUsageLimit`,
   sanityUsageFetched: `${ns}:sanityUsageFetched`,
   sanityUsageManage: `${ns}:sanityUsageManage`,

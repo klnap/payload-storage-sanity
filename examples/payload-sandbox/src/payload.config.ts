@@ -59,17 +59,7 @@ export default buildConfig({
           ],
         },
       },
-      admin: {
-        videoPlayer: 'next-video',
-        previewSize: 'medium',
-        usage: {
-          // Explicit standard-plan baseline in decimal bytes. Confirm custom quotas in Sanity Manage.
-          quotas: {
-            assets: { bytes: 100_000_000_000 },
-            bandwidth: { bytes: 100_000_000_000 },
-          },
-        },
-      },
+      admin: { videoPlayer: 'next-video', previewSize: 'medium' },
       uploadMaxSize: { default: 100 * 1024 * 1024 },
     }),
   ],

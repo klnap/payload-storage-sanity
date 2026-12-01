@@ -35,7 +35,7 @@ across datasets and applications. Hover or focus **Bandwidth** to see its UTC
 calendar billing month. The footer shows the most recent measurement time for
 the displayed metrics when available. Sanity collects usage periodically.
 
-A known quota adds the used amount, percentage and a progress bar. At 80% the
+A known quota adds the included amount, percentage and a progress bar. At 80% the
 drawer warns that usage is approaching the quota. At 100% the warning
 distinguishes hard limits from billable overages when the applicable policy is
 known.
@@ -47,9 +47,10 @@ with Sanity Manage confirmed the byte scale for these two metrics.
 ## Included quotas
 
 The public Usage and Projects APIs do not expose the project's applicable
-plan or quotas. Usage is shown with **Included quota unavailable** until a quota
-is configured. Confirm the plan and quota under **Manage in Sanity**, then
-select the matching base plan in the existing plugin options:
+plan or quotas. With the default configuration, including in the sandbox,
+the drawer shows measured usage for any Sanity plan. **Manage in Sanity**
+shows the project's effective quotas. If you also want percentages in
+Payload, confirm the applicable quota there before configuring it:
 
 ```ts
 admin: {
@@ -60,8 +61,9 @@ admin: {
 The `'free'` and `'growth'` presets use the published base quotas from
 [Sanity pricing](https://www.sanity.io/pricing). For add-ons or custom plans,
 set the applicable amounts in bytes. Per-metric overrides take precedence
-over a preset and can also be used without one. The local Payload sandbox sets
-explicit 100 GB storage and bandwidth values as a standard-plan baseline.
+over a preset and can also be used without one. Presets and overrides are
+static configuration. Update or remove them after plan or add-on changes.
+Sanity can prorate effective quotas when a plan changes during a billing month.
 
 ```ts
 admin: {

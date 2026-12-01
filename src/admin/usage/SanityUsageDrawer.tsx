@@ -324,11 +324,11 @@ function UsageDrawer({ projectId }: { projectId: string }) {
                       ) : (
                         <div className='pss-sanity-usage__amount'>
                           <strong>{amount(metric.used)}</strong>
-                          <small className='pss-sanity-usage__detail'>
-                            {utilization && metric.limit != null
-                              ? `/ ${amount(metric.limit)}`
-                              : mt(K.sanityUsageQuotaUnavailable)}
-                          </small>
+                          {utilization && metric.limit != null && (
+                            <small className='pss-sanity-usage__detail'>
+                              / {amount(metric.limit)}
+                            </small>
+                          )}
                         </div>
                       )}
                       {utilization && (
