@@ -82,7 +82,7 @@ export function AssetEditorActions({
         onClick={() => (dirty ? openModal(discardSlug) : onClose())}
         type='button'
       >
-        {t('general:cancel')}
+        {t('general:close')}
       </Button>
       <ConfirmationModal
         body={sanityStorageTranslate(t as SanityStorageTranslateFn, K.editorDiscardBody)}
