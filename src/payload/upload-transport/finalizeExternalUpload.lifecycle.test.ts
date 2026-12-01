@@ -1,13 +1,13 @@
 import { describe, expect, mock, test } from 'bun:test'
 import type { CollectionAfterChangeHook } from 'payload'
-import type { SanityAsset } from '@/sanity/assets'
 import type { UploadTransport } from '@/core/config'
-import { createSanityExternalUploadAfterChangeHook } from './finalizeExternalUpload'
+import type { SanityAsset } from '@/sanity/assets'
 import {
   SANITY_UPLOAD_CLAIM_PATH,
   signSanityUploadReceipt,
   signSanityUploadTicket,
 } from '../../transports/protocol'
+import { createSanityExternalUploadAfterChangeHook } from './finalizeExternalUpload'
 import {
   SANITY_UPLOAD_FINALIZATION_SUFFIX,
   SANITY_UPLOAD_SESSION_COLLECTION,
@@ -98,10 +98,13 @@ describe('external upload finalization lifecycle', () => {
       size: asset.size,
       maxSize: transport.maxSizeBytes,
     }
-    const findByID = mock(async ({ id }: { id: string }) => {
-      if (id === 'nonce-1') return claim
-      throw new Error('Not found')
-    })
+    const findByID = mock(
+      async ({ disableErrors, id }: { disableErrors?: boolean; id: string }) => {
+        if (id === 'nonce-1') return claim
+        if (disableErrors) return null
+        throw new Error('Not found')
+      }
+    )
     const create = mock(async ({ data }: { data: { id: string } }) => {
       calls.push(`create:${data.id}`)
       return data
@@ -174,22 +177,25 @@ describe('external upload finalization lifecycle', () => {
 
   test('requires an active transaction before finalization writes', async () => {
     const context = await makeContext()
-    const findByID = mock(async ({ id }: { id: string }) => {
-      if (id === 'nonce-1') {
-        return {
-          id: 'nonce-1',
-          kind: 'claim',
-          subject: 'users:user-1',
-          collection: 'media',
-          operation: 'create',
-          projectId: 'project',
-          dataset: 'production',
-          size: asset.size,
-          maxSize: transport.maxSizeBytes,
+    const findByID = mock(
+      async ({ disableErrors, id }: { disableErrors?: boolean; id: string }) => {
+        if (id === 'nonce-1') {
+          return {
+            id: 'nonce-1',
+            kind: 'claim',
+            subject: 'users:user-1',
+            collection: 'media',
+            operation: 'create',
+            projectId: 'project',
+            dataset: 'production',
+            size: asset.size,
+            maxSize: transport.maxSizeBytes,
+          }
         }
+        if (disableErrors) return null
+        throw new Error('Not found')
       }
-      throw new Error('Not found')
-    })
+    )
     const hook = createSanityExternalUploadAfterChangeHook({
       client: { getDocument: mock(async () => asset) } as never,
       dataset: 'production',

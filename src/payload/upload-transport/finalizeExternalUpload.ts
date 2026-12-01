@@ -94,15 +94,14 @@ export function createSanityExternalUploadAfterChangeHook({
       throw new Error('Not authorized to finalize this media upload.')
     }
 
-    const claim = await req.payload
-      .findByID({
-        collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
-        depth: 0,
-        id: ticket.nonce,
-        overrideAccess: true,
-        req,
-      })
-      .catch(() => null)
+    const claim = await req.payload.findByID({
+      collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
+      depth: 0,
+      disableErrors: true,
+      id: ticket.nonce,
+      overrideAccess: true,
+      req,
+    })
     if (
       claim?.kind !== 'claim' ||
       claim.subject !== ticket.subject ||
@@ -121,15 +120,15 @@ export function createSanityExternalUploadAfterChangeHook({
     }
 
     const finalizationId = `${ticket.nonce}${SANITY_UPLOAD_FINALIZATION_SUFFIX}`
-    const priorFinalization = await req.payload
-      .findByID({
-        collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
-        depth: 0,
-        id: finalizationId,
-        overrideAccess: true,
-        req,
-      })
-      .catch(() => null)
+    // Payload rolls back the shared transaction when a findByID throws NotFound.
+    const priorFinalization = await req.payload.findByID({
+      collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
+      depth: 0,
+      disableErrors: true,
+      id: finalizationId,
+      overrideAccess: true,
+      req,
+    })
     if (priorFinalization) {
       if (!recordMatches(priorFinalization, ticket, documentId)) {
         throw new Error('External upload ticket was already finalized for another document.')
@@ -199,27 +198,13 @@ export function createSanityExternalUploadAfterChangeHook({
       assetId: receipt.assetId,
       result,
     }
-    try {
-      await req.payload.create({
-        collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
-        data: recordData,
-        overrideAccess: true,
-        req,
-      })
-    } catch {
-      const racedFinalization = await req.payload
-        .findByID({
-          collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
-          depth: 0,
-          id: finalizationId,
-          overrideAccess: true,
-          req,
-        })
-        .catch(() => null)
-      if (!racedFinalization || !recordMatches(racedFinalization, ticket, documentId)) {
-        throw new Error('External upload finalization could not be persisted.')
-      }
-    }
+    // If a concurrent write wins the unique key, Payload rolls back this save.
+    await req.payload.create({
+      collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
+      data: recordData,
+      overrideAccess: true,
+      req,
+    })
 
     const priorSkipCloudStorage = req.context?.skipCloudStorage
     req.context = { ...req.context, skipCloudStorage: true }
