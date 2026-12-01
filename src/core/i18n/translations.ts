@@ -9,6 +9,13 @@ const strings = {
     'Could not read the source video. Check your connection and video access, then try again.',
   videoPosterSkipped:
     'The browser could not capture a poster. You can still upload the original video.',
+  uploadNetworkUnavailable:
+    'The upload connection failed. Check your connection or upload service and try again.',
+  uploadRequestTimeout:
+    'The upload or save took too long. Check your connection and try again, or use a smaller file.',
+  uploadRequestAborted: 'Upload cancelled.',
+  uploadRedirectMismatch:
+    'The upload service redirected the request. Check the configured upload URL.',
   uploadBusy: 'Uploading…',
   uploadProgress: 'Upload ({{percent}}%)',
   uploadSaving: 'Saving…',
@@ -105,6 +112,13 @@ export const sanityStoragePluginTranslations = {
   pl: {
     [PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]: {
       ...strings,
+      uploadNetworkUnavailable:
+        'Połączenie zostało przerwane. Sprawdź sieć lub dostępność usługi przesyłania i spróbuj ponownie.',
+      uploadRequestTimeout:
+        'Przesyłanie lub zapis trwały zbyt długo. Spróbuj ponownie lub wybierz mniejszy plik.',
+      uploadRequestAborted: 'Anulowano przesyłanie.',
+      uploadRedirectMismatch:
+        'Usługa przekierowała żądanie. Sprawdź skonfigurowany adres przesyłania.',
       videoProcessingProgress: 'Kompresowanie wideo ({{percent}}%)',
       videoCompress: 'Kompresuj wideo (maks. 1920 px i 25 MiB)',
       videoCompressionTooSmall:

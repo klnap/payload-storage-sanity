@@ -20,6 +20,8 @@ import {
 } from './videoCompression'
 import { normalizeVideoCrop } from './videoCropGeometry'
 
+const MAX_SOURCE_BYTES = 1024 * 1024 * 1024
+
 type RequestMessage = {
   id: number
   source: { type: 'file'; file: File } | { type: 'url'; url: string }
@@ -47,9 +49,6 @@ async function process(message: RequestMessage): Promise<void> {
     if (!message?.source) throw new Error('A video source is required.')
     let source: BlobSource | UrlSource
     if (message.source.type === 'file' && message.source.file instanceof File) {
-      if (message.source.file.size > 1024 * 1024 * 1024) {
-        throw new Error('Video cropping is limited to source files of 1 GiB or less.')
-      }
       source = new BlobSource(message.source.file)
     } else if (message.source.type === 'url') {
       const url = new URL(message.source.url)
@@ -82,6 +81,10 @@ async function process(message: RequestMessage): Promise<void> {
         ? Number(message.maxOutputBytes)
         : 128 * 1024 * 1024
     )
+    const sourceSize = await source.getSizeOrNull()
+    if (sourceSize !== null && sourceSize > MAX_SOURCE_BYTES) {
+      throw new Error('Video cropping is limited to source files of 1 GiB or less.')
+    }
     input = new Input({ source, formats: ALL_FORMATS })
     const [videoTracks, audioTracks] = await Promise.all([
       input.getVideoTracks(),
@@ -89,10 +92,6 @@ async function process(message: RequestMessage): Promise<void> {
     ])
     if (videoTracks.length !== 1) {
       throw new Error('Video cropping requires exactly one video track. The original is unchanged.')
-    }
-    const sourceDuration = await input.computeDuration()
-    if (!Number.isFinite(sourceDuration) || sourceDuration <= 0 || sourceDuration > 30 * 60) {
-      throw new Error('Video cropping supports source videos up to 30 minutes long.')
     }
     const videoTrack = videoTracks[0]
     const [sourceWidth, sourceHeight, codedWidth, codedHeight] = await Promise.all([
@@ -106,6 +105,11 @@ async function process(message: RequestMessage): Promise<void> {
       throw new Error('Video cropping supports source videos up to approximately 4K resolution.')
     if (!(await videoTrack.canDecode()))
       throw new Error('The browser could not decode the video track. The original is unchanged.')
+
+    const sourceDuration = await input.computeDuration()
+    if (!Number.isFinite(sourceDuration) || sourceDuration <= 0 || sourceDuration > 30 * 60) {
+      throw new Error('Video cropping supports source videos up to 30 minutes long.')
+    }
 
     const dimensions = message.compress
       ? videoCompressionDimensions(crop.width, crop.height)

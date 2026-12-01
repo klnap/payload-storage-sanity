@@ -81,17 +81,24 @@ export function sendUploadWithProgress(
     }
     xhr.open(method, url.href)
     xhr.responseType = 'blob'
+    xhr.timeout = 20 * 60 * 1_000
     new Headers(headers).forEach((value, name) => {
       xhr.setRequestHeader(name, value)
     })
-    const fail = () => reject(new Error('The upload request did not complete.'))
-    xhr.onerror = fail
-    xhr.onabort = fail
-    xhr.ontimeout = fail
+    xhr.onerror = () =>
+      reject(
+        new DOMException(sanityStorageTranslate(t, K.uploadNetworkUnavailable), 'NetworkError')
+      )
+    xhr.onabort = () =>
+      reject(new DOMException(sanityStorageTranslate(t, K.uploadRequestAborted), 'AbortError'))
+    xhr.ontimeout = () =>
+      reject(new DOMException(sanityStorageTranslate(t, K.uploadRequestTimeout), 'TimeoutError'))
     xhr.onload = () => {
       // XHR follows redirects. Only accept a receipt returned by the configured URL.
       if (!isPayloadSave && xhr.responseURL !== url.href) {
-        reject(new Error('The upload endpoint returned an unexpected response URL.'))
+        reject(
+          new DOMException(sanityStorageTranslate(t, K.uploadRedirectMismatch), 'NetworkError')
+        )
         return
       }
       if (!isPayloadSave && xhr.status >= 200 && xhr.status < 300) showSaving()
