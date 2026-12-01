@@ -125,14 +125,14 @@ verify the two destinations before rotating the shared secret.
 
 ### Live acceptance checks
 
-| Scenario | Expected evidence |
-| --- | --- |
-| JPEG and MP4 above 4.5 MB | The full file is sent to the Worker. Payload receives small ticket, claim and save requests and returns a saved media document. |
-| File near the ceiling | A supported file around 95,000,000 bytes saves. A file over 100,000,000 bytes is refused at ticket issuance. |
-| Asset replacement and editing | Replacement keeps the Payload document ID. Focal changes keep the Sanity asset IDs. A poster-only save keeps the video ID. A physical crop changes the relevant asset. |
-| CDN | The saved image, video and poster URLs point to the corresponding assets in the test dataset. Check they serve the expected MIME types. |
+| Scenario                       | Expected evidence                                                                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JPEG and MP4 above 4.5 MB      | The full file is sent to the Worker. Payload receives small ticket, claim and save requests and returns a saved media document.                                        |
+| File near the ceiling          | A supported file around 95,000,000 bytes saves. A file over 100,000,000 bytes is refused at ticket issuance.                                                           |
+| Asset replacement and editing  | Replacement keeps the Payload document ID. Focal changes keep the Sanity asset IDs. A poster-only save keeps the video ID. A physical crop changes the relevant asset. |
+| CDN                            | The saved image, video and poster URLs point to the corresponding assets in the test dataset. Check they serve the expected MIME types.                                |
 | Interrupted or failed transfer | No media document is finalized. Start the retry with a fresh ticket. If Sanity accepted a file before finalization failed, record any unlinked asset for test cleanup. |
-| Authorization and replay | An unauthenticated request cannot obtain a ticket. An expired ticket is refused. Repeating an already claimed ticket is rejected before a second Sanity transfer. |
+| Authorization and replay       | An unauthenticated request cannot obtain a ticket. An expired ticket is refused. Repeating an already claimed ticket is rejected before a second Sanity transfer.      |
 
 Use development-only files. Record status codes, byte counts and asset IDs
 instead of saving bearer tickets, secret values or request headers. Local

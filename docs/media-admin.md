@@ -89,7 +89,8 @@ Gallery cards and upload fields keep their lightweight file icons.
 Upload fields that point to a Sanity media collection use Payload's native asset cards and
 selection controls. Image and video previews use the original aspect ratio. Videos show their
 poster when available and play inline, muted and looping, on hover. Audio and file cards keep
-their compact thumbnail. Existing custom Field components and `displayPreview: false` take precedence.
+their compact thumbnail. Single images and videos use a full-width frame with corner actions and no
+CDN link or metadata. Existing custom Field components and `displayPreview: false` take precedence.
 
 Set a plugin-wide default with `sanityStorage({ /* credentials */, admin: { previewSize: 'medium' } })`.
 An upload field can override it, including in Globals, arrays, blocks, and `hasMany` fields:
@@ -103,11 +104,16 @@ An upload field can override it, including in Globals, arrays, blocks, and `hasM
 }
 ```
 
-Use `'small'` (150 × 100 px), `'medium'` (240 × 160 px), `'large'` (360 × 240 px), or an object
-with positive integer `width` and `height` in pixels. The field override wins over the plugin
-default, then the built-in `'small'` preset. Invalid values raise a configuration error. The
-preview box scales down when space is limited. Image and poster thumbnails use Sanity CDN
-transformations for display, without creating stored variants.
+Use `'small'` (150 × 150 px), `'medium'` (320 × 320 px), or `'large'` for the taller, full-width
+cover frame. Custom sizes take positive integer `width` and `height` in pixels. The field override
+wins over the plugin default, then the built-in `'small'` preset. Invalid values raise a configuration error. The preview box scales down
+when space is limited. Image and poster thumbnails use Sanity CDN transformations for display,
+without creating stored variants.
+
+`hasMany` previews use the Justified layout from the Media gallery. Photos and video posters
+fill the tiles edge to edge. Videos play muted and loop while hovered. Hover or focus a tile
+to reveal **Edit** on the left and **Remove** on the right. When sorting is enabled, grab the tile
+itself to move it.
 
 ## Upload feedback
 
@@ -305,6 +311,11 @@ cover mode to both.
 
 ## Video poster frame
 
+When a video file is uploaded through the enhanced editor, **Save** creates a poster from the first
+frame unless a frame was selected explicitly. When the video bytes stay intact, a failed first-frame
+capture shows a warning and the video can still be saved. A prepared replacement that needs a new
+poster stops the save if the browser cannot capture the matching frame.
+
 Open **Choose video poster frame** on a new or saved video, pick a frame, and click **Apply Changes**.
 The confirmed frame is previewed locally. **Save** commits the document and its poster together.
 Poster-only changes to an existing video leave the video bytes intact. If the poster upload fails,
@@ -361,3 +372,27 @@ field. An existing `alt` field in the collection takes precedence.
 
 Populated responses include alt text for the request locale. Use it for `<img alt>`. `alt=""` marks an
 image as decorative.
+
+## Admin translations
+
+The plugin ships English defaults under `payload-storage-sanity`. Override the keys you need
+in your Payload config. Supported admin languages inherit the English text for omitted keys.
+
+```ts
+i18n: {
+  translations: {
+    en: {
+      'payload-storage-sanity': {
+        uploadRevertReplacement: 'Undo file replacement',
+        uploadEditImage: 'Edit image',
+        uploadEditVideoPoster: 'Select a video poster',
+        videoProcessingProgress: 'Cropping video… {{percent}}%',
+      },
+    },
+  },
+},
+```
+
+Use the same keys under another supported admin language to translate the plugin. Preserve
+placeholders such as `{{percent}}`. Text supplied by Payload itself uses Payload's translation
+namespaces.
