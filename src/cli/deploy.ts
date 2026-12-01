@@ -191,7 +191,7 @@ export async function deployCloudflare({
     ? effectiveEnvironmentName(config.name, environment, env.name)
     : config.name
   assertEffectiveWorkerName(name)
-  const file = resolve(secretsFile ?? (environment ? `.dev.vars.${environment}` : '.dev.vars'))
+  const file = resolve(secretsFile ?? (environment ? `.env.deploy.${environment}` : '.env.deploy'))
   await validateSecrets(file)
   const accountId = getAccountId(config, env)
   const auth = wranglerJSON<{ token?: string }>(

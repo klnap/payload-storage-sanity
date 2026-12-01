@@ -1,7 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import {
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   rm,
@@ -19,6 +20,8 @@ import { stripJsonc } from './wranglerConfig.js'
 export const DEFAULT_WORKER_NAME = 'payload-sanity-storage'
 export const DEFAULT_DIRECTORY = 'workers/payload-sanity-storage'
 export const MANIFEST_FILE = 'payload-sanity-storage.manifest.json'
+const GITIGNORE =
+  'node_modules/\n.wrangler/\n.dev.vars*\n!.dev.vars.example\n.env*\n!.env.example\n'
 const PACKAGE_NAME = '@klnap/payload-storage-sanity'
 const LOCK_STALE_MS = 10 * 60 * 1000
 const PAYLOAD_CONFIG = /^payload\.config\.(ts|js|mts|mjs|cts|cjs)$/
@@ -97,8 +100,8 @@ const templates = (name: string, version: string): Record<string, string> => ({
     2
   )}\n`,
   '.dev.vars.example':
-    '# Copy to .dev.vars or generate it using the command in README.md.\nSANITY_API_TOKEN=\nSANITY_UPLOAD_SECRET=\n',
-  '.gitignore': 'node_modules/\n.wrangler/\n.dev.vars*\n!.dev.vars.example\n.env*\n!.env.example\n',
+    '# Local Worker secrets. Init creates a private .dev.vars with a generated signing secret.\nSANITY_API_TOKEN=\nSANITY_UPLOAD_SECRET=\n',
+  '.gitignore': GITIGNORE,
   'README.md': workerReadme(name),
 })
 
@@ -442,6 +445,24 @@ const writeNew = async (path: string, content: string, created: Created[]): Prom
   created.push({ path, directory: false })
 }
 
+async function writeLocalSecrets(directory: string, created: Created[]): Promise<string | null> {
+  const path = join(directory, '.dev.vars')
+  const file = await open(path, 'wx', 0o600).catch((error: unknown) => {
+    if (isCode(error, 'EEXIST')) return null
+    throw error
+  })
+  if (!file) return null
+  created.push({ path, directory: false })
+  try {
+    await file.writeFile(
+      `SANITY_API_TOKEN=\nSANITY_UPLOAD_SECRET=${randomBytes(32).toString('hex')}\n`
+    )
+  } finally {
+    await file.close()
+  }
+  return path
+}
+
 const rollback = async (created: Created[]): Promise<void> => {
   for (const item of [...created].reverse()) {
     if (item.directory) await rmdir(item.path).catch(() => undefined)
@@ -508,6 +529,8 @@ export const generateCloudflareProject = async (
         hashes[path] = sha256(content)
         written.push(file)
       }
+      const secrets = await writeLocalSecrets(directory, created)
+      if (secrets) written.push(secrets)
       const manifest: Manifest = {
         schemaVersion: 1,
         name,
@@ -589,15 +612,28 @@ export const generateCloudflareProject = async (
       await ensureDirectory(directory, dirname(file), created)
       await writeNew(file, files[path]!, created)
     }
+    const written = changed.map((path) => join(directory, path))
+    if (!legacy && (await readFile(join(directory, '.gitignore'), 'utf8')) === GITIGNORE) {
+      // Wrangler ignores .env files when .dev.vars exists.
+      const existingEnv = (await readdir(directory)).some(
+        (name) =>
+          /^\.env(?:\.|$)/.test(name) &&
+          name !== '.env.example' &&
+          !/^\.env\.deploy(?:\.|$)/.test(name)
+      )
+      if (!existingEnv) {
+        const secrets = await writeLocalSecrets(directory, created)
+        if (secrets) written.push(secrets)
+      }
+    }
     if (changed.length) {
       const hashes = { ...previous.files }
       for (const path of changed) hashes[path] = sha256(files[path]!)
       const updated = { ...previous, packageVersion: version, files: hashes }
       await writeFile(manifestPath, `${JSON.stringify(updated, null, 2)}\n`)
     }
-    const written = changed.map((path) => join(directory, path))
     if (changed.length) written.push(manifestPath)
-    return { directory, name, written, customized, unchanged: changed.length === 0, legacy }
+    return { directory, name, written, customized, unchanged: written.length === 0, legacy }
   } catch (error) {
     await rollback(created)
     throw normalizeError(error)

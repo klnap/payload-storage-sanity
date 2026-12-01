@@ -24,19 +24,17 @@ name and files, including customized and older scaffolds.
 
 ## 2. Configure secrets
 
-From the Worker directory, create the ignored `.dev.vars` file with a random
-shared secret. This command refuses to overwrite an existing file and keeps
-the secret out of terminal output.
+Init creates a gitignored `.dev.vars` in the Worker directory with a random
+`SANITY_UPLOAD_SECRET` and an empty `SANITY_API_TOKEN`. It never overwrites
+existing secrets. For an existing Worker using a custom ignore file or a
+different local secrets file, keep using that setup.
 
-```sh
-bun -e 'import { randomBytes } from "node:crypto"; import { writeFileSync } from "node:fs"; writeFileSync(".dev.vars", "SANITY_API_TOKEN=\nSANITY_UPLOAD_SECRET=" + randomBytes(32).toString("hex") + "\n", { flag: "wx", mode: 0o600 })'
-```
-
-Set `SANITY_API_TOKEN` in that file to the Sanity write token already used by
-Payload. Copy `SANITY_UPLOAD_SECRET` from the file into the app's private
-environment. The same names are used on both sides. A blank
-`.dev.vars.example` is also generated. Keep the Payload environment file
-gitignored.
+Set `SANITY_API_TOKEN` to the Worker's Sanity write token. Copy only the
+`SANITY_UPLOAD_SECRET` value to the app's private environment. Both sides
+use the same variable names, and each can have its own Sanity token.
+Use dedicated robot tokens for Payload and the Worker in deployed
+environments. Keep both environment files gitignored.
+[Sanity robot tokens](https://www.sanity.io/docs/content-lake/http-auth#robot-tokens).
 
 ## 3. Run locally or deploy
 
@@ -51,8 +49,12 @@ Use `SANITY_UPLOAD_WORKER_URL=http://127.0.0.1:8787` in Payload. Payload's
 `http://127.0.0.1:3000`. Use a disposable Sanity dataset for local testing.
 The development script permits HTTP on loopback only.
 
-For the first deployment, prepare the secrets file with credentials for the
-intended environment, then run these commands from the Worker directory.
+For the first deployment, create the ignored `.env.deploy` using
+`.dev.vars.example` as a template. Set the Worker's deployment
+`SANITY_API_TOKEN` and a fresh `SANITY_UPLOAD_SECRET`. Set the same
+signing secret in the corresponding Payload environment. The local
+`.dev.vars` stays on your machine. Run these commands from the Worker
+directory.
 
 ```sh
 bunx wrangler login
@@ -117,7 +119,7 @@ commits the document. Remove the `transport` option to use internal uploads.
 
 | Name | Location | Value |
 | --- | --- | --- |
-| `SANITY_API_TOKEN` | Payload and Worker | Sanity write credential authorized for the target project and dataset |
+| `SANITY_API_TOKEN` | Payload and Worker | Sanity credential for each service, authorized for the selected project and dataset |
 | `SANITY_UPLOAD_SECRET` | Payload and Worker | Same secret in both places, at least 32 bytes, unique per app and environment |
 | `SANITY_UPLOAD_WORKER_URL` | Payload only | Worker origin or its full `/sanity-storage/upload` URL |
 | `SANITY_PROJECT_ID`, `SANITY_DATASET` | Payload only | Existing Sanity configuration |
@@ -126,15 +128,14 @@ commits the document. Remove the `transport` option to use internal uploads.
 
 The ticket binds the project, dataset, collection, operation, claim URL and
 transfer limits. The Worker builds the upstream URL on Sanity's fixed API
-domain and validates the signed request. The two credentials remain private
-on the servers. The Worker uses the package's pinned Assets API version, so
-setting a custom Payload client API version does not require mirroring that
-configuration in Wrangler.
+domain and validates the signed request. The Sanity tokens and shared signing
+secret stay on the servers. The Worker uses the package's pinned Assets API
+version independently of the Payload client version.
 
 ## Environments, updates and rotation
 
-- For a separate staging or production Worker, create `.dev.vars.staging` or
-  `.dev.vars.production`, give it a dedicated shared secret, and use
+- For a separate staging or production Worker, create `.env.deploy.staging` or
+  `.env.deploy.production`, give it a dedicated shared secret, and use
   `bun run deploy:staging` or `bun run deploy:production`. Wrangler gives
   the named environments distinct Worker names. Deploy only the environments
   you use and point each Payload environment to the matching Worker.
@@ -144,22 +145,25 @@ configuration in Wrangler.
   Wrangler fails, the reserved Worker can remain in the account. Verify that
   resource in the dashboard and use the exact retry command printed by the CLI.
   It includes the same account, name, environment and secrets file so that the
-  first version receives both required secrets. The create-only endpoint is
+  first version receives both required secrets. Use `--secrets-file <path>`
+  to select a different deployment file. Wrangler declares both secrets
+  under `secrets.required` in the generated config. The create-only endpoint is
   currently designated beta by Cloudflare.
   [Cloudflare Worker creation](https://developers.cloudflare.com/workers/platform/infrastructure-as-code/#cloudflare-rest-api).
 - To update a Worker you have confirmed you own, use native Wrangler from its
   directory. For example, `bunx wrangler deploy --strict --env staging`.
   Omit `--env` for the default Worker. Existing secrets survive a code update.
 - To rotate secrets, update the ignored secrets file and deploy the verified
-  Worker with `bunx wrangler deploy --strict --secrets-file .dev.vars`.
+  Worker with `bunx wrangler deploy --strict --secrets-file .env.deploy`.
   Append `--env staging` and use the matching file to rotate staging. Update
   the server-side secret in Payload in the same maintenance window. Issue
-  fresh tickets after the change. Sanity token changes also need to be applied
-  on both sides before revoking the prior credential.
+  fresh tickets after the change. Rotate a dedicated Sanity token only on the
+  service that uses it. If you reuse a token, update both services before
+  revoking it.
 - To change projects or datasets, update Payload's target and ensure the
-  configured Sanity token is authorized there. The Worker takes the target
-  from new tickets. Use another Worker and distinct credentials for an
-  independent tenant or environment.
+  tokens for Payload and the Worker are authorized there. The Worker takes
+  the target from new tickets. Use another Worker and distinct credentials
+  for an independent tenant or environment.
 - Existing Worker projects can upgrade in place. Keep their Worker name, update
   the package in both applications, rename `SANITY_TOKEN` to `SANITY_API_TOKEN`
   and `UPLOAD_TRANSPORT_SECRET` to `SANITY_UPLOAD_SECRET` in the secrets file,

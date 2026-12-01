@@ -45,7 +45,7 @@ const guardFixture = async () => {
   const { directory } = await run()
   const sandbox = await mkdtemp(join(root, 'guard-fixture-'))
   await writeFile(
-    join(directory, '.dev.vars'),
+    join(directory, '.env.deploy'),
     `SANITY_API_TOKEN=synthetic-token\nSANITY_UPLOAD_SECRET=${'b'.repeat(64)}\n`
   )
   const bin = join(sandbox, 'fake-bin')
@@ -136,6 +136,7 @@ describe('Cloudflare init CLI', () => {
     expect(result.status).toBe(0)
     expect(result.stdout).toContain(join(root, DEFAULT_DIRECTORY))
     expect(await lstat(join(root, DEFAULT_DIRECTORY))).toBeDefined()
+    expect(/\b[0-9a-f]{64}\b/.test(result.stdout + result.stderr)).toBe(false)
   })
 
   test('the executable runs through package-manager symlinks', async () => {
@@ -188,7 +189,29 @@ describe('Cloudflare project initialization', () => {
     expect(pkg.scripts.deploy).toBe('payload-storage-sanity deploy cloudflare')
     expect(pkg.scripts['deploy:staging']).toContain('--env staging')
     expect(await lstat(join(dir, 'scripts/predeploy.mjs')).catch(() => null)).toBeNull()
-    expect(await readFile(join(dir, MANIFEST_FILE), 'utf8')).toContain('"effectiveNames"')
+    const manifest = JSON.parse(await readFile(join(dir, MANIFEST_FILE), 'utf8'))
+    expect(manifest).toHaveProperty('effectiveNames')
+    expect(manifest.files).not.toHaveProperty('.dev.vars')
+    const secretsFile = join(dir, '.dev.vars')
+    expect((await readFile(secretsFile, 'utf8')).split('\n')).toEqual([
+      'SANITY_API_TOKEN=',
+      expect.stringMatching(/^SANITY_UPLOAD_SECRET=[0-9a-f]{64}$/),
+      '',
+    ])
+    if (process.platform !== 'win32') expect((await lstat(secretsFile)).mode & 0o777).toBe(0o600)
+  })
+
+  test('requires deployment secrets even when local secrets exist', async () => {
+    const fixture = await guardFixture()
+    await writeFile(
+      join(fixture.directory, '.dev.vars'),
+      await readFile(join(fixture.directory, '.env.deploy'))
+    )
+    await rm(join(fixture.directory, '.env.deploy'))
+    const result = fixture.deploy()
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('.env.deploy')
+    expect(await lstat(fixture.log).catch(() => null)).toBeNull()
   })
 
   test('never deploys if Cloudflare refuses to create the requested Worker', async () => {
@@ -214,7 +237,7 @@ describe('Cloudflare project initialization', () => {
     expect(log).toContain('auth token --json')
     expect(log).toContain(`/accounts/${accountId}/workers/workers`)
     expect(log).toContain(
-      `deploy --strict --config ${join(fixture.directory, 'wrangler.jsonc')} --name ${DEFAULT_WORKER_NAME} --secrets-file ${join(fixture.directory, '.dev.vars')} account=${accountId}`
+      `deploy --strict --config ${join(fixture.directory, 'wrangler.jsonc')} --name ${DEFAULT_WORKER_NAME} --secrets-file ${join(fixture.directory, '.env.deploy')} account=${accountId}`
     )
   })
 
@@ -228,15 +251,15 @@ describe('Cloudflare project initialization', () => {
     await writeFile(configPath, `// Customized Worker name\n${JSON.stringify(config)}`)
     const missing = fixture.deploy('--env', 'staging')
     expect(missing.status).toBe(2)
-    expect(missing.stderr).toContain('.dev.vars.staging')
-    const localSecrets = await readFile(join(fixture.directory, '.dev.vars'))
-    await writeFile(join(fixture.directory, '.dev.vars.staging'), localSecrets)
+    expect(missing.stderr).toContain('.env.deploy.staging')
+    const deploymentSecrets = await readFile(join(fixture.directory, '.env.deploy'))
+    await writeFile(join(fixture.directory, '.env.deploy.staging'), deploymentSecrets)
     const result = fixture.deploy('--env', 'staging')
     expect(result.status).toBe(0)
     const log = await readFile(fixture.log, 'utf8')
     expect(log).toContain('name=custom-staging-worker')
     expect(log).toContain(
-      `--name custom-staging-worker --secrets-file ${join(fixture.directory, '.dev.vars.staging')} --env staging`
+      `--name custom-staging-worker --secrets-file ${join(fixture.directory, '.env.deploy.staging')} --env staging`
     )
   })
 
@@ -261,7 +284,7 @@ describe('Cloudflare project initialization', () => {
 
   test('rejects deploy-time settings or expansion in the secrets file before authentication', async () => {
     const fixture = await guardFixture()
-    const file = join(fixture.directory, '.dev.vars')
+    const file = join(fixture.directory, '.env.deploy')
     await writeFile(
       file,
       `SANITY_API_TOKEN=secret-looking-value\nSANITY_UPLOAD_SECRET=\${OTHER_TOKEN}\n`
@@ -279,8 +302,8 @@ describe('Cloudflare project initialization', () => {
 
   test('explains recovery with the same secrets file if Wrangler fails after reservation', async () => {
     const fixture = await guardFixture()
-    const file = join(fixture.directory, '.dev.vars.staging')
-    await writeFile(file, await readFile(join(fixture.directory, '.dev.vars')))
+    const file = join(fixture.directory, '.env.deploy.staging')
+    await writeFile(file, await readFile(join(fixture.directory, '.env.deploy')))
     fixture.env.WRANGLER_DEPLOY_STATUS = '1'
     const failed = fixture.deploy('--env', 'staging')
     expect(failed.status).toBe(1)
@@ -359,6 +382,24 @@ describe('Cloudflare project initialization', () => {
     expect(repeat.name).toBe('existing-site-worker')
     expect(repeat.unchanged).toBe(true)
     expect(repeat.customized).toEqual([])
+    expect(await readFile(join(directory, '.dev.vars'), 'utf8')).toBe('existing local settings')
+  })
+
+  test('preserves existing Wrangler dotenv settings when rerunning init', async () => {
+    const { directory } = await run()
+    const secretsFile = join(directory, '.dev.vars')
+    await rm(secretsFile)
+    await writeFile(join(directory, '.env.local'), 'SANITY_API_TOKEN=synthetic-token\n')
+    expect((await run()).unchanged).toBe(true)
+    expect(await lstat(secretsFile).catch(() => null)).toBeNull()
+  })
+
+  test('provisions local secrets for a previous default scaffold without them', async () => {
+    const { directory } = await run()
+    const secretsFile = join(directory, '.dev.vars')
+    await rm(secretsFile)
+    expect((await run()).written).toEqual([secretsFile])
+    expect(await lstat(secretsFile)).toBeDefined()
   })
 
   test('reuses a legacy scaffold without replacing its files or deployment scripts', async () => {
