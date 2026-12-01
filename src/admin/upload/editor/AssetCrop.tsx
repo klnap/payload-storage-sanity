@@ -125,11 +125,7 @@ export function AssetCrop({
   const id = useId()
   const popupId = `${id}-aspect`
   const [presetsOpen, setPresetsOpen] = useState(false)
-  const [preset, setPreset] = useState<(typeof presets)[number]['label'] | 'custom'>('custom')
-  const [customAspect, setCustomAspect] = useState<number>()
-  const aspect =
-    presets.find((option) => option.label === preset)?.ratio ??
-    (preset === 'custom' ? customAspect : undefined)
+  const [lockedAspect, setLockedAspect] = useState<number>()
   const pixels = convertToPixelCrop(crop, source.width, source.height)
 
   useEffect(() => {
@@ -146,7 +142,7 @@ export function AssetCrop({
     return () => window.removeEventListener('keydown', closeOnEscape, true)
   }, [popupId, presetsOpen])
 
-  const updateCrop = (next: PercentCrop, ratio = aspect) => {
+  const updateCrop = (next: PercentCrop, ratio = lockedAspect) => {
     if (!ratio) {
       onChange(boundCrop(next, source, minimum))
       return
@@ -173,21 +169,12 @@ export function AssetCrop({
 
   const changeDimension = (dimension: 'width' | 'height', value: number) => {
     if (dimension === 'width') updatePixels(value, pixels.height)
-    else updatePixels(aspect ? value * aspect : pixels.width, value)
+    else updatePixels(lockedAspect ? value * lockedAspect : pixels.width, value)
   }
 
-  const choosePreset = (label: typeof preset) => {
-    if (label === 'custom') {
-      setPreset('custom')
-      setCustomAspect(undefined)
-      return
-    }
-    const next = presets.find((option) => option.label === label)
-    if (!next) return
-    setPreset(next.label)
-
-    const height = Math.min(source.height, source.width / next.ratio)
-    const width = height * next.ratio
+  const applyPreset = (ratio: number) => {
+    const height = Math.min(source.height, source.width / ratio)
+    const width = height * ratio
     const selected = convertToPercentCrop(
       {
         unit: 'px',
@@ -199,14 +186,15 @@ export function AssetCrop({
       source.width,
       source.height
     )
-    updateCrop(selected, next.ratio)
+    updateCrop(selected, ratio)
+    if (lockedAspect !== undefined) setLockedAspect(ratio)
   }
 
   return (
     <>
       {createPortal(
         <ReactCrop
-          aspect={aspect}
+          aspect={lockedAspect}
           className='edit-upload__reactCrop pss-editor-crop'
           crop={crop}
           keepSelection
@@ -224,7 +212,7 @@ export function AssetCrop({
               buttonStyle='none'
               className='edit-upload__reset'
               onClick={() => {
-                choosePreset('custom')
+                setLockedAspect(undefined)
                 onChange(fullCrop)
               }}
               type='button'
@@ -263,18 +251,8 @@ export function AssetCrop({
               onToggleOpen={setPresetsOpen}
               render={() => (
                 <PopupList.ButtonGroup buttonSize='small'>
-                  <PopupList.Button
-                    active={preset === 'custom'}
-                    onClick={() => choosePreset('custom')}
-                  >
-                    {sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectCustom)}
-                  </PopupList.Button>
-                  {presets.map(({ label }) => (
-                    <PopupList.Button
-                      active={preset === label}
-                      key={label}
-                      onClick={() => choosePreset(label)}
-                    >
+                  {presets.map(({ label, ratio }) => (
+                    <PopupList.Button key={label} onClick={() => applyPreset(ratio)}>
                       {label}
                     </PopupList.Button>
                   ))}
@@ -283,16 +261,15 @@ export function AssetCrop({
               size='fit-content'
             />
             <CheckboxInput
-              checked={aspect !== undefined}
+              checked={lockedAspect !== undefined}
               id={`${id}-lock`}
               label={sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectLock)}
               name={`${id}-lock`}
-              onToggle={(event) => {
-                if (event.currentTarget.checked) {
-                  setCustomAspect(pixels.width / pixels.height)
-                  setPreset('custom')
-                } else choosePreset('custom')
-              }}
+              onToggle={(event) =>
+                setLockedAspect(
+                  event.currentTarget.checked ? pixels.width / pixels.height : undefined
+                )
+              }
             />
           </div>
         </>,

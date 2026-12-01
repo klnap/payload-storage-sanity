@@ -4,7 +4,6 @@ const strings = {
   uploadBusy: 'Uploading…',
   uploadReplaceFile: 'Replace file',
   cropAspectRatio: 'Aspect ratio preset',
-  cropAspectCustom: 'Custom',
   cropAspectLock: 'Lock proportions',
   editorDiscardHeading: 'Discard editor changes?',
   editorDiscardBody: 'Closing the editor will discard changes you haven’t applied.',
