@@ -1210,61 +1210,59 @@ describe('sanityStorage', () => {
       config.collections?.find(({ slug }) => slug === 'archive')?.admin?.components?.edit?.Upload
     ).toMatchObject({ clientProps: { videoOptimization: false } })
   })
-  test('registers project usage by default, supports opting out and preserves existing list actions', () => {
+  test('registers project usage for the built-in collection toolbar and preserves custom lists', () => {
     const collections = [
+      { slug: 'library', upload: true, fields: [] },
       {
-        slug: 'library',
+        slug: 'custom',
         upload: true,
         fields: [],
         admin: {
-          components: {
-            views: {
-              list: { Component: 'custom-list', actions: ['custom-action'] },
-            },
-          },
+          components: { views: { list: { Component: 'custom-list', actions: ['custom-action'] } } },
         },
       },
       { slug: 'other', upload: true, fields: [] },
     ] satisfies Config['collections']
-    const excluded = { library: true, other: false }
-    const defaults = applyPluginOptions(collections, { collections: excluded })
+    const selected = { library: true, custom: true, other: false }
+    const defaults = applyPluginOptions(collections, { collections: selected })
+    const list = (config: Config, slug: string) =>
+      config.collections?.find((collection) => collection.slug === slug)?.admin?.components?.views
+        ?.list
     expect(defaults.endpoints?.filter(({ path }) => path === '/sanity-storage/usage')).toHaveLength(
       1
     )
-    expect(
-      defaults.collections?.find(({ slug }) => slug === 'library')?.admin?.components?.views?.list
-        ?.actions
-    ).toMatchObject([
-      'custom-action',
-      { path: '@klnap/payload-storage-sanity/admin#SanityUsageAction' },
-    ])
-    const off = applyPluginOptions(collections, { collections: excluded, admin: { usage: false } })
+    expect(list(defaults, 'library')).toMatchObject({
+      Component: {
+        path: '@klnap/payload-storage-sanity/admin#GalleryList',
+        clientProps: { gallery: true },
+      },
+      actions: [{ path: '@klnap/payload-storage-sanity/admin#SanityUsageAction' }],
+    })
+    expect(list(defaults, 'custom')).toEqual({
+      Component: 'custom-list',
+      actions: ['custom-action'],
+    })
+    expect(list(defaults, 'other')).toBeUndefined()
+    const off = applyPluginOptions(collections, { collections: selected, admin: { usage: false } })
     expect(off.endpoints?.some(({ path }) => path === '/sanity-storage/usage')).toBe(false)
-    expect(
-      off.collections?.find(({ slug }) => slug === 'library')?.admin?.components?.views?.list
-        ?.actions
-    ).toEqual(['custom-action'])
+    expect(list(off, 'library')?.actions).toBeUndefined()
 
     const access = () => true
     const config = applyPluginOptions(collections, {
-      collections: excluded,
+      collections: selected,
       admin: { gallery: false, usage: { access } },
     })
-    expect(config.endpoints?.filter(({ path }) => path === '/sanity-storage/usage')).toHaveLength(1)
-    expect(
-      config.collections?.find(({ slug }) => slug === 'library')?.admin?.components?.views?.list
-    ).toEqual({
-      Component: 'custom-list',
+    expect(list(config, 'library')).toMatchObject({
+      Component: {
+        path: '@klnap/payload-storage-sanity/admin#GalleryList',
+        clientProps: { gallery: false },
+      },
       actions: [
-        'custom-action',
         {
           path: '@klnap/payload-storage-sanity/admin#SanityUsageAction',
           serverProps: { access, projectId: 'demo' },
         },
       ],
     })
-    expect(
-      config.collections?.find(({ slug }) => slug === 'other')?.admin?.components?.views?.list
-    ).toBeUndefined()
   })
 })

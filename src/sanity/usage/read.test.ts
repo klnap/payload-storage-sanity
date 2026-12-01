@@ -66,7 +66,7 @@ test.each([
   [401, 'sanityForbidden'],
   [403, 'sanityForbidden'],
   [408, 'timeout'],
-  [429, 'rateLimited'],
+  [429, 'sanityRateLimited'],
   [500, 'unavailable'],
 ] as const)(
   'maps provider status %i to %s without forwarding the error body',

@@ -15,10 +15,11 @@ import {
 import type { ListViewClientProps } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { GalleryControls, type GalleryView, isGalleryView } from './gallery-controls'
-import { justifyRows, type TileSize } from './justified'
+import { SanityUsageToolbarSlot } from '../usage/SanityUsageToolbarSlot'
 import { presentMedia } from './asset'
 import { type GalleryLayout, MediaCard } from './asset-card'
+import { GalleryControls, type GalleryView, isGalleryView } from './gallery-controls'
+import { justifyRows, type TileSize } from './justified'
 import { MediaTypeFilter } from './media-type-filter'
 
 // Payload 3.93 hides the list's beforeActions slot at its small breakpoint.
@@ -273,11 +274,13 @@ function GalleryResults({
 }
 
 export function GalleryList({
+  gallery = true,
   hasCustomDocumentLinks,
   cdnBaseUrl,
   mongo,
   ...props
 }: ListViewClientProps & {
+  gallery?: boolean
   hasCustomDocumentLinks?: boolean
   cdnBaseUrl?: string
   mongo?: boolean
@@ -285,7 +288,7 @@ export function GalleryList({
   const { isGroupingBy } = useListQuery()
   const { isInDrawer } = useListDrawerContext()
   const enabled =
-    props.viewType === 'list' && !isGroupingBy && (!hasCustomDocumentLinks || isInDrawer)
+    gallery && props.viewType === 'list' && !isGroupingBy && (!hasCustomDocumentLinks || isInDrawer)
   const { view, changeView } = useGalleryView(props.collectionSlug, enabled)
   const mobile = useSyncExternalStore(
     subscribeToToolbarSize,
@@ -293,8 +296,13 @@ export function GalleryList({
     () => false
   )
 
+  const beforeActions =
+    props.viewType === 'list' && !isInDrawer
+      ? [...(props.beforeActions ?? []), <SanityUsageToolbarSlot key='sanity-usage' />]
+      : props.beforeActions
+
   if (!enabled) {
-    return <DefaultListView {...props} />
+    return <DefaultListView {...props} beforeActions={beforeActions} />
   }
 
   return (
@@ -302,9 +310,9 @@ export function GalleryList({
       {...props}
       beforeActions={
         mobile
-          ? props.beforeActions
+          ? beforeActions
           : [
-              ...(props.beforeActions ?? []),
+              ...(beforeActions ?? []),
               <GalleryControls
                 key='media-views'
                 mobile={false}

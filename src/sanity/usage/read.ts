@@ -5,6 +5,7 @@ import {
   SANITY_USAGE_METRICS,
   type SanityUsageErrorCode,
   type SanityUsageQuotas,
+  sanityUsageRetryAfter,
 } from '@/core/sanityUsage'
 import { normalizeSanityUsage } from './normalize'
 
@@ -32,15 +33,9 @@ function providerError(error: unknown, timeout: AbortSignal) {
         ? (error as { response?: { headers?: Record<string, unknown> } }).response
         : undefined
     const raw = response?.headers?.['retry-after']
-    const seconds =
-      typeof raw === 'string'
-        ? /^\d+$/.test(raw)
-          ? Number(raw)
-          : Math.ceil((Date.parse(raw) - Date.now()) / 1000)
-        : NaN
     return new SanityUsageReadError(
-      'rateLimited',
-      Number.isFinite(seconds) ? Math.min(3600, Math.max(1, seconds)) : undefined
+      'sanityRateLimited',
+      sanityUsageRetryAfter(typeof raw === 'string' ? raw : null)
     )
   }
   if (status === 408 || status === 504) return new SanityUsageReadError('timeout')

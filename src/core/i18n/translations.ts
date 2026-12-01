@@ -11,6 +11,7 @@ const strings = {
   sanityUsageBillableOverage: 'Usage above the included quota is billed.',
   sanityUsageTitle: 'Sanity Usage',
   sanityUsageRefresh: 'Refresh',
+  sanityUsageRetry: 'Retry',
   sanityUsageAssets: 'Asset Storage',
   sanityUsageBandwidth: 'Bandwidth',
   sanityUsageNoData: 'No data for this period',
@@ -19,7 +20,6 @@ const strings = {
   sanityUsageLimit: 'Included limit reached',
   sanityUsageFetched: 'Retrieved {{time}}',
   sanityUsageManage: 'Manage in Sanity',
-  sanityUsageStale: 'Showing the last successful snapshot.',
   sanityUsageUnauthorized: 'Sign in to Payload again to view usage.',
   sanityUsageForbidden: 'Your Payload account cannot view usage for this project.',
   sanityUsageSanityForbidden:
@@ -27,7 +27,8 @@ const strings = {
   sanityUsageConfiguration:
     'Check the Sanity project configuration and the existing server-side API token.',
   sanityUsageTimeout: 'The usage request timed out. Try again.',
-  sanityUsageRateLimited: 'Too many usage requests. Wait a moment and try again.',
+  sanityUsageRateLimited: 'Payload is limiting usage requests. Wait a moment and try again.',
+  sanityUsageSanityRateLimited: 'Sanity is limiting usage requests. Wait before trying again.',
   sanityUsageUnavailable: 'Sanity usage is currently unavailable. Try again later.',
   documentPreviewDownload: 'Download',
   documentPreviewOpen: 'Open in new tab',
@@ -184,6 +185,7 @@ export const sanityStoragePluginTranslations = {
       sanityUsageBillableOverage: 'Użycie powyżej limitu w ramach planu jest płatne.',
       sanityUsageTitle: 'Użycie Sanity',
       sanityUsageRefresh: 'Odśwież',
+      sanityUsageRetry: 'Spróbuj ponownie',
       sanityUsageAssets: 'Miejsce na assety',
       sanityUsageBandwidth: 'Transfer danych',
       sanityUsageNoData: 'Brak danych za ten okres',
@@ -192,7 +194,6 @@ export const sanityStoragePluginTranslations = {
       sanityUsageLimit: 'Osiągnięto limit w ramach planu',
       sanityUsageFetched: 'Pobrano {{time}}',
       sanityUsageManage: 'Zarządzaj w Sanity',
-      sanityUsageStale: 'Wyświetlamy dane z ostatniego udanego pobrania.',
       sanityUsageUnauthorized: 'Zaloguj się ponownie do Payload, aby zobaczyć statystyki.',
       sanityUsageForbidden: 'Twoje konto Payload nie ma dostępu do statystyk tego projektu.',
       sanityUsageSanityForbidden:
@@ -200,7 +201,9 @@ export const sanityStoragePluginTranslations = {
       sanityUsageConfiguration:
         'Sprawdź konfigurację projektu Sanity i dotychczasowy token API na serwerze.',
       sanityUsageTimeout: 'Przekroczono czas oczekiwania na statystyki. Spróbuj ponownie.',
-      sanityUsageRateLimited: 'Za dużo żądań statystyk. Odczekaj chwilę i spróbuj ponownie.',
+      sanityUsageRateLimited: 'Payload ogranicza żądania statystyk. Odczekaj chwilę.',
+      sanityUsageSanityRateLimited:
+        'Sanity ogranicza żądania statystyk. Odczekaj przed ponowieniem.',
       sanityUsageUnavailable:
         'Statystyki Sanity są chwilowo niedostępne. Spróbuj ponownie później.',
       documentPreviewDownload: 'Pobierz',

@@ -373,6 +373,7 @@ export function applySanityStorageToAssetCollection(
 
     const existingList = nextCollection.admin?.components?.views?.list
     const galleryEnabled = collectionAdmin.gallery && !existingList?.Component
+    const usageToolbarEnabled = Boolean(usageAccess && !existingList?.Component)
     const existingEditComponents = nextCollection.admin?.components?.edit
     if (posterDraftHooks && userFieldNames.has(POSTER_DRAFT_FIELD)) {
       throw new Error(`payload-storage-sanity: reserved poster draft field conflicts on "${slug}"`)
@@ -399,13 +400,13 @@ export function applySanityStorageToAssetCollection(
         defaultColumns: nextCollection.admin?.defaultColumns ?? ['filename', 'id', 'updatedAt'],
         components: {
           ...nextCollection.admin?.components,
-          ...(galleryEnabled || usageAccess
+          ...(galleryEnabled || usageToolbarEnabled
             ? {
                 views: {
                   ...nextCollection.admin?.components?.views,
                   list: {
                     ...existingList,
-                    ...(usageAccess && {
+                    ...(usageToolbarEnabled && {
                       actions: [
                         ...(existingList?.actions ?? []),
                         {
@@ -414,16 +415,15 @@ export function applySanityStorageToAssetCollection(
                         },
                       ],
                     }),
-                    ...(galleryEnabled && {
-                      Component: {
-                        path: MEDIA_GALLERY_LIST_IMPORT,
-                        clientProps: {
-                          hasCustomDocumentLinks: Boolean(nextCollection.admin?.formatDocURL),
-                          mongo: ctx.mongo,
-                          ...(cdnBaseUrl ? { cdnBaseUrl } : {}),
-                        },
+                    Component: {
+                      path: MEDIA_GALLERY_LIST_IMPORT,
+                      clientProps: {
+                        gallery: galleryEnabled,
+                        hasCustomDocumentLinks: Boolean(nextCollection.admin?.formatDocURL),
+                        mongo: ctx.mongo,
+                        ...(cdnBaseUrl ? { cdnBaseUrl } : {}),
                       },
-                    }),
+                    },
                   },
                 },
               }

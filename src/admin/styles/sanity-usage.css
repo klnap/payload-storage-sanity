@@ -1,16 +1,16 @@
-.pss-sanity-usage__toolbar-action {
-  display: flex;
-  flex-shrink: 0;
-  order: 1;
-  position: relative;
-}
-
-.pss-sanity-usage__toolbar-action .pill {
+/* Payload exposes beforeActions. Its search bar lays the actions out as flex items. */
+.pss-sanity-usage__toolbar-action.pill {
   display: grid;
   place-items: center;
+  order: 1;
+  inline-size: calc(var(--base) * 1.2);
   block-size: calc(var(--base) * 1.2);
-  inline-size: calc(var(--base) * 1.4);
   padding: 0;
+}
+
+.search-bar__actions:has(> .pss-sanity-usage__toolbar-action)
+  > :is(.list-controls__toggle-sort, .list-controls__toggle-group-by, .list-controls__popup) {
+  order: 2;
 }
 
 .pss-sanity-usage__toolbar-action svg {
@@ -18,9 +18,11 @@
   inline-size: calc(var(--base) * 0.9);
 }
 
-.pss-sanity-usage__toolbar-action .tooltip {
-  inset-inline: auto 0;
-  transform: translateY(calc(var(--caret-size) * -1));
+/* Match Payload's small breakpoint before its viewport state hydrates. */
+@media (max-width: 768px) {
+  .pss-sanity-usage__toolbar-action.pill {
+    display: none;
+  }
 }
 
 .pss-sanity-usage__metrics {
@@ -28,7 +30,8 @@
   gap: calc(var(--base) * 1.5);
   list-style: none;
   margin-block: 0 calc(var(--base) * 1.5);
-  padding: 0;
+  padding: var(--base) 0 0;
+  border-block-start: 1px solid var(--theme-elevation-150);
 }
 
 .pss-sanity-usage__metrics li {
@@ -62,18 +65,35 @@
 }
 
 .pss-sanity-usage__metrics progress {
+  --pss-usage-fill: var(--theme-elevation-700);
+  appearance: none;
   display: block;
   inline-size: 100%;
-  block-size: calc(var(--base) * 0.3);
-  accent-color: var(--theme-elevation-650);
+  block-size: calc(var(--base) * 0.35);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--style-radius-s);
+  background: var(--theme-elevation-150);
+}
+
+.pss-sanity-usage__metrics progress::-webkit-progress-bar {
+  background: var(--theme-elevation-150);
+}
+
+.pss-sanity-usage__metrics progress::-webkit-progress-value {
+  background: var(--pss-usage-fill);
+}
+
+.pss-sanity-usage__metrics progress::-moz-progress-bar {
+  background: var(--pss-usage-fill);
 }
 
 .pss-sanity-usage__metrics [data-level="warning"] progress {
-  accent-color: var(--theme-warning-500);
+  --pss-usage-fill: var(--theme-warning-500);
 }
 
 .pss-sanity-usage__metrics [data-level="limit"] progress {
-  accent-color: var(--theme-error-500);
+  --pss-usage-fill: var(--theme-error-500);
 }
 
 .pss-sanity-usage__detail,

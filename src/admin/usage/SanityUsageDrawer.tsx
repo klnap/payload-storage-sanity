@@ -9,6 +9,7 @@ import {
   Pill,
   Spinner,
   Tooltip,
+  toast,
   useAuth,
   useConfig,
   useDrawerSlug,
@@ -17,8 +18,7 @@ import {
 } from '@payloadcms/ui'
 import { ExternalLinkIcon } from '@payloadcms/ui/icons/ExternalLink'
 import { RefreshIcon } from '@payloadcms/ui/icons/Refresh'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { payloadApiPath, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
@@ -30,7 +30,9 @@ import {
   SANITY_USAGE_METRICS,
   type SanityUsageErrorCode,
   type SanityUsageSnapshot,
+  sanityUsageRetryAfter,
 } from '@/core/sanityUsage'
+import { SanityUsageToolbarContext } from './SanityUsageToolbarSlot'
 import { storageQuota } from './storageQuota'
 import '../styles/sanity-usage.css'
 
@@ -41,6 +43,7 @@ const errors = {
   configuration: K.sanityUsageConfiguration,
   timeout: K.sanityUsageTimeout,
   rateLimited: K.sanityUsageRateLimited,
+  sanityRateLimited: K.sanityUsageSanityRateLimited,
   unavailable: K.sanityUsageUnavailable,
 } satisfies Record<SanityUsageErrorCode, string>
 
@@ -89,22 +92,21 @@ async function getError(response: Response): Promise<SanityUsageErrorCode> {
 }
 
 export function SanityUsageDrawer({
-  collectionSlug,
   projectId,
   userCollection,
   userId,
 }: {
-  collectionSlug: string
   projectId: string
   userCollection: string
   userId: string | number
 }) {
+  const inToolbar = useContext(SanityUsageToolbarContext)
   const { user } = useAuth()
-  if (!user || user.collection !== userCollection || user.id !== userId) return null
-  return <UsageDrawer collectionSlug={collectionSlug} projectId={projectId} />
+  if (!inToolbar || !user || user.collection !== userCollection || user.id !== userId) return null
+  return <UsageDrawer projectId={projectId} />
 }
 
-function UsageDrawer({ collectionSlug, projectId }: { collectionSlug: string; projectId: string }) {
+function UsageDrawer({ projectId }: { projectId: string }) {
   const { config } = useConfig()
   const { i18n, t } = useTranslation()
   const mt = (key: Parameters<typeof sanityStorageTranslate>[1], vars?: Record<string, string>) =>
@@ -113,96 +115,89 @@ function UsageDrawer({ collectionSlug, projectId }: { collectionSlug: string; pr
   const slug = useDrawerSlug(`pss-sanity-usage-${projectId}`)
   const open = Boolean(modalState[slug]?.isOpen)
   const endpoint = payloadApiPath(config.routes.api, SANITY_STORAGE_PATHS.usage)
-  const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
-  const [showTriggerTooltip, setShowTriggerTooltip] = useState(false)
   const [data, setData] = useState<SanityUsageSnapshot>()
   const [verified, setVerified] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<SanityUsageErrorCode>()
   const cache = useRef<{ data: SanityUsageSnapshot; receivedAt: number } | undefined>(undefined)
-  const failed = useRef(false)
+  const [retryAt, setRetryAt] = useState(0)
+  const retryDeadline = useRef(0)
   const request = useRef<AbortController | undefined>(undefined)
 
   useEffect(() => {
-    // Keep Payload's authorized list action, but mount its trigger after the native list controls.
-    const layout = document.querySelector('.template-default__wrap')
-    if (!layout) return
-    const selector = `.collection-list--${CSS.escape(collectionSlug)} .list-controls .search-bar__actions`
-    let toolbar: HTMLElement | null = null
-    const findToolbar = () => {
-      if (toolbar && layout.contains(toolbar)) return
-      const next =
-        Array.from(layout.querySelectorAll<HTMLElement>(selector)).find(
-          (element) => !element.closest('.drawer, .list-drawer, .doc-drawer')
-        ) ?? null
-      if (next === toolbar) return
-      toolbar = next
-      setToolbar(next)
-    }
-    findToolbar()
-    const observer = new MutationObserver(findToolbar)
-    observer.observe(layout, { childList: true, subtree: true })
-    return () => observer.disconnect()
-  }, [collectionSlug])
+    if (!retryAt) return
+    const timer = setTimeout(
+      () => setRetryAt(0),
+      Math.max(0, Math.min(2_147_483_647, retryAt - Date.now()))
+    )
+    return () => clearTimeout(timer)
+  }, [retryAt])
 
   const load = useCallback(
-    async (force = false) => {
-      if (request.current) return
+    async (force = false, snapshotVisible = false) => {
+      const waiting = Date.now() < retryDeadline.current
+      if (request.current || (force && waiting)) return
+
       const controller = new AbortController()
       request.current = controller
       const cached = cache.current
-      const cachedIsFresh =
-        !force &&
-        !failed.current &&
-        cached &&
-        Date.now() - cached.receivedAt < SANITY_USAGE_FRESH_MS
+      const cachedIsFresh = Boolean(
+        cached && Date.now() - cached.receivedAt < SANITY_USAGE_FRESH_MS
+      )
+      const active = () => !controller.signal.aborted && request.current === controller
+      let cacheVerified = force && snapshotVisible
 
       setLoading(true)
       const report = (code: SanityUsageErrorCode) => {
-        if (controller.signal.aborted || request.current !== controller) return
-        failed.current = true
+        if (!active()) return
         if (isAccessError(code)) {
           cache.current = undefined
           setData(undefined)
           setVerified(false)
+        } else if (cacheVerified) {
+          toast.error(sanityStorageTranslate(t as SanityStorageTranslateFn, errors[code]))
+          return
         }
         setError(code)
       }
-      try {
-        // Re-check the current Payload principal before revealing even a fresh local snapshot.
-        const response = await fetch(
-          cachedIsFresh || (!force && cached) ? `${endpoint}?check=access` : endpoint,
-          {
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]),
-            cache: 'no-store',
-            credentials: 'same-origin',
+      const fetchUsage = async (path: string) => {
+        const response = await fetch(path, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]),
+          cache: 'no-store',
+          credentials: 'same-origin',
+        })
+        if (!active()) return
+        if (!response.ok) {
+          const code = await getError(response)
+          if (!active()) return
+          if (response.status === 429) {
+            const seconds = sanityUsageRetryAfter(response.headers.get('Retry-After'))
+            retryDeadline.current = Date.now() + (seconds ?? 0) * 1000
+            setRetryAt(seconds ? retryDeadline.current : 0)
           }
-        )
-        if (controller.signal.aborted || request.current !== controller) return
-        if (!response.ok) return report(await getError(response))
-        if (cachedIsFresh && response.status === 204) {
-          setVerified(true)
-          setError(undefined)
+          report(code)
           return
         }
+        return response
+      }
 
-        let result = response
-        if (response.status === 204) {
-          setVerified(true)
-          result = await fetch(endpoint, {
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]),
-            cache: 'no-store',
-            credentials: 'same-origin',
-          })
-          if (!result.ok) return report(await getError(result))
+      try {
+        if (!force && (cached || waiting)) {
+          // Reauthorize the Payload principal before revealing the local snapshot.
+          if (!(await fetchUsage(`${endpoint}?check=access`))) return
+          cacheVerified = Boolean(cached)
+          setVerified(cacheVerified)
+          if (cachedIsFresh || waiting) return
         }
-        const snapshot: SanityUsageSnapshot = await result.json()
-        if (controller.signal.aborted || request.current !== controller) return
+
+        const response = await fetchUsage(endpoint)
+        if (!response) return
+        const snapshot: SanityUsageSnapshot = await response.json()
+        if (!active()) return
         if (snapshot.projectId !== projectId || !Array.isArray(snapshot.metrics)) {
           return report('unavailable')
         }
         cache.current = { data: snapshot, receivedAt: Date.now() }
-        failed.current = false
         setData(snapshot)
         setVerified(true)
         setError(undefined)
@@ -217,7 +212,7 @@ function UsageDrawer({ collectionSlug, projectId }: { collectionSlug: string; pr
         }
       }
     },
-    [endpoint, projectId]
+    [endpoint, projectId, t]
   )
 
   useEffect(() => {
@@ -262,44 +257,30 @@ function UsageDrawer({ collectionSlug, projectId }: { collectionSlug: string; pr
 
   return (
     <>
-      {canRetry &&
-        toolbar &&
-        createPortal(
-          <div
-            className='pss-sanity-usage__toolbar-action'
-            onBlur={() => setShowTriggerTooltip(false)}
-            onFocus={() => setShowTriggerTooltip(true)}
-            onPointerEnter={() => setShowTriggerTooltip(true)}
-            onPointerLeave={() => setShowTriggerTooltip(false)}
-          >
-            <Pill
-              aria-expanded={open}
-              aria-label={mt(K.sanityUsageTitle)}
-              onClick={() => {
-                setShowTriggerTooltip(false)
-                setVerified(false)
-                setError(undefined)
-                setLoading(true)
-                openModal(slug)
-              }}
-              pillStyle='light'
-              size='small'
-            >
-              <svg aria-hidden='true' fill='none' viewBox='0 0 24 24'>
-                <path
-                  d='M4 20h16M7 16v-4m5 4V8m5 8V4'
-                  stroke='currentColor'
-                  strokeLinecap='round'
-                  strokeWidth='1.8'
-                />
-              </svg>
-            </Pill>
-            <Tooltip alignCaret='right' show={showTriggerTooltip && !open} staticPositioning>
-              {mt(K.sanityUsageTitle)}
-            </Tooltip>
-          </div>,
-          toolbar
-        )}
+      <Pill
+        aria-expanded={open}
+        aria-label={mt(K.sanityUsageTitle)}
+        className='pss-sanity-usage__toolbar-action'
+        onClick={() => {
+          setVerified(false)
+          openModal(slug)
+        }}
+        pillStyle='light'
+        size='small'
+      >
+        <svg
+          aria-hidden='true'
+          fill='none'
+          stroke='currentColor'
+          strokeLinecap='round'
+          strokeLinejoin='round'
+          strokeWidth='1.8'
+          viewBox='0 0 24 24'
+        >
+          <path d='M4.6 18a9 9 0 1 1 14.8 0M12 14l4-4M7 14h.01M12 9h.01M17 14h.01' />
+          <circle cx='12' cy='14' r='1' />
+        </svg>
+      </Pill>
       <Drawer slug={slug} title={mt(K.sanityUsageDrawerTitle)}>
         {/* DrawerContentContainer supplies its own gutters below the native header. */}
         <Gutter left={false} right={false} negativeLeft negativeRight>
@@ -309,14 +290,7 @@ function UsageDrawer({ collectionSlug, projectId }: { collectionSlug: string; pr
                 <Spinner size='sm' />
               </div>
             )}
-            {error && (
-              <div role='alert'>
-                <Banner type={shown ? 'warning' : 'error'}>
-                  {shown && <p>{mt(K.sanityUsageStale)}</p>}
-                  {mt(errors[error])}
-                </Banner>
-              </div>
-            )}
+            {error && !shown && !loading && <Banner type='error'>{mt(errors[error])}</Banner>}
             {shown && (
               <ul className='pss-sanity-usage__metrics' aria-busy={loading}>
                 {SANITY_USAGE_METRICS.map((id, index) => {
@@ -387,15 +361,15 @@ function UsageDrawer({ collectionSlug, projectId }: { collectionSlug: string; pr
               <div className='pss-sanity-usage__footer-actions'>
                 <Button
                   buttonStyle='secondary'
-                  disabled={loading || !canRetry}
+                  disabled={loading || !canRetry || Boolean(retryAt)}
                   icon={<RefreshIcon />}
                   iconPosition='left'
                   margin={false}
-                  onClick={() => void load(true)}
+                  onClick={() => void load(true, Boolean(shown))}
                   size='small'
                   type='button'
                 >
-                  {mt(K.sanityUsageRefresh)}
+                  {mt(error && !shown ? K.sanityUsageRetry : K.sanityUsageRefresh)}
                 </Button>
                 <Button
                   buttonStyle='secondary'

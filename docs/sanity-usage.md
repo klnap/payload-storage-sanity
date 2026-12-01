@@ -2,7 +2,9 @@
 
 Sanity Usage adds an icon at the right end of the main collection toolbar.
 The icon opens a native Payload drawer in Justified, Grid and List views.
-The feature is enabled by default for upload collections managed by the plugin.
+The feature is enabled by default for managed upload collections using the
+standard list. Payload displays this toolbar slot at desktop widths. Existing
+custom list components retain ownership of their own toolbars.
 
 ## Access
 
@@ -58,7 +60,8 @@ admin: {
 The `'free'` and `'growth'` presets use the published base quotas from
 [Sanity pricing](https://www.sanity.io/pricing). For add-ons or custom plans,
 set the applicable amounts in bytes. Per-metric overrides take precedence
-over a preset and can also be used without one:
+over a preset and can also be used without one. The local Payload sandbox sets
+explicit 100 GB storage and bandwidth values as a standard-plan baseline.
 
 ```ts
 admin: {
@@ -79,13 +82,16 @@ warning when usage approaches or reaches the included amount.
 
 The first open loads data. On reopen, the endpoint rechecks Payload access
 before the drawer displays a cached snapshot. A successful snapshot younger
-than 60 seconds can be reused. Older snapshots and previous failures trigger
-a fetch. **Refresh** requests a new snapshot. The endpoint coalesces concurrent
-reads and applies a brief per-process cooldown. The closed drawer does not poll.
+than 60 seconds can be reused. Older snapshots can trigger a read when the
+drawer opens. **Refresh** requests fresh data. The endpoint coalesces concurrent
+reads and reuses a recent successful snapshot during a short cooldown. It reports
+local throttling separately from upstream Sanity rate limiting. The drawer
+respects `Retry-After` before allowing manual retry and does not poll.
 
-During refresh the drawer keeps the previous values visible. A failed refresh
-marks those values stale. Access denial clears them. The retrieval time and the
-per-metric timestamp reported by Sanity are separate.
+During refresh the drawer keeps the previous values and measurement time
+visible. A failed refresh with visible data shows one toast. If no data is
+available, the drawer shows an error and retry action. Access denial clears
+cached values.
 
 See the [Usage API](https://www.sanity.io/docs/http-reference/usage-api),
 [Projects API](https://www.sanity.io/docs/http-reference/projects-api) and

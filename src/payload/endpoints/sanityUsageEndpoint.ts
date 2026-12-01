@@ -13,6 +13,7 @@ const errorStatus: Record<SanityUsageErrorCode, number> = {
   configuration: 503,
   timeout: 504,
   rateLimited: 429,
+  sanityRateLimited: 429,
   unavailable: 502,
 }
 
@@ -35,6 +36,8 @@ export function createSanityUsageEndpoint(
     | { controller: AbortController; result: Promise<SanityUsageSnapshot>; waiters: number }
     | undefined
   let nextRequestAt = 0
+  let upstreamRetryAt = 0
+  let recent: SanityUsageSnapshot | undefined
 
   return {
     method: 'get',
@@ -49,12 +52,35 @@ export function createSanityUsageEndpoint(
       if (req.signal?.aborted) return new Response(null, { status: 499, headers })
       if (!pending) {
         const now = Date.now()
-        if (now < nextRequestAt)
+        if (now < upstreamRetryAt)
+          return failure('sanityRateLimited', Math.ceil((upstreamRetryAt - now) / 1000))
+        if (now < nextRequestAt) {
+          if (recent) return Response.json(recent, { headers })
           return failure('rateLimited', Math.ceil((nextRequestAt - now) / 1000))
-        nextRequestAt = now + MIN_REFRESH_MS
+        }
         const controller = new AbortController()
         const result = Promise.resolve()
           .then(() => read(controller.signal))
+          .then(
+            (data) => {
+              if (!controller.signal.aborted) {
+                recent = data
+                nextRequestAt = Date.now() + MIN_REFRESH_MS
+              }
+              return data
+            },
+            (error: unknown) => {
+              if (!controller.signal.aborted) {
+                recent = undefined
+                const now = Date.now()
+                nextRequestAt = now + MIN_REFRESH_MS
+                if (error instanceof SanityUsageReadError && error.code === 'sanityRateLimited') {
+                  upstreamRetryAt = Math.max(nextRequestAt, now + (error.retryAfter ?? 0) * 1000)
+                }
+              }
+              throw error
+            }
+          )
           .finally(() => {
             if (pending?.controller === controller) pending = undefined
           })
@@ -78,10 +104,10 @@ export function createSanityUsageEndpoint(
         if (code === 'timeout' || code === 'unavailable') {
           req.payload.logger.warn({ code, msg: 'Sanity Usage request failed' })
         }
-        const retryAfter = error instanceof SanityUsageReadError ? error.retryAfter : undefined
-        if (code === 'rateLimited' && retryAfter !== undefined) {
-          nextRequestAt = Math.max(nextRequestAt, Date.now() + retryAfter * 1000)
-        }
+        const retryAfter =
+          code === 'sanityRateLimited'
+            ? Math.max(0, Math.ceil((upstreamRetryAt - Date.now()) / 1000))
+            : undefined
         return failure(code, retryAfter)
       } finally {
         req.signal?.removeEventListener('abort', cancel)

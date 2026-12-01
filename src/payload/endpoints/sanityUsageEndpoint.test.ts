@@ -59,7 +59,7 @@ test('a policy error fails closed without leaking the failure', async () => {
   expect(read).not.toHaveBeenCalled()
 })
 
-test('coalesces reads, preserves other waiters when a request closes, then rate limits immediate refreshes', async () => {
+test('coalesces reads, preserves other waiters and reuses a recent success for immediate refreshes', async () => {
   const { promise, resolve } = Promise.withResolvers<SanityUsageSnapshot>()
   const read = mock((_signal: AbortSignal) => promise)
   const { handler } = createSanityUsageEndpoint(() => true, read)
@@ -73,9 +73,11 @@ test('coalesces reads, preserves other waiters when a request closes, then rate 
   expect(read.mock.calls[0]?.[0].aborted).toBe(false)
   resolve(usage)
   expect((await second).status).toBe(200)
-  const limited = await handler(req())
-  expect(limited.status).toBe(429)
-  expect(limited.headers.get('Retry-After')).toBeTruthy()
+  const recent = await handler(req())
+  expect(recent.status).toBe(200)
+  expect(await recent.json()).toEqual(usage)
+  expect((await handler(req({ user: null }))).status).toBe(401)
+  expect(read).toHaveBeenCalledTimes(1)
 })
 
 test('aborts the upstream request when its last caller closes', async () => {
@@ -99,13 +101,26 @@ test('aborts the upstream request when its last caller closes', async () => {
 
 test('maps upstream errors and honors an upstream Retry-After', async () => {
   const read = mock(async () => {
-    throw new SanityUsageReadError('rateLimited', 13)
+    throw new SanityUsageReadError('sanityRateLimited', 13)
   })
   const { handler } = createSanityUsageEndpoint(() => true, read)
   const first = await handler(req())
   expect(first.status).toBe(429)
-  expect(await first.json()).toEqual({ code: 'rateLimited' })
+  expect(await first.json()).toEqual({ code: 'sanityRateLimited' })
   expect(first.headers.get('Retry-After')).toBe('13')
   expect((await handler(req())).headers.get('Retry-After')).toBe('13')
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+test('identifies local throttling separately after a non-rate-limit error', async () => {
+  const read = mock(async () => {
+    throw new SanityUsageReadError('unavailable')
+  })
+  const { handler } = createSanityUsageEndpoint(() => true, read)
+  expect((await handler(req())).status).toBe(502)
+  const next = await handler(req())
+  expect(next.status).toBe(429)
+  expect(await next.json()).toEqual({ code: 'rateLimited' })
+  expect(next.headers.get('Retry-After')).toBeTruthy()
   expect(read).toHaveBeenCalledTimes(1)
 })

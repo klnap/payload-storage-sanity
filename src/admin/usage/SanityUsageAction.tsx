@@ -22,7 +22,6 @@ export async function SanityUsageAction({
   return (
     <SanityUsageDrawer
       key={JSON.stringify([collectionSlug, projectId, collection, id])}
-      collectionSlug={collectionSlug}
       projectId={projectId}
       userCollection={collection}
       userId={id}
