@@ -1,16 +1,17 @@
+export type { Asset, AudioAsset, FileAsset, ImageAsset, VideoAsset } from '@/consumers/assets'
 export type {
   SanityStorageCollectionOptions,
   SanityStorageLocalizedField,
   SanityStorageMode,
-  UploadTransport,
   SanityStorageUploadMaxSizeInput,
+  UploadTransport,
 } from '@/core/config'
+export type { PreviewSize } from '@/core/config/previewSize'
+export type { SanityStorageOptions } from '@/payload/plugin'
+export { sanityStorage } from '@/payload/plugin'
 export type {
   PopulateFn,
   PopulateOptions,
   PopulateSelect,
 } from '@/payload/populate'
 export { createPopulate, fullPopulate } from '@/payload/populate'
-export type { SanityStorageOptions } from '@/payload/plugin'
-export { sanityStorage } from '@/payload/plugin'
-export type { Asset, AudioAsset, FileAsset, ImageAsset, VideoAsset } from '@/consumers/assets'

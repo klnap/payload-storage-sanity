@@ -153,7 +153,10 @@ export type SanityStorageUploadConfig = {
 
 export type SanityStoragePluginOptions = {
   /** Default admin UX for all configured upload collections (overridable per collection). */
-  admin?: SanityStorageAdminOptions
+  admin?: SanityStorageAdminOptions & {
+    /** Default preview size for upload relationship fields. @default 'small' */
+    previewSize?: import('./previewSize').PreviewSize
+  }
   projectId: string
   dataset: string
   token?: string

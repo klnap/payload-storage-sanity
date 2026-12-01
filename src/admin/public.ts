@@ -1,6 +1,7 @@
+export { UploadFieldPreview } from './fields/UploadFieldPreview'
 export { GalleryList } from './gallery/gallery-list'
 export { SanityStorageStyles } from './SanityStorageStyles'
 export { AssetUpload } from './upload/AssetUpload'
-export { AssetPreviewFrame } from './upload/preview/AssetPreviewFrame'
 export { MediaUploadBusyShield } from './upload/AssetUploadBusyShield'
+export { AssetPreviewFrame } from './upload/preview/AssetPreviewFrame'
 export { MediaReferences } from './usage/AssetReferences'

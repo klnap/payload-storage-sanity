@@ -12,19 +12,21 @@ import {
   validateSanityStoragePluginOptions,
   warnSanityStorageConfig,
 } from '@/core/config'
+import { resolvePreviewSize } from '@/core/config/previewSize'
 import { mergeSanityStorageTranslations } from '@/core/i18n'
-import {
-  createSanityReconcileEndpoint,
-  createSanityWebhookEndpoint,
-  resolveSanitySyncConfig,
-} from '@/payload/sync'
 import { applySanityStorageToAssetCollection } from '@/payload/collection'
 import { getLocalizationLocales } from '@/payload/fields'
+import { applyUploadFieldPreviews } from '@/payload/fields/uploadFieldPreviews'
 import {
   applyMediaRelationshipReferenceHooks,
   applyRichTextReferenceHooks,
 } from '@/payload/lifecycle/reference'
 import { createSanityAdapter } from '@/payload/storage'
+import {
+  createSanityReconcileEndpoint,
+  createSanityWebhookEndpoint,
+  resolveSanitySyncConfig,
+} from '@/payload/sync'
 import {
   createSanityUploadTransportEndpoints,
   SANITY_UPLOAD_SESSION_COLLECTION,
@@ -102,6 +104,7 @@ function resolveCollections(
 
 export function sanityStorage(options: SanityStorageOptions): Plugin {
   validateSanityStoragePluginOptions(options)
+  const previewSize = resolvePreviewSize(options.admin?.previewSize, 'admin.previewSize')
 
   const {
     projectId,
@@ -446,6 +449,6 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
       nextConfig = applyPayloadUploadFileSizeLimit(nextConfig, maxUploadBytes)
     }
 
-    return nextConfig
+    return applyUploadFieldPreviews(nextConfig, configuredMediaSlugs, previewSize, cdnBaseUrl)
   }
 }

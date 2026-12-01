@@ -66,6 +66,31 @@ for any file type.
 previews. Compose media content as children and place optional controls in `startAction` and
 `endAction`; the shared frame keeps preview sizing and spacing consistent.
 
+## Previews in upload fields
+
+Upload fields that point to a Sanity media collection use Payload's native asset cards and
+selection controls. Image and video previews use the original aspect ratio. Videos show their
+poster when available and play inline, muted and looping, on hover. Audio and file cards keep
+their compact thumbnail. Existing custom Field components and `displayPreview: false` take precedence.
+
+Set a plugin-wide default with `sanityStorage({ /* credentials */, admin: { previewSize: 'medium' } })`.
+An upload field can override it, including in Globals, arrays, blocks, and `hasMany` fields:
+
+```ts
+{
+  name: 'heroAsset',
+  type: 'upload',
+  relationTo: 'media',
+  custom: { sanityStorage: { previewSize: { width: 480, height: 270 } } },
+}
+```
+
+Use `'small'` (150 × 100 px), `'medium'` (240 × 160 px), `'large'` (360 × 240 px), or an object
+with positive integer `width` and `height` in pixels. The field override wins over the plugin
+default, then the built-in `'small'` preset. Invalid values raise a configuration error. The
+preview box scales down when space is limited. Image and poster thumbnails use Sanity CDN
+transformations for display, without creating stored variants.
+
 ## Upload feedback
 
 While a save sends bytes to storage, the main content area becomes `inert` and `aria-busy`, so editors

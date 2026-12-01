@@ -10,6 +10,7 @@
       "PopulateFn",
       "PopulateOptions",
       "PopulateSelect",
+      "PreviewSize",
       "SanityStorageCollectionOptions",
       "SanityStorageLocalizedField",
       "SanityStorageMode",
@@ -27,7 +28,8 @@
       "GalleryList",
       "MediaReferences",
       "MediaUploadBusyShield",
-      "SanityStorageStyles"
+      "SanityStorageStyles",
+      "UploadFieldPreview"
     ],
     "types": []
   },

@@ -1,0 +1,110 @@
+.pss-upload-field-preview {
+  display: contents;
+}
+
+.pss-upload-field-preview > .upload .upload-relationship-details {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: calc(var(--base) / 2);
+
+  > .upload-relationship-details__imageAndDetails {
+    align-items: flex-start;
+  }
+
+  .upload-relationship-details__details {
+    margin: 0;
+  }
+
+  > .upload-relationship-details__actions {
+    display: contents;
+  }
+
+  .upload-relationship-details__edit {
+    grid-area: 1 / 2;
+  }
+
+  .upload-relationship-details__remove {
+    grid-area: 1 / 4;
+  }
+}
+
+.pss-upload-field-preview__slot {
+  position: relative;
+  flex: none;
+  order: -1;
+  inline-size: 40px;
+  max-inline-size: max(32px, calc(100cqi - 7rem));
+  aspect-ratio: 1;
+}
+
+.upload-field-card--size-small .pss-upload-field-preview__slot {
+  inline-size: 25px;
+}
+
+.pss-upload-field-preview__thumbnail {
+  --pss-upload-preview-padding: 0px;
+
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  overflow: hidden;
+  padding: var(--pss-upload-preview-padding);
+  border-radius: var(--style-radius-s);
+  background: var(--theme-elevation-100);
+
+  > .thumbnail {
+    display: grid;
+    inline-size: 100%;
+    block-size: 100%;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+  }
+
+  img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+  }
+
+  .thumbnail > svg {
+    inline-size: 100%;
+    max-inline-size: 40px;
+    max-block-size: 40px;
+    block-size: 100%;
+  }
+}
+
+.pss-upload-field-preview__thumbnail--visual {
+  --pss-upload-preview-padding: min(calc(var(--base) / 2), 8%);
+}
+
+.pss-upload-field-preview__video {
+  position: absolute;
+  inset: var(--pss-upload-preview-padding);
+  inline-size: calc(100% - 2 * var(--pss-upload-preview-padding));
+  block-size: calc(100% - 2 * var(--pss-upload-preview-padding));
+  background: var(--theme-elevation-100);
+  object-fit: contain;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pss-upload-field-preview__video[data-playing="true"] {
+  opacity: 1;
+}
+
+.pss-upload-field-preview__play {
+  position: absolute;
+  box-sizing: content-box;
+  inline-size: calc(var(--base) * 0.8);
+  block-size: calc(var(--base) * 0.8);
+  padding: calc(var(--base) / 4);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 48%);
+  color: #fff;
+  pointer-events: none;
+}

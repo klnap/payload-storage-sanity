@@ -46,6 +46,11 @@
       "declaration": "PopulateSelect"
     },
     {
+      "name": "PreviewSize",
+      "kind": "type",
+      "declaration": "PreviewSize"
+    },
+    {
       "name": "sanityStorage",
       "kind": "value",
       "declaration": "sanityStorage"
@@ -116,6 +121,11 @@
       "name": "SanityStorageStyles",
       "kind": "value",
       "declaration": "SanityStorageStyles"
+    },
+    {
+      "name": "UploadFieldPreview",
+      "kind": "value",
+      "declaration": "UploadFieldPreview"
     }
   ],
   "./client": [
