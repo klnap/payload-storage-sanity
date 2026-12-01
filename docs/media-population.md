@@ -128,3 +128,25 @@ The `localPopulate` default is `true` for the normalized preset and `false` for 
 explicit `populate` selection when a particular relation needs native fields. See
 [configuration and public API](./configuration.md#populate-behavior) and
 [frontend consumers](./consumers.md).
+
+
+## Explicit selection helpers
+
+Import `fullPopulate()` from the package root to build a native Payload field selection for
+a media slug. `createPopulate(defaults)` returns a reusable selection builder. Both accept
+`extend` for fields to select and `exclude` for field names or dot paths to omit from the
+selection. They return a selection object, and the request still follows Payload field access.
+
+```ts
+import { createPopulate, fullPopulate } from '@klnap/payload-storage-sanity'
+
+export const articlePopulate = { media: fullPopulate() }
+
+const buildGalleryPopulate = createPopulate({ extend: { caption: true } })
+export const galleryPopulate = {
+  media: buildGalleryPopulate({ exclude: ['thumbnailURL'] }),
+}
+```
+
+Pass one of these objects as the Payload query's `populate` option. Replace `media` with
+the slug of your upload collection.

@@ -61,7 +61,7 @@ The default preset normalizes eligible populated relationships only. Set `depth:
 
 ## Next.js images are broken or unoptimized
 
-Import `SanityImage` from `@klnap/payload-storage-sanity/consumers/next`. It uses a scoped Sanity loader by default. For a global loader, configure `images.loader` and `loaderFile` as shown in the [Consumers](../README.md#consumers) section. For mixed providers, keep the Sanity loader scoped to `SanityImage`; set its `cdnBaseUrl` prop when needed. A global loader affects every `next/image`; non-Sanity URLs pass through unchanged without Next.js's built-in optimization.
+Import `SanityImage` from `@klnap/payload-storage-sanity/consumers/next`. It uses a scoped Sanity loader by default. For a global loader, configure `images.loader` and `loaderFile` as shown in the [frontend integration guide](./consumers.md). For mixed providers, keep the Sanity loader scoped to `SanityImage`; set its `cdnBaseUrl` prop when needed. A global loader affects every `next/image`; non-Sanity URLs pass through unchanged without Next.js's built-in optimization.
 
 ## `assetMapping` does not resolve an image
 
@@ -73,4 +73,4 @@ When Payload proxies file delivery, it fetches only compatible Sanity CDN hosts.
 
 ## Raw Node.js import fails
 
-The root, `/consumers`, `/client`, and `/folders` entries import in plain Node.js ESM. `/consumers/next` needs Next.js installed, and `/admin` imports a stylesheet, so it needs Payload's bundler. See [module format](../README.md#compatibility).
+The root, `/consumers`, `/client`, and `/folders` entries import in plain Node.js ESM. `/consumers/next` needs Next.js installed, and `/admin` imports a stylesheet, so it needs Payload's bundler. See [module format](../README.md#requirements-and-limitations).

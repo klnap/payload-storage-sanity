@@ -1,31 +1,26 @@
-# Asset ownership, delivery, and lifecycle
+# Architecture and asset lifecycle
 
 This page explains which system owns what, how the two stay in step, and what a delete or crop does.
 For option names, see [configuration](./configuration.md). For error and locking behavior, see
 [failure semantics](./FAILURE_SEMANTICS.md).
 
-## Why Sanity stores the files
+## Ownership and data model
 
-Payload manages content, relationships, media records, and editorial workflows. Sanity provides managed
-asset storage and a global Asset CDN that serves files and on-demand image transformations.
-
-The plugin connects the two. Payload remains the media workspace. Sanity stores the bytes and delivers
-them. Sanity provides the CDN and image-transformation infrastructure; the plugin does not operate a
-separate CDN. Sanity's
-[Image API](https://www.sanity.io/docs/apis-and-sdks/image-urls) resizes, crops, and negotiates formats
-with `auto=format`. Its [Asset CDN](https://www.sanity.io/docs/apis-and-sdks/asset-cdn) caches the
-requested variants, so Payload does not need to store predefined sizes.
-
-## Ownership
-
-| Data | Owner |
+| Data or responsibility | Owner |
 |---|---|
-| Media document, title, alt text, folder, relationships | Payload |
-| Asset bytes and Sanity asset ID | Sanity |
-| Sanity asset details (`sanity.asset`) | Sanity is the source; Payload keeps a read-only snapshot |
-| Image transformations | Sanity Image API, requested by consumers |
+| Media document, editorial fields, relationships, and version history | Payload |
+| Filename, MIME type, size, dimensions, and shared focal coordinates | Native Payload upload fields |
+| Upstream asset details | Sanity. Payload keeps a snapshot in `sanity.asset`. |
+| Poster and frame time | Payload stores `poster.sanity.asset` and `poster.timestamp` on the owning video. |
+| File bytes and asset ID | Sanity Content Lake |
+| On-demand image variants | Sanity Image API and Asset CDN |
 
-Sanity Studio is not required. Uploads and folder assignment work without it.
+Browser preparation runs before upload. Payload handles authorization and persistence with
+the selected transport. Media consumers usually read a populated `Asset`, which exposes
+presentation data while omitting full Sanity snapshots. Snapshot reads in normal full-mode
+API access are restricted to users with Payload admin access. A trusted Local API call can
+override field access, so keep access overrides server-side.
+[Asset population](./media-population.md) · [Upload transports](./upload-transports.md)
 
 ## Access and CDN delivery
 
@@ -38,12 +33,6 @@ Sanity and bypass Payload's file-delivery proxy (`disablePayloadAccessControl: t
 `false` routes generated URLs through Payload. That does not make an exposed Sanity CDN URL private.
 
 Treat every uploaded file as publicly fetchable once its URL is known.
-
-## Frontend use
-
-Consumers read `Asset` values from populated responses. [Consumers](./consumers.md) covers the
-Next.js `SanityImage` component, custom CDN origins, and `buildSanityImageUrl()` for other frameworks.
-Consumers apply transformations; Payload stores no resized files.
 
 ## Synchronization
 
@@ -88,5 +77,11 @@ including drafts and historical versions; it does not inspect arbitrary URLs, Sa
 external systems.
 
 ## Security
+
+Payload applies collection and document access on plugin routes. Direct uploads bind tickets
+and receipts to a configured target, user, operation, and one-time claim. Sync accepts only
+signed events for the configured project and dataset. Reference protection and usage reporting
+respect their own access boundaries. A shared Sanity project uses project-wide usage metrics,
+so grant access to those statistics only to users entitled to see them.
 
 Report vulnerabilities through the [security policy](https://github.com/klnap/payload-storage-sanity/blob/main/SECURITY.md).

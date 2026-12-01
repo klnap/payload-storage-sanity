@@ -4,6 +4,8 @@
 Payload upload collections; it does not create media collections or replace their relationships.
 
 ```ts
+import { sanityStorage } from '@klnap/payload-storage-sanity'
+
 sanityStorage({
   projectId: process.env.SANITY_PROJECT_ID!,
   dataset: process.env.SANITY_DATASET!,
@@ -30,12 +32,14 @@ sanityStorage({
 
 ## Plugin options
 
+Import `sanityStorage` and `SanityStorageOptions` from the package root.
+
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `projectId` | required | Sanity project ID. |
 | `dataset` | required | Sanity dataset for uploaded assets. |
 | `token` | required in `full` mode | Server-side Sanity write token. |
-| `apiVersion` | package default | Sanity API version for client requests. |
+| `apiVersion` | `2026-01-01` | Sanity API version for client requests. |
 | `cdnBaseUrl` | Sanity CDN | Origin that serves Sanity assets in place of `cdn.sanity.io`, for example a proxy. Sanity URLs move to this origin; image transformations apply to image paths. |
 | `resolveFetch` | — | Custom Sanity client transport. |
 | `collections` | automatic discovery | Explicit upload collections to configure. |
@@ -44,104 +48,48 @@ sanityStorage({
 | `mode` | `'full'` | Cloud storage and field registration mode. |
 | `dedupeUploads` | `false` | Reject duplicate media creates by SHA-1. |
 | `preventDeleteWhenReferenced` | `true` | Protect referenced Payload media rows. |
-| `optimization.image` | 4096 px long edge in full mode | Browser preparation for new and replacement photos. Set `optimization: { image: false }` to keep full-resolution originals. [Image settings and limits](./media-admin.md#image-optimization). |
-| `optimization.video` | 1920 × 1080 bounds, 60 FPS in full mode | Browser preparation for new and replacement admin videos. Set `optimization: false` or `optimization: { video: false }` to keep originals. See [settings and limits](./media-admin.md#video-optimization). |
+| `optimization.image` | 4096 px long edge in full mode | Browser preparation for new and replacement photos. Set `optimization: { image: false }` to keep full-resolution originals. [Image settings and limits](./asset-optimization.md#images). |
+| `optimization.video` | 1920 × 1080 bounds, 60 FPS in full mode | Browser preparation for new and replacement admin videos. Set `optimization: false` or `optimization: { video: false }` to keep originals. See [settings and limits](./asset-optimization.md#video). |
 | `uploadMaxSize` | Payload default | Global maximum and optional media-type upload limits. |
 | `upload.transport` | internal Sanity upload | Optional direct-to-HTTP-transport upload using the versioned ticket protocol. |
 | `folders` | media-type defaults | Global logical folder paths; set `false` to disable assignment. |
 | `sync` | disabled | Sanity webhook and reconcile routes. |
 
-`mode: 'full'` uploads files to Sanity and registers the cloud-storage adapter. `fields-only` disables cloud storage and keeps Sanity fields and hooks. `off` disables cloud-storage registration; selected collections may still receive Sanity fields, hooks, and routes.
+`mode: 'full'` uploads files to Sanity and registers the cloud-storage adapter. `fields-only` disables cloud storage and keeps Sanity fields and hooks. `off` disables cloud-storage registration; selected collections may still receive Sanity fields, hooks, and routes. Automatic media
+preparation and external transports require `full` mode. Passing active settings for either
+outside `full` raises a configuration error.
 
 `token` is optional in the TypeScript contract for modes that do not upload. In the default `full` mode, startup validation requires a non-empty token. Keep it server-only.
 
-The `optimization` object accepts independent partial image and video settings. Omitting it or
-passing `{}` enables both defaults in full storage mode. Set any supplied limits directly:
-
-```ts
-optimization: {
-  image: { maxLongEdge: 5000 },
-  video: {
-    maxLongEdge: 2560,
-    maxShortEdge: 1440,
-    maxFrameRate: 60,
-  },
-},
-```
-
-The example raises the image and video bounds. The adaptive bitrate uses the actual output
-resolution and frame rate. Set `video.bitrate` in bits per second to choose a fixed target.
+Set partial image and video overrides directly under `optimization`. The two options are
+independent. Use a per-type `false` or `optimization: false` to disable automatic preparation.
+See [asset optimization](./asset-optimization.md) for examples and all accepted values.
 
 ## Plugin API routes
 
 These routes use Payload's default `/api` base. If the host sets `routes.api` to `/cms-api`, for
 example, the ticket URL becomes `/cms-api/sanity-storage/upload/tickets`.
 
-| Method | Path |
-| --- | --- |
-| `POST` | `/api/sanity-storage/upload/tickets` |
-| `POST` | `/api/sanity-storage/upload/claim` |
-| `POST` | `/api/sanity-storage/poster/{collection}/{id}` |
-| `GET` | `/api/sanity-storage/video/source/{collection}/{id}` |
-| `GET` | `/api/sanity-storage/usage/{collection}/{id}` |
-| `POST` | `/api/sanity-storage/sync/webhook` |
-| `POST` | `/api/sanity-storage/sync/reconcile` |
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/sanity-storage/upload/tickets` | Authorize a direct upload |
+| `POST` | `/api/sanity-storage/upload/claim` | Record a transport's claim |
+| `POST` | `/api/sanity-storage/poster/{collection}/{id}` | Save a poster for a video |
+| `GET` | `/api/sanity-storage/video/source/{collection}/{id}` | Read video bytes for the Admin editor |
+| `GET` | `/api/sanity-storage/usage` | Read project-wide storage and bandwidth |
+| `GET` | `/api/sanity-storage/usage/{collection}/{id}` | List references to a media record |
+| `POST` | `/api/sanity-storage/sync/webhook` | Receive signed Sanity events |
+| `POST` | `/api/sanity-storage/sync/reconcile` | Reconcile selected Payload records |
 
 Availability follows the existing upload, media, and sync configuration. Payload retains its native
 collection routes. The `sanity-storage` collection slug is reserved while plugin routes are enabled.
 
-**Breaking change for the upcoming pre-1.0 release.** Update direct callers and the URL configured
-in Sanity for incoming webhooks. Remove `sync.basePath`, `sync.webhook.path` and `sync.reconcile.path`.
-Upgrade the bundled Cloudflare Worker and Payload plugin together and request fresh tickets for
-uploads started before the upgrade. Existing custom transport `endpoint` URLs continue to work.
-Custom transports must post to the signed `claimEndpoint` from each ticket.
+For changes from earlier releases, see the [upgrade guide](./migrations/upgrade.md).
 
 ## HTTP upload transport
 
-The internal Sanity transport remains the default. Set `upload.transport` to opt supported admin uploads into direct HTTP transfer:
-
-```ts
-sanityStorage({
-  projectId: process.env.SANITY_PROJECT_ID!,
-  dataset: process.env.SANITY_DATASET!,
-  token: process.env.SANITY_API_TOKEN!,
-  upload: {
-    transport: {
-      endpoint: process.env.SANITY_UPLOAD_TRANSPORT_URL!,
-      maxSizeBytes: 50 * 1024 * 1024,
-      protocolVersion: 1,
-      secret: process.env.SANITY_UPLOAD_TRANSPORT_SECRET!,
-    },
-  },
-})
-```
-
-The transport URL must use HTTPS in production; localhost HTTP is allowed only outside production. The shared signing secret must contain at least 32 UTF-8 bytes and must remain server-side in Payload and the trusted transport. Configure `serverURL` as an HTTPS origin reachable by the transport. External transports require the verified PostgreSQL adapter and its transaction support; other database adapters fail during Payload initialization.
-
-The transport endpoint must allow browser `POST` requests from the Payload admin origin, including the `Authorization` and `Content-Type` headers. Handle the corresponding CORS preflight; never allow arbitrary origins with credentials.
-
-Protocol version 1 works as follows:
-
-1. The admin sends `POST` to `/api/sanity-storage/upload/tickets` with the collection, operation, replacement document ID when applicable, filename, MIME hint, and declared byte count. Payload authenticates the user, checks create/update access, applies size policy, and signs a five-minute ticket bound to the operation and configured Sanity project/dataset.
-2. The browser sends `POST` to the configured transport endpoint with `Authorization: Bearer <ticket>`, the file's `Content-Type`, and the raw file body.
-3. Before transferring bytes, the transport sends `POST` to the signed `claimEndpoint` from the ticket (`/api/sanity-storage/upload/claim` with the default API base) with the same bearer ticket. It may transfer only after Payload returns `201` and `{ "status": "claimed", "protocolVersion": 1 }`. A `409` response means the ticket was already claimed or finalized; the transport must not transfer bytes.
-4. The transport streams no more than the signed `maxSize`, verifies the actual byte count against the ticket, uploads only to its fixed Sanity target, and returns JSON `{ "receipt": "<signed-token>" }`. The receipt binds the Sanity asset ID and upload metadata to the ticket.
-5. Payload verifies the ticket and receipt, checks the durable claim, rechecks user and document authorization, fetches the asset from the configured Sanity project, and runs the shared metadata, folder, and Payload finalization lifecycle in the same database transaction.
-
-Ticket claims include the version, audience, claim endpoint, nonce, authenticated subject, collection, operation and optional document ID, project, dataset, filename, MIME hint, declared size, maximum size, issue time, and expiry. Receipt claims include the version, audience, nonce, project, dataset, Sanity asset `_id`, filename, MIME hint, actual size, and issue time. Use `verifySanityUploadTicket`, `signSanityUploadReceipt`, and the matching receipt/context verification helpers from the protocol subpath; do not implement alternate token parsing or signing.
-
-The claim endpoint returns `401` for missing, invalid, or expired tickets, `201` for the first durable claim, `409` for an existing claim or finalization, and `500` when the claim cannot be persisted. Ticket creation returns `403` when the user lacks access and `413` when the declared size exceeds policy. The protocol does not define a success fallback: failed external uploads must surface as errors.
-
-Custom HTTP transports implement this protocol; they do not provide Payload browser/server modules or import-map entries. The public `@klnap/payload-storage-sanity/upload-protocol` entry exports framework-independent Web Crypto helpers and protocol types. Cloudflare is a transport implementation of the same contract, not a privileged path.
-
-The transport's `maxSizeBytes` is a hard transfer ceiling. Payload also applies configured media-type limits when issuing tickets and rechecks Sanity's actual asset size before finalization. Transport failures never fall back silently to the internal upload. No release or publication is implied by enabling this option.
-
-Direct HTTP uploads cannot be transaction-locked against a separate Sanity deletion webhook because
-the transport creates the remote asset before Payload finalization. For this reason,
-`upload.transport` cannot be combined with `sync.onDeleted: 'delete'` when a webhook is configured.
-Use the default `onDeleted: 'mark'` policy, or keep the internal upload transport when Payload-row
-deletion on Sanity asset deletion is required. Internal uploads take a content-hash advisory lock
-only when this delete webhook behavior is active.
+See [upload transports](./upload-transports.md) for the default internal path, Cloudflare setup,
+and the signed custom HTTP contract.
 
 ## Collection selection
 
@@ -175,7 +123,9 @@ An explicitly enabled collection must have `upload` enabled. In `full` mode, an 
 | `disableLocalStorage` | `true` | Payload cloud-storage option; the plugin disables local file copies. |
 | `disablePayloadAccessControl` | `true` | Payload cloud-storage option; direct CDN URLs bypass Payload's file-delivery access-control proxy. |
 
-The plugin keeps native Payload upload settings such as crop, focal-point, MIME-type, and upload-limit options. It sets `upload.imageSizes` to `[]`: Payload does not generate derivative files for configured collections. Sanity's CDN supplies transformed image variants.
+The plugin keeps native settings such as crop, focal point, MIME type and upload limits. It
+disables Payload image derivatives for managed collections. See
+[image processing without Sharp](./architecture/sharp-free.md).
 
 Declare extra localized text fields per collection with `localizedFields`. Each entry requires a unique `name` and display `label`, and can set `required: true` to require a value in every configured Payload content locale. For example, `localizedFields: [{ name: 'caption', label: 'Caption' }, { name: 'credit', label: 'Credit' }]` creates groups shaped like `{ caption: { en: '…', pl: '…' } }`. This requires `localization.locales`; configured field names must not already exist in the collection or be plugin-managed names. These are Payload metadata fields and do not modify Sanity asset metadata. Locale inputs use the full editor width. Full-width dividers separate the built-in alt group and each generated localized field group. Existing fields are never silently converted.
 
@@ -249,10 +199,16 @@ The webhook verifies an HMAC over the raw request body and requires the payload 
 
 Do not use a wildcard-dataset webhook for multiple projects or datasets with this endpoint. Sanity may retry webhooks; handlers must remain idempotent. Sync never deletes remote assets.
 
-## Sanity Usage
+## Global admin settings
+
+`admin.previewSize` defaults to `'small'`. It takes `'small'`, `'medium'`, `'large'` or pixel
+dimensions, and an individual upload field can override it. The global gallery, upload busy
+shield, title and video player settings use the defaults in [collection options](#collection-options).
 
 The project usage drawer is enabled by default for users with the required Payload permissions.
-See [Sanity Usage](./sanity-usage.md) for setup, metrics and token permissions.
+Set `admin.usage: false` to disable it, or use `admin.usage: { access, plan, quotas }` to configure
+permission and capacity reporting. See [Sanity Usage](./sanity-usage.md) for supported keys,
+metrics and token permissions.
 
 ## Admin styles
 
@@ -263,16 +219,21 @@ host build configuration. Regenerate the Payload import map after upgrading. The
 
 ## Public package entries
 
-- `@klnap/payload-storage-sanity`: Payload storage plugin, configuration types, and populate helpers.
+- `@klnap/payload-storage-sanity`: `sanityStorage`, configuration and asset types, plus
+  [`createPopulate` and `fullPopulate`](./media-population.md#explicit-selection-helpers).
 - `@klnap/payload-storage-sanity/consumers`: `Asset`, `ImageAsset`, `VideoAsset`, `AudioAsset`, `FileAsset`, and framework-independent image and video URL builders.
 - `@klnap/payload-storage-sanity/consumers/next`: `SanityImage`, `SanityVideo`, image component factory, and scoped image-loader helpers.
 - `@klnap/payload-storage-sanity/consumers/next/loader`: default loader required by Next.js `images.loaderFile`.
-- `@klnap/payload-storage-sanity/client`: `createSanityClient` for callers building URLs from bare Sanity asset references.
+- `@klnap/payload-storage-sanity/client`: `createSanityClient`, `SanityClientConfig`, and
+  `SANITY_IMAGE_METADATA_EXTRACT`, the metadata extraction keys used for image uploads.
+  Use the client when building URLs from bare Sanity references.
 - `@klnap/payload-storage-sanity/folders`: folder assignment for assets uploaded outside the Payload adapter.
 - `@klnap/payload-storage-sanity/admin`: admin components and styles referenced by Payload's import map. Consumed through Payload's bundler, not imported directly from Node.js.
 - `@klnap/payload-storage-sanity/admin/video`: optional `next-video` admin preview integration.
 - `@klnap/payload-storage-sanity/upload-protocol`: ticket and receipt helpers for custom transports.
 - `@klnap/payload-storage-sanity/cloudflare-transport`: Payload-side Cloudflare transport configuration.
 - `@klnap/payload-storage-sanity/cloudflare`: Cloudflare Worker handler.
+- `@klnap/payload-storage-sanity/styles/admin.css`: Optional explicit stylesheet import for custom admin integrations.
+- `payload-storage-sanity`: CLI for scaffolding and updating a Cloudflare transport project. See the [Worker guide](./cloudflare-upload-transport.md).
 
 Internal lifecycle, metadata, folder-assignment, and synchronization functions are not public APIs.

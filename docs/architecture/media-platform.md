@@ -1,7 +1,8 @@
 # Media platform architecture
 
-Status: implementation specification for the media-platform initiative. The
-implementation tracker records shipped, verified, blocked, and pending work.
+Historical design specification for the media-platform initiative. For current
+integration behavior, see [architecture and asset lifecycle](../asset-lifecycle.md)
+and [configuration](../configuration.md).
 
 ## Implementation order
 
@@ -139,14 +140,14 @@ processing is dynamically isolated in a dedicated Mediabunny/WebCodecs worker.
 Apply Changes prepares physical crops. Save prepares new and replacement video uploads using the
 default 1920 × 1080 bounds and adaptive bitrate in full mode, or the policy configured by the developer. Explicit opt-out
 keeps ordinary upload bytes. Preparation leaves existing documents alone during poster, focal-point
-and metadata edits. See [video configuration](../media-admin.md#video-optimization).
+and metadata edits. See [video configuration](../asset-optimization.md#video).
 
 Save also prepares newly selected JPEG, PNG and WebP images within the default 4096-pixel long edge
 when their dimensions require it. The image worker shares the browser crop renderer, validates the
 metadata before decoding, and combines a newly selected image's crop and resize in one encode.
 Playground and production use the same defaults from the plugin configuration resolver. The admin
 passes the resulting file through the normal upload and finalization lifecycle for every transport.
-[Image metadata and resource limits](../media-admin.md#image-optimization)
+[Image metadata and resource limits](../asset-optimization.md#images)
 
 The worker supports local files and trusted Sanity CDN URLs through range reads, subject
 to CORS, browser codec support, and the documented source/duration/output
@@ -296,9 +297,9 @@ import { cloudflareTransport } from '@klnap/payload-storage-sanity/cloudflare-tr
 import { sanityStorage } from '@klnap/payload-storage-sanity'
 
 sanityStorage({
-  projectId,
-  dataset,
-  token,
+  projectId: process.env.SANITY_PROJECT_ID!,
+  dataset: process.env.SANITY_DATASET!,
+  token: process.env.SANITY_API_TOKEN!,
   upload: {
     transport: cloudflareTransport({
       workerUrl: process.env.SANITY_UPLOAD_WORKER_URL!,

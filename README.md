@@ -1,132 +1,121 @@
 # @klnap/payload-storage-sanity
 
-Use Sanity for asset storage and its CDN while Payload remains the CMS for upload records, access control, relationships, and editorial workflows. Sanity Studio is not required.
+A media plugin for Payload CMS that stores assets in Sanity Content Lake, adds media editing to
+Payload Admin, and provides frontend helpers for delivery through Sanity's CDN.
 
-## Storage
+## Why use it?
 
-The plugin connects Payload upload collections to Sanity's Asset API. Payload owns each `Asset` document and its title, alt text, relationships, drafts, versions, and permissions. Sanity stores the file bytes and serves the assets through its CDN. Image resizing and format delivery use Sanity's Image API; video, audio, and other files are delivered as stored.
+Keep your media records, permissions, relationships, and editorial workflow in Payload. Use Sanity
+for managed asset storage and on-demand image delivery. Editors can prepare and preview media in
+the same admin they use for content. Sanity Studio is optional.
 
-```bash
+## Installation
+
+In an existing Payload app:
+
+```sh
 npm install @klnap/payload-storage-sanity
 ```
 
+This documentation describes the current source, including changes planned for 0.4.0. If you use
+an earlier release, read the documentation at its Git tag. For existing 0.3.x installations, see
+the [upgrade guide](./docs/migrations/upgrade.md).
+
+## Quick start
+
+Create a Sanity project and dataset, then set `SANITY_PROJECT_ID`, `SANITY_DATASET`, and
+`SANITY_API_TOKEN` in the Payload server environment. The token must have write access to the
+target dataset. Add the plugin to your existing Payload config. This example explicitly selects
+an existing upload-enabled collection named `media`.
+
 ```ts
 import { sanityStorage } from '@klnap/payload-storage-sanity'
-import { buildConfig } from 'payload'
 
-export default buildConfig({
-  plugins: [
-    sanityStorage({
-      projectId: process.env.SANITY_PROJECT_ID!,
-      dataset: process.env.SANITY_DATASET!,
-      token: process.env.SANITY_API_TOKEN!,
-    }),
-  ],
+export const mediaStorage = sanityStorage({
+  projectId: process.env.SANITY_PROJECT_ID!,
+  dataset: process.env.SANITY_DATASET!,
+  token: process.env.SANITY_API_TOKEN!,
+  collections: { media: true },
 })
 ```
 
-The internal Sanity upload transport is the default. The plugin classifies new uploads as images,
-videos, audio, or files and assigns them to configurable Sanity folders. Configure `collections`
-to select upload collections or override folder paths. [Storage](./docs/storage.md)
+Add `mediaStorage` to the config's `plugins` array. If the collection does not yet exist, add
+`{ slug: 'media', upload: true, fields: [] }` to your collections. Apply the schema changes with
+your Payload database workflow, then regenerate the admin import map and types from the app:
 
-Sanity dataset asset URLs are public, including assets in private datasets. Payload access rules protect Payload records but cannot make a known Sanity CDN URL private. See [asset ownership and delivery](./docs/asset-lifecycle.md#access-and-cdn-delivery) before storing sensitive files.
-
-## Optional upload transports
-
-Cloudflare and custom HTTP transports are optional ways to move browser upload bytes. Payload still authorizes and finalizes each upload, and the internal transport remains the default.
-
-- [Cloudflare Worker transport](./docs/cloudflare-upload-transport.md)
-- [Provider-independent HTTP upload protocol](./docs/configuration.md#http-upload-transport)
-
-## Plugin API routes
-
-Plugin endpoints use `/api/sanity-storage/` with Payload's default API base. If you configure
-`routes.api`, the namespace follows that base. See the [endpoint list and upgrade notes](./docs/configuration.md#plugin-api-routes).
-
-## Enhanced Media Management
-
-The Payload admin offers justified, grid, and native list layouts, plus an enhanced Media Detail view
-for images, video, audio, and files. The plugin registers its plain CSS automatically through
-Payload's import map. Editors can use localized alt text and add localized captions or credits in
-the collection configuration. Video and its poster share one focal point.
-
-- **Images:** new admin uploads fit within 4096 px on the long edge by default. Images within the limit retain their original bytes. Sanity delivers the resized and format-negotiated variants requested by the frontend. Set `optimization: { image: false }` to keep full-resolution originals. [Image preparation and supported formats](./docs/media-admin.md#image-optimization)
-- **Video:** the saved video remains a Sanity file asset. Editors can select a poster frame and save it with the document. Apply Changes prepares physical crops in a browser worker with WebCodecs. New admin video uploads fit within 1920 × 1080 in either orientation at up to 60 FPS by default. Set `optimization: { video: false }` to upload originals. Save uses the configured upload transport. [Configuration and codec limits](./docs/media-admin.md#video-optimization)
-- **Documents** preview PDF in the browser's native viewer, TXT, JSON, XML and Markdown as text, and CSV as a table. Other formats retain file details and download. Audio uses its existing native player.
-- **Editorial data:** Payload stores its native upload fields and editorial values. Sanity snapshots remain under `sanity.asset` and `poster.sanity.asset`. [Asset population](./docs/media-population.md)
-- **Sanity Usage** adds a project-wide usage drawer to the collection toolbar. It uses the existing server-side Sanity token and native Payload permissions. [Setup and API coverage](./docs/sanity-usage.md)
-- **References and deletion:** the default deletion guard checks supported Payload references, including drafts and historical versions. Deleting a Payload record never deletes its Sanity asset.
-
-See the [Media admin guide](./docs/media-admin.md) for editor behavior, crop limits, poster workflow, and recovery details. See [failure semantics](./docs/FAILURE_SEMANTICS.md) for cross-system write and rollback behavior.
-
-## Lifecycle and synchronization
-
-Payload owns draft and version history. The plugin preserves the recorded asset, poster, and focal
-point during supported version restores. Optional Sanity webhooks and reconcile endpoints can
-refresh availability and handle upstream deletions. [Asset lifecycle](./docs/asset-lifecycle.md) · [Synchronization](./docs/configuration.md#synchronization)
-
-## Consumers
-
-The package exports framework-independent URL helpers from `/consumers` and typed `Asset`, `ImageAsset`, `VideoAsset`, `AudioAsset`, and `FileAsset` shapes. The populated relationship's `mimeType` is the format source; consumers do not need a separate `type` property.
-
-### Next.js
-
-Import `SanityImage` and `SanityVideo` from `/consumers/next`. Both accept a populated `Asset`. `SanityImage` uses the Sanity CDN loader and can render inline or as a background; `SanityVideo` uses the original file URL and native browser playback.
-
-```tsx
-import { type Asset, SanityImage, SanityVideo } from '@klnap/payload-storage-sanity/consumers/next'
-
-export function ArticleMedia({ image, video }: { image: Asset; video: Asset }) {
-  return (
-    <>
-      <SanityImage asset={image} sizes='100vw' />
-      <div style={{ position: 'relative', aspectRatio: '16 / 9' }}>
-        <SanityImage asset={image} fill sizes='100vw' />
-      </div>
-      <SanityVideo asset={video} controls playsInline preload='metadata' />
-    </>
-  )
-}
+```sh
+npx payload generate:importmap
+npx payload generate:types
 ```
 
-For a custom CDN origin, set `cdnBaseUrl` on the component or create a scoped loader with `createSanityImageLoader`. The video component does not add image transformations to file URLs. Sanity file assets do not provide adaptive streaming, and playback depends on the browser's codec support. See [Next.js and other consumers](./docs/consumers.md).
+Upload a file through the **Media** collection to get started. The default internal transport
+requires only the Payload app and Sanity.
 
-### Other frameworks
+**Delivery access.** Treat dataset asset URLs as public, including assets in private datasets.
+Payload access rules protect media records. Anyone who knows a direct Sanity CDN URL can fetch
+the file. [Asset delivery and access](./docs/asset-lifecycle.md#access-and-cdn-delivery)
 
-Use `buildSanityImageUrl()` and `buildSanityVideoUrl()` from `/consumers` to resolve supported asset URLs without the React components. `buildSanityImageUrl()` adds Sanity image transformations; `buildSanityVideoUrl()` returns the original video URL.
+## Media management
 
-## Examples
+Browse justified, grid, or list layouts. Use Payload's upload and selection controls, edit images
+and videos, set focal points, and select a video poster frame. The detail view also previews audio
+and supported documents, shows references, and exposes configured localized editorial fields.
+**Apply Changes** stages crop, focal point, and poster edits. **Save** persists them.
+[Media management guide](./docs/media-admin.md)
 
-- [Payload sandbox](./examples/payload-sandbox): manual integration with PostgreSQL and a disposable Sanity dataset.
-- [Next.js consumer](./examples/next-consumer): reads the Payload **Frontend Playground** global and previews its selected image and video as regular media and backgrounds. Run `bun run dev` from the package root or `examples/payload-sandbox` to start the sandbox and consumer apps.
+## Asset optimization
+
+In full storage mode, new and replacement Admin uploads use up to 4096 px on the long edge for
+images and Full HD bounds at up to 60 FPS for video. Compliant files retain their original bytes.
+Processing runs in the browser. Configure the limits or opt out per type or globally.
+[Defaults and format support](./docs/asset-optimization.md)
+
+## Upload transports
+
+Internal uploads send bytes through Payload. The optional Cloudflare Worker sends browser upload
+bytes directly to Sanity while Payload still authorizes and finalizes the save. You can also
+implement the HTTP transport protocol on your own infrastructure.
+[Choose a transport](./docs/upload-transports.md)
+
+## Frontend integration
+
+Use `SanityImage` and `SanityVideo` with populated `Asset` values in Next.js, or use the standalone
+URL builders in another framework. Sanity delivers image variants on demand and serves ordinary
+video files at their stored bitrate. [Frontend integration](./docs/consumers.md)
 
 ## Documentation
 
-- [PostgreSQL upgrade for existing installations](./docs/migrations/postgres-upgrade.md)
-- [Configuration and public API](./docs/configuration.md)
-- [Storage](./docs/storage.md)
-- [Media admin UI](./docs/media-admin.md)
-- [Asset population shape](./docs/media-population.md)
-- [Consumers](./docs/consumers.md)
-- [References and deletion guard](./docs/references.md)
-- [Asset lifecycle and public CDN access](./docs/asset-lifecycle.md)
-- [Failure semantics](./docs/FAILURE_SEMANTICS.md)
-- [Cloudflare upload transport](./docs/cloudflare-upload-transport.md)
-- [Troubleshooting](./docs/TROUBLESHOOTING.md)
-- [Security policy](https://github.com/klnap/payload-storage-sanity/blob/main/SECURITY.md)
+| Guide | Covers |
+| --- | --- |
+| [Configuration and public API](./docs/configuration.md) | Collections, upload limits, folders, endpoint paths, and exports |
+| [Media management](./docs/media-admin.md) | Gallery, upload previews, editing, references, and Storage Usage |
+| [Asset optimization](./docs/asset-optimization.md) | Browser processing, defaults, overrides, and codec limits |
+| [Upload transports](./docs/upload-transports.md) | Internal, Cloudflare, and custom uploads |
+| [Frontend integration](./docs/consumers.md) | Components, URL helpers, and mixed media examples |
+| [Architecture and lifecycle](./docs/asset-lifecycle.md) | Data ownership, delivery access, synchronization, and failure boundaries |
+| [Image processing without Sharp](./docs/architecture/sharp-free.md) | Browser, CDN, Payload, and runtime responsibilities |
+| [Upgrading](./docs/migrations/upgrade.md) | Application changes, PostgreSQL migration, and rollback |
+| [Troubleshooting](./docs/TROUBLESHOOTING.md) | Uploads, synchronization, and recovery |
 
-## Compatibility
+## Requirements and limitations
 
-| Dependency                                            | Supported version                       |
-| ----------------------------------------------------- | --------------------------------------- |
-| Payload, `@payloadcms/ui`, `@payloadcms/translations` | `>=3.94.1 <4`                           |
-| React and React DOM                                   | `^19.3.1`                               |
-| `@sanity/client`                                      | `>=6 <9`                                |
-| Next.js consumer (optional)                           | `>=16.4.5 <17`                          |
-| Node.js                                               | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` |
+| Dependency | Package range |
+| --- | --- |
+| Payload, `@payloadcms/ui`, `@payloadcms/translations` | `>=3.94.1 <4` |
+| React and React DOM | `^19.3.1` |
+| `@sanity/client` | `>=6 <9` |
+| Next.js consumer (optional) | `>=16.4.5 <17` |
+| Node.js | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` |
 
-The package is ESM only. The root, `/consumers`, `/client`, and `/folders` entries work in plain Node.js ESM. `/consumers/next` requires Next.js, and `/admin` requires Payload's bundler because it imports CSS. See [Configuration](./docs/configuration.md) for optional peers and setup details.
+The package is ESM. External HTTP transports require Payload's PostgreSQL adapter with transaction
+support. Saving video posters also requires PostgreSQL transaction locks. Browser processing
+depends on format, codec, and device support. REST and Local API
+uploads use the supplied file. Sanity and your hosting provider impose their own request limits.
+[Upload limits](./docs/upload-transports.md#limits)
 
-## License
+## Development
 
-[MIT](./LICENSE)
+The repository includes a Payload sandbox and a Next.js consumer example. Run `bun run dev` from
+a source checkout after completing its setup. [Contributing and local checks](./CONTRIBUTING.md)
+
+[MIT License](./LICENSE)

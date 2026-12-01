@@ -26,8 +26,11 @@ and local Wrangler state are gitignored.
 The local directory defaults to `workers/payload-sanity-storage`. Use
 `--dir <path>` to choose another location inside the app. Use `--name <name>`
 to override the Cloudflare resource name derived from the app package name.
-The two settings are independent. Repeat init preserves existing files and
-configuration. It refuses to overwrite an unrelated project.
+The two settings are independent. For multiple apps, choose distinct base names such as
+`shop-cms-uploads` and `portfolio-cms-uploads`. The default environments append
+`-staging` and `-production`. Keep each resulting name within 63 characters and
+unique in the Cloudflare account. Repeat init preserves existing files and configuration
+and refuses to overwrite an unrelated project.
 
 Add `cloudflareTransport()` to your storage plugin configuration. Use
 Payload's existing secret and database connection and set the app's public
@@ -111,8 +114,10 @@ The generated dev command enables local HTTP for loopback only.
 
 Use dedicated Sanity robot tokens for the Worker and Payload in deployed
 environments. Keep tokens and the signing secret in runtime secrets or
-private environment files. The Worker imports no secrets manager SDK.
-[Sanity robot tokens](https://www.sanity.io/docs/content-lake/http-auth#robot-tokens).
+private environment files. Give each service the permissions it needs for its own operations.
+Infisical can provision runtime secrets without a Worker SDK.
+[Sanity robot tokens](https://www.sanity.io/docs/content-lake/http-auth#robot-tokens) ·
+[Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 ## Deployment
 
@@ -321,13 +326,9 @@ The Worker runtime still recognizes the original `SANITY_TOKEN` and
 
 ## Limits and troubleshooting
 
-- The transport defaults to **50 MiB** and supports up to **100 MB**
-  (100,000,000 bytes), subject to Sanity and Cloudflare limits. Set
-  `maxSizeBytes` on `cloudflareTransport()` in Payload if you need to change
-  its transfer ceiling. Payload signs and applies its configured media limits.
-  Cloudflare's Free plan also limits request count and CPU time.
-  [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) ·
-  [Sanity Content Lake limits](https://www.sanity.io/docs/content-lake/technical-limits).
+- Set `maxSizeBytes` on `cloudflareTransport()` in Payload to lower or raise
+  the default transfer ceiling within the supported range. Payload also
+  applies the collection's media limits. [Transport and service limits](./upload-transports.md#limits)
 - The large file goes from the browser to the Worker, bypassing the hosting
   provider's Payload request body limit. The regular REST and Local API upload
   paths still use Payload, as do certain server-side editor tasks. The admin

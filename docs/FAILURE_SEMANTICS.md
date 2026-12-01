@@ -39,8 +39,10 @@ document and source video asset. A stale poster request fails if the video has c
 so drafts, versions, access control, and normal document persistence still apply. A failed document
 write does not replace the active poster metadata.
 
-The configured transport moves the confirmed poster bytes using the poster-specific v2 operation. The
-core plugin owns authorization, claims, asset validation, and persistence. Replaced or unreferenced
+The built-in Admin submits a bounded poster draft with the document. Payload rechecks the
+binding and uploads the poster during the save. The external ticket protocol also has a
+poster-specific v2 operation for direct transfer through a compatible transport. The plugin
+owns authorization, asset validation, and persistence on both paths. Replaced or unreferenced
 technical posters are retained: Sanity can deduplicate assets and Payload cannot fence external Sanity
 references across the Payload transaction. There is no automatic remote asset deletion.
 
