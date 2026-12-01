@@ -1,11 +1,12 @@
 import { createPhysicallyCroppedImage, remapFocalPointToCrop } from '../physicalImageCrop'
-import { createPosterDraft } from './preparePosterDraft'
 import { cropVideoFile, type VideoCropProgress, type VideoCropRect } from '../videoCrop'
+import { createPosterDraft } from './preparePosterDraft'
 
 export async function prepareCroppedVideo({
   source,
   filename,
   rect,
+  compress,
   sourceWidth,
   sourceHeight,
   frame,
@@ -16,6 +17,7 @@ export async function prepareCroppedVideo({
   source: File | { url: string }
   filename?: string
   rect: VideoCropRect
+  compress?: boolean
   sourceWidth: number
   sourceHeight: number
   frame: { blob: Blob; timestamp: number }
@@ -23,7 +25,14 @@ export async function prepareCroppedVideo({
   signal: AbortSignal
   onProgress: (progress: VideoCropProgress) => void
 }) {
-  const processed = await cropVideoFile({ source, filename, crop: rect, signal, onProgress })
+  const processed = await cropVideoFile({
+    source,
+    filename,
+    crop: rect,
+    compress,
+    signal,
+    onProgress,
+  })
   const pixelCrop = {
     unit: 'px' as const,
     x: processed.crop.left,

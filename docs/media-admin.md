@@ -143,6 +143,21 @@ Cropping does not delete the uncropped asset or revoke its URL. Video crop also 
 the same selected frame and crop rectangle, remaps the shared focal point into the new coordinates,
 and stages both outputs for the normal Payload save flow. See [asset lifecycle](./asset-lifecycle.md).
 
+### Optional video compression
+
+In the video editor, enable **Compress video** to target up to 25 MiB and a
+1920-pixel longest edge. Smaller frames are never enlarged. Cropping and
+compression run in one browser Worker conversion. Compatible AAC audio is
+copied, and other audio must be decodable and encodable as AAC. Output remains
+MP4/H.264. The size estimate reserves space for audio and container overhead.
+The Worker checks the actual file against the limit and preserves the original
+if it cannot meet the target. Deselect compression to save without it.
+
+Files already within both bounds skip compression. Video capability depends
+on the file, browser, device and codec configuration. A browser that cannot
+capture an automatic first-frame poster can still submit the original video.
+Playback support depends on the viewer's device.
+
 ## Focal point
 
 Focal point is non-destructive. Editors set it in Payload's focal-point control. It is stored in `focalX`

@@ -1,7 +1,7 @@
 import {
   ALL_FORMATS,
+  AppendOnlyStreamTarget,
   BlobSource,
-  BufferTarget,
   Conversion,
   canEncodeAudio,
   canEncodeVideo,
@@ -13,12 +13,18 @@ import {
   UrlSource,
 } from 'mediabunny'
 import { isVideoSourcePath } from '@/core/endpointPaths'
+import {
+  VIDEO_COMPRESSION_MAX_BYTES,
+  videoCompressionBitrate,
+  videoCompressionDimensions,
+} from './videoCompression'
 import { normalizeVideoCrop } from './videoCropGeometry'
 
 type RequestMessage = {
   id: number
   source: { type: 'file'; file: File } | { type: 'url'; url: string }
   crop: { left: number; top: number; width: number; height: number }
+  compress?: boolean
   maxOutputBytes?: number
 }
 
@@ -52,12 +58,26 @@ async function process(message: RequestMessage): Promise<void> {
       if ((url.protocol !== 'https:' && !sameOriginVideoRoute) || url.username || url.password) {
         throw new Error('Only HTTPS video sources or the local video route can be processed.')
       }
-      source = new UrlSource(url, { maxCacheSize: 32 * 1024 * 1024, parallelism: 2 })
+      source = new UrlSource(url, {
+        maxCacheSize: 32 * 1024 * 1024,
+        parallelism: 2,
+        getRetryDelay: (attempt) => (attempt <= 2 ? attempt : null),
+        fetchFn: async (request, init) => {
+          try {
+            return await fetch(request, init)
+          } catch (error) {
+            if (init?.signal?.aborted) throw error
+            throw new Error(
+              'Could not read the source video. Check your connection and video access.'
+            )
+          }
+        },
+      })
     } else {
       throw new Error('A video file is required.')
     }
     const maxOutputBytes = Math.min(
-      128 * 1024 * 1024,
+      message.compress ? VIDEO_COMPRESSION_MAX_BYTES : 128 * 1024 * 1024,
       Number.isFinite(message.maxOutputBytes) && Number(message.maxOutputBytes) > 0
         ? Number(message.maxOutputBytes)
         : 128 * 1024 * 1024
@@ -75,21 +95,71 @@ async function process(message: RequestMessage): Promise<void> {
       throw new Error('Video cropping supports source videos up to 30 minutes long.')
     }
     const videoTrack = videoTracks[0]
-    const sourceWidth = await videoTrack.getDisplayWidth()
-    const sourceHeight = await videoTrack.getDisplayHeight()
+    const [sourceWidth, sourceHeight, codedWidth, codedHeight] = await Promise.all([
+      videoTrack.getDisplayWidth(),
+      videoTrack.getDisplayHeight(),
+      videoTrack.getCodedWidth(),
+      videoTrack.getCodedHeight(),
+    ])
     const crop = normalizeVideoCrop(message.crop, sourceWidth, sourceHeight)
+    if (codedWidth * codedHeight > 9_000_000)
+      throw new Error('Video cropping supports source videos up to approximately 4K resolution.')
+    if (!(await videoTrack.canDecode()))
+      throw new Error('The browser could not decode the video track. The original is unchanged.')
 
-    const quality = new Quality({ bitrate: Math.max(1_000_000, crop.width * crop.height * 2) })
-    if (!(await canEncodeVideo('avc', { width: crop.width, height: crop.height, quality }))) {
+    const dimensions = message.compress
+      ? videoCompressionDimensions(crop.width, crop.height)
+      : { width: crop.width, height: crop.height }
+    let bitrate = Math.max(1_000_000, dimensions.width * dimensions.height * 2)
+    if (message.compress) {
+      const audioStats = await Promise.all(audioTracks.map((track) => track.computePacketStats(50)))
+      const audioBitrate = audioStats.reduce(
+        (total, stats) => total + Math.max(192_000, stats.averageBitrate * 1.1),
+        0
+      )
+      bitrate = videoCompressionBitrate(dimensions, maxOutputBytes, sourceDuration, audioBitrate)
+      if (!Number.isFinite(bitrate) || bitrate < 250_000)
+        throw new Error(
+          'The video cannot fit the size target at usable quality. Keep the original or shorten the video.'
+        )
+    }
+    const quality = new Quality({ bitrate })
+    if (!(await canEncodeVideo('avc', { ...dimensions, quality }))) {
       throw new Error('This browser cannot encode the selected crop as H.264.')
     }
     for (const audioTrack of audioTracks) {
-      if (audioTrack.codec !== 'aac' && !(await canEncodeAudio('aac'))) {
-        throw new Error('This browser cannot preserve the source audio in an MP4 crop.')
+      if ((await audioTrack.getCodec()) === 'aac') continue
+      const [numberOfChannels, sampleRate, decodable] = await Promise.all([
+        audioTrack.getNumberOfChannels(),
+        audioTrack.getSampleRate(),
+        audioTrack.canDecode(),
+      ])
+      if (!decodable || !(await canEncodeAudio('aac', { numberOfChannels, sampleRate }))) {
+        throw new Error(
+          'AAC encoding is unavailable for this audio track. The original is unchanged.'
+        )
       }
     }
 
-    const target = new BufferTarget()
+    const parts: Blob[] = []
+    let size = 0
+    let tooLarge = false
+    const target = new AppendOnlyStreamTarget(
+      new WritableStream({
+        write(chunk) {
+          size += chunk.byteLength
+          if (size > maxOutputBytes) {
+            tooLarge = true
+            throw new RangeError('Video processing output exceeds the size limit.')
+          }
+          const bytes =
+            chunk.buffer instanceof ArrayBuffer
+              ? new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength)
+              : chunk.slice()
+          parts.push(new Blob([bytes]))
+        },
+      })
+    )
     const output = new Output({
       format: new Mp4OutputFormat({ fastStart: 'fragmented' }),
       target,
@@ -102,9 +172,9 @@ async function process(message: RequestMessage): Promise<void> {
         track === videoTrack
           ? {
               crop,
-              width: crop.width,
-              height: crop.height,
-              fit: 'fill',
+              ...dimensions,
+              fit: message.compress ? 'contain' : 'fill',
+              forceTranscode: true,
               codec: 'avc',
               quality,
               allowTransformationMetadata: false,
@@ -126,23 +196,23 @@ async function process(message: RequestMessage): Promise<void> {
       )
     }
 
-    let tooLarge = false
-    target.on('write', ({ end }) => {
-      if (end > maxOutputBytes && !tooLarge) {
-        tooLarge = true
-        void conversion?.cancel()
-      }
-    })
     conversion.onProgress = (progress, processedTime) => {
       worker.postMessage({ id: message.id, type: 'progress', progress, processedTime })
     }
-    await conversion.execute()
-    if (tooLarge) throw new Error('The cropped video exceeds the 128 MiB processing limit.')
-    const bytes = target.buffer
-    if (!bytes || bytes.byteLength === 0) throw new Error('The video processor produced no output.')
+    try {
+      await conversion.execute()
+    } catch (error) {
+      if (!tooLarge) throw error
+    }
+    if (tooLarge || size > maxOutputBytes)
+      throw new Error(
+        `The video exceeds the processing limit of ${maxOutputBytes.toLocaleString()} bytes. Keep the original or shorten the video.`
+      )
+    const blob = new Blob(parts, { type: 'video/mp4' })
+    if (blob.size === 0) throw new Error('The video processor produced no output.')
 
     const outputInput = new Input({
-      source: new BlobSource(new Blob([bytes], { type: 'video/mp4' })),
+      source: new BlobSource(blob),
       formats: ALL_FORMATS,
     })
     try {
@@ -156,16 +226,13 @@ async function process(message: RequestMessage): Promise<void> {
       }
       const width = await outputVideo.getDisplayWidth()
       const height = await outputVideo.getDisplayHeight()
-      if (width !== crop.width || height !== crop.height) {
+      if (width !== dimensions.width || height !== dimensions.height) {
         throw new Error('The encoded video dimensions did not match the selected crop.')
       }
       if (Math.abs(duration - sourceDuration) > Math.max(0.25, 1 / 24)) {
         throw new Error('The cropped video duration changed unexpectedly.')
       }
-      worker.postMessage(
-        { id: message.id, type: 'complete', bytes, width, height, duration, crop },
-        [bytes]
-      )
+      worker.postMessage({ id: message.id, type: 'complete', blob, width, height, duration, crop })
     } finally {
       outputInput.dispose()
     }

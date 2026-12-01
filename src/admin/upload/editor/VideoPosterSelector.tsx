@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, Drawer, toast } from '@payloadcms/ui'
+import { Button, CheckboxInput, Drawer, toast, useTranslation } from '@payloadcms/ui'
 import type { UploadEdits } from 'payload'
 import {
   type ComponentType,
@@ -12,9 +12,15 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
+import {
+  SANITY_STORAGE_I18N_KEYS as K,
+  type SanityStorageTranslateFn,
+  sanityStorageTranslate,
+} from '@/core/i18n'
 import { isImageCrop } from '../physicalImageCrop'
 import { AssetPreviewSpinner } from '../preview/AssetPreviewSpinner'
 import { VideoAssetPreview, type VideoPreviewPlayerProps } from '../preview/VideoAssetPreview'
+import { VIDEO_COMPRESSION_MAX_BYTES, VIDEO_COMPRESSION_MAX_EDGE } from '../videoCompression'
 import type { VideoCropRect } from '../videoCrop'
 import { normalizeVideoCrop, resolveVideoEditorCrop } from '../videoCropGeometry'
 import {
@@ -82,13 +88,15 @@ type VideoPosterSelectorProps = {
   fileName: string
   hasPoster: boolean
   isProcessing?: boolean
+  initialCompression?: boolean
+  sourceSize?: number
   initialCrop?: UploadEdits['crop']
   initialFocalPoint: FocalPoint
   initialTimestamp: number
   onApply: (
     frame: ConfirmedPosterFrame | undefined,
     focalPoint: FocalPoint,
-    crop?: { rect: VideoCropRect; sourceWidth: number; sourceHeight: number }
+    crop?: { rect: VideoCropRect; sourceWidth: number; sourceHeight: number; compress?: boolean }
   ) => void | Promise<void>
   onCancel: () => void
   slug: string
@@ -108,6 +116,8 @@ function VideoPosterEditor({
   fileName,
   hasPoster,
   isProcessing,
+  initialCompression = false,
+  sourceSize,
   initialCrop,
   initialFocalPoint,
   initialTimestamp,
@@ -116,6 +126,8 @@ function VideoPosterEditor({
   slug,
   src,
 }: VideoPosterSelectorProps) {
+  const { t } = useTranslation()
+  const [compress, setCompress] = useState(initialCompression)
   const videoRef = useRef<HTMLVideoElement>(null)
   const posterFrameCanvas = useRef<HTMLCanvasElement>(null)
   const posterPreviewRef = useRef<HTMLCanvasElement>(null)
@@ -347,6 +359,11 @@ function VideoPosterEditor({
   }
 
   const canSelectFrame = lastTimestamp > 0 && !applying && !isProcessing
+  const canCompress =
+    dimensions !== undefined &&
+    (Math.max(dimensions.width, dimensions.height) > VIDEO_COMPRESSION_MAX_EDGE ||
+      sourceSize === undefined ||
+      sourceSize > VIDEO_COMPRESSION_MAX_BYTES)
   const posterChanged =
     hasSelectedFrame &&
     (!hasPoster || Math.abs(position - Math.min(initialTimestamp, lastTimestamp)) >= 0.005)
@@ -363,7 +380,16 @@ function VideoPosterEditor({
       !decodedFrameMatches(frame.timestamp, video.currentTime)
     )
       return
-    const videoCrop = getVideoCrop(crop, dimensions)
+    const selectedCrop = getVideoCrop(crop, dimensions)
+    const compression = compress && canCompress
+    const videoCrop = compression
+      ? {
+          rect: selectedCrop?.rect ?? { left: 0, top: 0, ...dimensions },
+          sourceWidth: dimensions.width,
+          sourceHeight: dimensions.height,
+          compress: true,
+        }
+      : selectedCrop
     const selected = posterChanged
 
     setApplying(true)
@@ -519,7 +545,7 @@ function VideoPosterEditor({
           onClose={onCancel}
           onCropChange={setEditorCrop}
           onSave={(edits) => void apply(edits)}
-          posterChanged={posterChanged}
+          posterChanged={posterChanged || compress !== initialCompression}
           showCrop={hasCropImage}
           showFocalPoint={hasCropImage}
         />
@@ -530,6 +556,12 @@ function VideoPosterEditor({
             <div className='edit-upload__titleWrap'>
               <h3>Poster Frame</h3>
             </div>
+            <CheckboxInput
+              checked={compress}
+              label={sanityStorageTranslate(t as SanityStorageTranslateFn, K.videoCompress)}
+              onToggle={(event) => setCompress(event.currentTarget.checked)}
+              readOnly={applying || isProcessing || (!canCompress && !compress)}
+            />
             <div className='pss-video-poster-frame'>
               <canvas
                 className='pss-video-poster-preview'

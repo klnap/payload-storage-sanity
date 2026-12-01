@@ -137,6 +137,7 @@ function useLocalImagePreview(file: Blob | undefined): string | undefined {
 }
 
 type PendingVideoCrop = VideoPreviewCrop & {
+  compress?: boolean
   source: File | string
   originalAssetId: string | null
   frame: ConfirmedPosterFrame
@@ -224,6 +225,7 @@ export function AssetUpload({
     height: number
   }>()
   const [pendingVideoCrop, setPendingVideoCrop] = useState<PendingVideoCrop>()
+  const warnedPosterFile = useRef<File | undefined>(undefined)
   const preparedVideoCrop = useRef<
     { crop: PendingVideoCrop; result: Awaited<ReturnType<typeof prepareCroppedVideo>> } | undefined
   >(undefined)
@@ -740,7 +742,17 @@ export function AssetUpload({
             item.title === submitting ||
             item.title === uploading)
       )
-    const cropToast = toast.loading('Cropping video (0%)', {
+    const progressTitle = (percent: number) =>
+      crop.compress
+        ? sanityStorageTranslate(
+            t as SanityStorageTranslateFn,
+            SANITY_STORAGE_I18N_KEYS.videoProcessingProgress,
+            {
+              percent: String(percent),
+            }
+          )
+        : `Cropping video (${percent}%)`
+    const cropToast = toast.loading(progressTitle(0), {
       id: existingToast?.id,
       closeButton: false,
       dismissible: false,
@@ -756,6 +768,7 @@ export function AssetUpload({
       const prepared = await prepareCroppedVideo({
         source: selectedFile ?? { url: new URL(crop.frame.source, window.location.href).href },
         filename: selectedFile?.name || originalFilename || data?.filename || undefined,
+        compress: crop.compress,
         rect: crop.rect,
         sourceWidth: crop.sourceWidth,
         sourceHeight: crop.sourceHeight,
@@ -766,7 +779,7 @@ export function AssetUpload({
           const percent = Math.round(progress * 100)
           if (percent === lastPercent) return
           lastPercent = percent
-          toast.loading(`Cropping video (${percent}%)`, { id: cropToast })
+          toast.loading(progressTitle(percent), { id: cropToast })
         },
       })
       if (activeVideoSourceRef.current !== crop.frame.source) {
@@ -822,9 +835,15 @@ export function AssetUpload({
                 const { draft } = await createPosterDraft(frame, 0, selectedFile)
                 poster = draft
               } catch {
-                toast.warning(
-                  'Could not use the first frame as a poster. You can choose one in the video editor.'
-                )
+                if (warnedPosterFile.current !== selectedFile) {
+                  warnedPosterFile.current = selectedFile
+                  toast.warning(
+                    sanityStorageTranslate(
+                      t as SanityStorageTranslateFn,
+                      SANITY_STORAGE_I18N_KEYS.videoPosterSkipped
+                    )
+                  )
+                }
               }
             }
             const sourceHash =
@@ -938,6 +957,10 @@ export function AssetUpload({
           fileName={editDrawerLabel}
           hasPoster={hasCurrentPoster}
           isProcessing={videoProcessing}
+          initialCompression={currentVideoCrop?.compress}
+          sourceSize={
+            selectedFile?.size ?? (typeof data?.filesize === 'number' ? data.filesize : undefined)
+          }
           initialCrop={
             currentVideoCrop && {
               unit: '%',
@@ -964,7 +987,12 @@ export function AssetUpload({
           onApply={async (
             frame: ConfirmedPosterFrame | undefined,
             point,
-            crop?: { rect: VideoCropRect; sourceWidth: number; sourceHeight: number }
+            crop?: {
+              rect: VideoCropRect
+              sourceWidth: number
+              sourceHeight: number
+              compress?: boolean
+            }
           ) => {
             const currentFrameSource = activeVideoSource
             if (frame && (!currentFrameSource || frame.source !== currentFrameSource)) {

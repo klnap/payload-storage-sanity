@@ -3,6 +3,11 @@ import { PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE } from './constants'
 const ns = PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE
 
 export const SANITY_STORAGE_I18N_KEYS = {
+  videoProcessingProgress: `${ns}:videoProcessingProgress`,
+  videoCompress: `${ns}:videoCompress`,
+  videoCompressionTooSmall: `${ns}:videoCompressionTooSmall`,
+  videoDownloadFailed: `${ns}:videoDownloadFailed`,
+  videoPosterSkipped: `${ns}:videoPosterSkipped`,
   uploadBusy: `${ns}:uploadBusy`,
   uploadProgress: `${ns}:uploadProgress`,
   uploadSaving: `${ns}:uploadSaving`,

@@ -10,6 +10,7 @@ type CropRequest = {
   source: File | { url: string }
   crop: VideoCropRect
   filename?: string
+  compress?: boolean
   maxOutputBytes?: number
   onProgress?: (progress: VideoCropProgress) => void
   signal?: AbortSignal
@@ -20,7 +21,7 @@ type WorkerResponse =
   | {
       id: number
       type: 'complete'
-      bytes: ArrayBuffer
+      blob: Blob
       width: number
       height: number
       duration: number
@@ -32,6 +33,7 @@ export function cropVideoFile({
   source,
   crop,
   filename,
+  compress,
   maxOutputBytes,
   onProgress,
   signal,
@@ -92,7 +94,8 @@ export function cropVideoFile({
         finish(new Error(message.message))
       } else {
         if (
-          !(message.bytes instanceof ArrayBuffer) ||
+          !(message.blob instanceof Blob) ||
+          message.blob.size <= 0 ||
           !Number.isSafeInteger(message.width) ||
           !Number.isSafeInteger(message.height) ||
           message.width <= 0 ||
@@ -108,7 +111,7 @@ export function cropVideoFile({
           ? originalName
           : `${originalName.replace(/\.[^.]+$/, '') || 'video'}.mp4`
         finish(undefined, {
-          file: new File([message.bytes], outputName, { type: 'video/mp4' }),
+          file: new File([message.blob], outputName, { type: 'video/mp4' }),
           width: message.width,
           height: message.height,
           duration: message.duration,
@@ -129,6 +132,7 @@ export function cropVideoFile({
         id,
         source: 'url' in source ? { type: 'url', url: source.url } : { type: 'file', file: source },
         crop,
+        compress,
         maxOutputBytes,
       })
     } catch (cause) {

@@ -1,6 +1,14 @@
 import { PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE } from './constants'
 
 const strings = {
+  videoProcessingProgress: 'Compressing video ({{percent}}%)',
+  videoCompress: 'Compress video (up to 1920 px and 25 MiB)',
+  videoCompressionTooSmall:
+    'This video cannot fit the size target at a usable quality. Keep the original or shorten the video.',
+  videoDownloadFailed:
+    'Could not read the source video. Check your connection and video access, then try again.',
+  videoPosterSkipped:
+    'The browser could not capture a poster. You can still upload the original video.',
   uploadBusy: 'Uploading…',
   uploadProgress: 'Upload ({{percent}}%)',
   uploadSaving: 'Saving…',
@@ -93,5 +101,18 @@ const strings = {
 export const sanityStoragePluginTranslations = {
   en: {
     [PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]: strings,
+  },
+  pl: {
+    [PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]: {
+      ...strings,
+      videoProcessingProgress: 'Kompresowanie wideo ({{percent}}%)',
+      videoCompress: 'Kompresuj wideo (maks. 1920 px i 25 MiB)',
+      videoCompressionTooSmall:
+        'Film nie zmieści się w limicie przy akceptowalnej jakości. Zachowaj oryginał lub skróć film.',
+      videoDownloadFailed:
+        'Nie udało się odczytać filmu. Sprawdź połączenie i dostęp do pliku, a następnie spróbuj ponownie.',
+      videoPosterSkipped:
+        'Przeglądarka nie mogła pobrać klatki na plakat. Wciąż możesz zapisać oryginalny film.',
+    },
   },
 }
