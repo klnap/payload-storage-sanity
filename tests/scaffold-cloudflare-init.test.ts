@@ -40,25 +40,14 @@ const failure = async (promise: Promise<unknown>): Promise<ScaffoldError> => {
   return error as ScaffoldError
 }
 
-const apiPage = (names: string[], page: number, totalCount: number, perPage = 100) => ({
-  success: true,
-  result: names.map((script_name, index) => ({ id: `tag-${page}-${index}`, script_name })),
-  result_info: {
-    page,
-    per_page: perPage,
-    count: names.length,
-    total_count: totalCount,
-    total_pages: Math.ceil(totalCount / perPage),
-  },
-})
-
+const accountId = 'a'.repeat(32)
 const guardFixture = async () => {
   const { directory } = await run()
   const sandbox = await mkdtemp(join(root, 'guard-fixture-'))
-  const configPath = join(directory, 'wrangler.jsonc')
-  const config = JSON.parse(await readFile(configPath, 'utf8')) as Record<string, unknown>
-  config.account_id = 'account-123'
-  await writeFile(configPath, JSON.stringify(config))
+  await writeFile(
+    join(directory, '.dev.vars'),
+    `SANITY_API_TOKEN=synthetic-token\nSANITY_UPLOAD_SECRET=${'b'.repeat(64)}\n`
+  )
   const bin = join(sandbox, 'fake-bin')
   await mkdir(bin)
   const log = join(sandbox, 'commands.log')
@@ -67,9 +56,8 @@ const guardFixture = async () => {
     fakeWrangler,
     [
       '#!/bin/sh',
-      'token=; if [ -n "$CLOUDFLARE_API_TOKEN" ]; then token=set; fi; printf "%s token=%s\\n" "$*" "$token" >> "$CALL_LOG"',
-      'case "$*" in *"whoami"*) exit 0 ;; *"deploy"*) exit 0 ;; esac',
-      'exit 9',
+      'printf "%s account=%s\\n" "$*" "$CLOUDFLARE_ACCOUNT_ID" >> "$CALL_LOG"',
+      `case "$*" in *"whoami --json"*) printf "%s" "$WRANGLER_IDENTITY" ;; *"auth token --json"*) printf "%s" "$WRANGLER_AUTH" ;; *"deploy --strict"*) exit "\${WRANGLER_DEPLOY_STATUS:-0}" ;; *) exit 9 ;; esac`,
       '',
     ].join('\n')
   )
@@ -79,31 +67,47 @@ const guardFixture = async () => {
     fetchMock,
     [
       'import { appendFile } from "node:fs/promises";',
-      'if (process.env.FORCE_TTY === "1") Object.defineProperty(process.stdin, "isTTY", { value: true });',
-      'globalThis.fetch = async (url) => {',
-      '  await appendFile(process.env.CALL_LOG, "API " + url + "\\n");',
-      '  if (process.env.API_ERROR) throw new Error(process.env.CLOUDFLARE_API_TOKEN);',
-      '  const page = Number(new URL(url).searchParams.get("page"));',
-      '  const responses = JSON.parse(process.env.API_PAGES);',
-      '  const result = responses[page - 1];',
-      '  return result ? { ok: true, json: async () => result } : { ok: false, status: 500 };',
+      'globalThis.fetch = async (url, init) => {',
+      '  const { name } = JSON.parse(init.body);',
+      '  await appendFile(process.env.CALL_LOG, init.method + " " + url + " name=" + name + "\\n");',
+      '  if (init.headers.Authorization !== "Bearer synthetic-wrangler-token") throw new Error("Wrong credentials");',
+      '  if (process.env.API_ERROR) throw new Error("synthetic-wrangler-token");',
+      '  if (process.env.API_COLLISION) return Response.json({ success: false, errors: [{ message: "Worker already exists." }] }, { status: 409 });',
+      '  if (process.env.API_INVALID) return Response.json({ success: true });',
+      '  return Response.json({ success: true, result: { id: "fake-worker-id", name } });',
       '};',
       '',
     ].join('\n')
   )
-  return {
-    directory,
-    guard: join(directory, 'scripts/predeploy.mjs'),
-    log,
-    env: {
-      ...process.env,
-      PATH: `${bin}:${process.env.PATH}`,
-      CALL_LOG: log,
-      CLOUDFLARE_API_TOKEN: 'secret-api-token',
-      API_PAGES: JSON.stringify([apiPage([], 1, 0)]),
-      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${fetchMock}`.trim(),
-    },
+  const env = {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH}`,
+    CALL_LOG: log,
+    CLOUDFLARE_ACCOUNT_ID: '',
+    CLOUDFLARE_API_TOKEN: '',
+    CLOUDFLARE_API_BASE_URL: '',
+    CLOUDFLARE_COMPLIANCE_REGION: 'public',
+    WRANGLER_IDENTITY: JSON.stringify({ accounts: [{ id: accountId }] }),
+    WRANGLER_AUTH: JSON.stringify({ token: 'synthetic-wrangler-token' }),
+    API_COLLISION: '',
+    API_INVALID: '',
+    API_ERROR: '',
+    WRANGLER_DEPLOY_STATUS: '',
   }
+  const deploy = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      [
+        '--preload',
+        fetchMock,
+        resolve(import.meta.dir, '../src/cli/index.ts'),
+        'deploy',
+        'cloudflare',
+        ...args,
+      ],
+      { cwd: directory, encoding: 'utf8', env }
+    )
+  return { directory, log, env, deploy }
 }
 
 describe('Cloudflare init CLI', () => {
@@ -165,9 +169,11 @@ describe('Cloudflare project initialization', () => {
       env: Record<string, object>
     }
     expect(wrangler.name).toBe(DEFAULT_WORKER_NAME)
-    expect(wrangler.account_id).toBe('YOUR_CLOUDFLARE_ACCOUNT_ID')
-    expect(wrangler.env.staging).toEqual({})
-    expect(wrangler.env.production).toEqual({})
+    expect(wrangler.account_id).toBeUndefined()
+    const secrets = { required: ['SANITY_API_TOKEN', 'SANITY_UPLOAD_SECRET'] }
+    expect(wrangler).toHaveProperty('secrets', secrets)
+    expect(wrangler.env.staging).toEqual({ secrets })
+    expect(wrangler.env.production).toEqual({ secrets })
     expect(new Set(effectiveWorkerNames(wrangler.name)).size).toBe(3)
     const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as {
       dependencies: Record<string, string>
@@ -178,153 +184,111 @@ describe('Cloudflare project initialization', () => {
     ) as { version: string }
     expect(pkg.dependencies['@klnap/payload-storage-sanity']).toBe(packageJson.version)
     expect(pkg.scripts.dev).toBe('wrangler dev --var ALLOW_LOCAL_HTTP:true')
-    expect(await readFile(join(dir, '.gitignore'), 'utf8')).toContain('.dev.vars*')
-    expect(pkg.scripts.deploy).toBe('node scripts/predeploy.mjs')
+    expect(await readFile(join(dir, '.gitignore'), 'utf8')).toContain('!.dev.vars.example')
+    expect(pkg.scripts.deploy).toBe('payload-storage-sanity deploy cloudflare')
     expect(pkg.scripts['deploy:staging']).toContain('--env staging')
-    const guard = await readFile(join(dir, 'scripts/predeploy.mjs'), 'utf8')
-    expect(guard).toContain('["whoami"]')
-    expect(guard).toContain('"/workers/scripts-search"')
-    expect(guard).toContain('CLOUDFLARE_API_TOKEN')
-    expect(guard).toContain('delete env.CLOUDFLARE_API_TOKEN')
-    expect(guard).toContain('redirect: "error"')
-    expect(guard).toContain('per_page=100')
-    expect(guard).toContain('The guard will not adopt, overwrite, rename, or deploy it.')
-    expect(guard).toContain('bunx')
+    expect(await lstat(join(dir, 'scripts/predeploy.mjs')).catch(() => null)).toBeNull()
     expect(await readFile(join(dir, MANIFEST_FILE), 'utf8')).toContain('"effectiveNames"')
   })
 
-  test('generated pre-deploy guard checks the full account script list and refuses an existing name', async () => {
+  test('never deploys if Cloudflare refuses to create the requested Worker', async () => {
     const fixture = await guardFixture()
-    fixture.env.API_PAGES = JSON.stringify([apiPage(['payload-sanity-storage'], 1, 1)])
-    const blocked = spawnSync('node', [fixture.guard], {
-      cwd: fixture.directory,
-      encoding: 'utf8',
-      env: fixture.env,
-    })
-    expect(blocked.status).toBe(2)
-    expect(blocked.stderr).toContain('will not adopt, overwrite, rename, or deploy')
-    expect(await readFile(fixture.log, 'utf8')).toContain(
-      'https://api.cloudflare.com/client/v4/accounts/account-123/workers/scripts-search?page=1&per_page=100'
+    fixture.env.API_COLLISION = '1'
+    const result = fixture.deploy()
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('already exists')
+    const log = await readFile(fixture.log, 'utf8')
+    expect(log).toContain(
+      `POST https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/workers name=${DEFAULT_WORKER_NAME}`
     )
-    expect(await readFile(fixture.log, 'utf8')).not.toContain('wrangler deploy')
+    expect(log).not.toContain('deploy --strict')
   })
 
-  test('generated pre-deploy guard checks the configured effective environment name', async () => {
+  test('uses the same Wrangler credentials and selected account for a new deployment', async () => {
+    const fixture = await guardFixture()
+    const result = fixture.deploy()
+    expect(result.status).toBe(0)
+    expect(result.stdout + result.stderr).not.toContain('synthetic-wrangler-token')
+    const log = await readFile(fixture.log, 'utf8')
+    expect(log).toContain('whoami --json')
+    expect(log).toContain('auth token --json')
+    expect(log).toContain(`/accounts/${accountId}/workers/workers`)
+    expect(log).toContain(
+      `deploy --strict --config ${join(fixture.directory, 'wrangler.jsonc')} --name ${DEFAULT_WORKER_NAME} --secrets-file ${join(fixture.directory, '.dev.vars')} account=${accountId}`
+    )
+  })
+
+  test('checks the exact named environment and uses its own secrets file', async () => {
     const fixture = await guardFixture()
     const configPath = join(fixture.directory, 'wrangler.jsonc')
     const config = JSON.parse(await readFile(configPath, 'utf8')) as {
       env: Record<string, { name?: string }>
     }
     config.env.staging!.name = 'custom-staging-worker'
-    await writeFile(configPath, JSON.stringify(config))
-    fixture.env.API_PAGES = JSON.stringify([apiPage(['custom-staging-worker'], 1, 1)])
-    const result = spawnSync('node', [fixture.guard, '--env', 'staging'], {
-      cwd: fixture.directory,
-      encoding: 'utf8',
-      env: fixture.env,
-    })
-    expect(result.status).toBe(2)
-    expect(result.stderr).toContain('"custom-staging-worker"')
-    expect(await readFile(fixture.log, 'utf8')).not.toContain('wrangler deploy')
-  })
-
-  test('generated pre-deploy guard paginates and fails closed on unknown names without a TTY', async () => {
-    const fixture = await guardFixture()
-    fixture.env.API_PAGES = JSON.stringify([
-      apiPage(
-        Array.from({ length: 100 }, (_, index) => `other-worker-${index}`),
-        1,
-        101
-      ),
-      apiPage(['another-worker'], 2, 101),
-    ])
-    const result = spawnSync('node', [fixture.guard], {
-      cwd: fixture.directory,
-      encoding: 'utf8',
-      env: fixture.env,
-    })
-    expect(result.status).toBe(2)
-    expect(result.stderr).toContain('Rerun interactively')
-    expect(await readFile(fixture.log, 'utf8')).toContain('page=2&per_page=100')
-    expect(await readFile(fixture.log, 'utf8')).not.toContain('wrangler deploy')
-  })
-
-  test('generated pre-deploy guard keeps the read-only API token out of Wrangler auth', async () => {
-    const fixture = await guardFixture()
-    fixture.env.FORCE_TTY = '1'
-    const result = spawnSync('node', [fixture.guard], {
-      cwd: fixture.directory,
-      encoding: 'utf8',
-      input: `${DEFAULT_WORKER_NAME}\n`,
-      env: fixture.env,
-    })
+    await writeFile(configPath, `// Customized Worker name\n${JSON.stringify(config)}`)
+    const missing = fixture.deploy('--env', 'staging')
+    expect(missing.status).toBe(2)
+    expect(missing.stderr).toContain('.dev.vars.staging')
+    const localSecrets = await readFile(join(fixture.directory, '.dev.vars'))
+    await writeFile(join(fixture.directory, '.dev.vars.staging'), localSecrets)
+    const result = fixture.deploy('--env', 'staging')
     expect(result.status).toBe(0)
     const log = await readFile(fixture.log, 'utf8')
-    expect(log).toContain('wrangler whoami token=\n')
-    expect(log).toContain('wrangler deploy token=\n')
-    expect(log).not.toContain('token=set')
+    expect(log).toContain('name=custom-staging-worker')
+    expect(log).toContain(
+      `--name custom-staging-worker --secrets-file ${join(fixture.directory, '.dev.vars.staging')} --env staging`
+    )
   })
 
-  test('generated pre-deploy guard fails closed on API errors and redacts the token', async () => {
+  test('fails closed on API errors, invalid creation responses, and ambiguous accounts', async () => {
     const fixture = await guardFixture()
     fixture.env.API_ERROR = '1'
-    const result = spawnSync('node', [fixture.guard], {
-      cwd: fixture.directory,
-      encoding: 'utf8',
-      env: fixture.env,
+    const failed = fixture.deploy()
+    expect(failed.status).toBe(1)
+    expect(failed.stderr).toContain('No code was deployed')
+    expect(failed.stdout + failed.stderr).not.toContain('synthetic-wrangler-token')
+    fixture.env.API_ERROR = ''
+    fixture.env.API_INVALID = '1'
+    expect(fixture.deploy().status).toBe(1)
+    fixture.env.WRANGLER_IDENTITY = JSON.stringify({
+      accounts: [{ id: accountId }, { id: 'b'.repeat(32) }],
     })
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('Nothing was deployed')
-    expect(result.stderr).not.toContain('secret-api-token')
-    expect(await readFile(fixture.log, 'utf8')).not.toContain('wrangler deploy')
+    const ambiguous = fixture.deploy()
+    expect(ambiguous.status).toBe(2)
+    expect(ambiguous.stderr).toContain('CLOUDFLARE_ACCOUNT_ID')
+    expect(await readFile(fixture.log, 'utf8')).not.toContain('deploy --strict')
   })
 
-  test('generated pre-deploy guard rejects incomplete pagination and missing API tokens', async () => {
-    const incomplete = await guardFixture()
-    incomplete.env.API_PAGES = JSON.stringify([apiPage(['other-worker'], 1, 2)])
-    const incompleteResult = spawnSync('node', [incomplete.guard], {
-      cwd: incomplete.directory,
-      encoding: 'utf8',
-      env: incomplete.env,
-    })
-    expect(incompleteResult.status).toBe(1)
-    expect(incompleteResult.stderr).toContain('Could not verify every Worker Script')
-    expect(await readFile(incomplete.log, 'utf8')).not.toContain('wrangler deploy')
-
-    const missingToken = await guardFixture()
-    delete missingToken.env.CLOUDFLARE_API_TOKEN
-    const missingTokenResult = spawnSync('node', [missingToken.guard], {
-      cwd: missingToken.directory,
-      encoding: 'utf8',
-      env: missingToken.env,
-    })
-    expect(missingTokenResult.status).toBe(1)
-    expect(missingTokenResult.stderr).toContain('read-only Workers Scripts permission')
-    expect(await readFile(missingToken.log, 'utf8')).not.toContain('API https://')
-  })
-
-  test('generated pre-deploy guard rejects inconsistent search pagination metadata', async () => {
+  test('rejects deploy-time settings or expansion in the secrets file before authentication', async () => {
     const fixture = await guardFixture()
-    fixture.env.API_PAGES = JSON.stringify([
-      {
-        ...apiPage(['other-worker'], 1, 1),
-        result_info: {
-          page: 1,
-          per_page: 100,
-          count: 1,
-          total_count: 1,
-          total_pages: 2,
-        },
-      },
-    ])
-    const result = spawnSync('node', [fixture.guard], {
-      cwd: fixture.directory,
-      encoding: 'utf8',
-      env: fixture.env,
-    })
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('Could not verify every Worker Script')
-    expect(await readFile(fixture.log, 'utf8')).not.toContain('wrangler deploy')
+    const file = join(fixture.directory, '.dev.vars')
+    await writeFile(
+      file,
+      `SANITY_API_TOKEN=secret-looking-value\nSANITY_UPLOAD_SECRET=\${OTHER_TOKEN}\n`
+    )
+    const invalid = fixture.deploy()
+    expect(invalid.status).toBe(2)
+    expect(invalid.stdout + invalid.stderr).not.toContain('secret-looking-value')
+    await writeFile(
+      file,
+      `SANITY_API_TOKEN=not-a-real-token\nSANITY_UPLOAD_SECRET=${'b'.repeat(64)}\nALLOW_LOCAL_HTTP=true\n`
+    )
+    expect(fixture.deploy().stderr).toContain('must contain only')
+    expect(await lstat(fixture.log).catch(() => null)).toBeNull()
+  })
+
+  test('explains recovery with the same secrets file if Wrangler fails after reservation', async () => {
+    const fixture = await guardFixture()
+    const file = join(fixture.directory, '.dev.vars.staging')
+    await writeFile(file, await readFile(join(fixture.directory, '.dev.vars')))
+    fixture.env.WRANGLER_DEPLOY_STATUS = '1'
+    const failed = fixture.deploy('--env', 'staging')
+    expect(failed.status).toBe(1)
+    expect(failed.stderr).toContain(`was created in account ${accountId}`)
+    expect(failed.stderr).toContain(
+      `--name ${DEFAULT_WORKER_NAME}-staging --secrets-file '${file}' --env 'staging'`
+    )
+    expect(failed.stderr).not.toContain('synthetic-wrangler-token')
   })
 
   test('reuses an existing workers directory and coexists with other projects', async () => {
@@ -353,6 +317,65 @@ describe('Cloudflare project initialization', () => {
     expect(JSON.parse(await readFile(join(result.directory, 'wrangler.jsonc'), 'utf8')).name).toBe(
       'sanity-edge'
     )
+  })
+
+  test('derives application names from package.json and detects sibling collisions', async () => {
+    await writeFile(join(root, 'package.json'), '{"workspaces":["apps/*"]}')
+    const app = async (directory: string, name: string) => {
+      const path = join(root, 'apps', directory)
+      await mkdir(join(path, 'src'), { recursive: true })
+      await writeFile(join(path, 'src', 'payload.config.ts'), 'export default {}')
+      await writeFile(join(path, 'package.json'), JSON.stringify({ name }))
+      return path
+    }
+    const first = await app('first', '@team/cms')
+    const second = await app('second', '@team/site')
+    expect((await generateCloudflareProject({ applicationRoot: first })).name).toBe(
+      'sanity-storage-team-cms'
+    )
+    expect((await generateCloudflareProject({ applicationRoot: second })).name).toBe(
+      'sanity-storage-team-site'
+    )
+    expect(
+      (
+        await failure(
+          generateCloudflareProject({
+            applicationRoot: second,
+            name: 'sanity-storage-team-cms-production',
+            directory: 'workers/another',
+          })
+        )
+      ).code
+    ).toBe('WORKER_NAME_CONFLICT')
+  })
+
+  test('keeps the existing name and ignores dependency symlinks after install', async () => {
+    const { directory } = await run({ name: 'existing-site-worker' })
+    await writeFile(join(root, 'package.json'), '{"name":"new-package-name"}')
+    await mkdir(join(directory, 'node_modules'))
+    await symlink(outside, join(directory, 'node_modules', 'workspace-dependency'))
+    await writeFile(join(directory, '.dev.vars'), 'existing local settings')
+    const repeat = await run()
+    expect(repeat.name).toBe('existing-site-worker')
+    expect(repeat.unchanged).toBe(true)
+    expect(repeat.customized).toEqual([])
+  })
+
+  test('reuses a legacy scaffold without replacing its files or deployment scripts', async () => {
+    const { directory } = await run()
+    const manifestPath = join(directory, MANIFEST_FILE)
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+    manifest.files['scripts/predeploy.mjs'] = '0'.repeat(64)
+    await mkdir(join(directory, 'scripts'))
+    const oldScript = join(directory, 'scripts', 'predeploy.mjs')
+    await writeFile(oldScript, '// legacy script')
+    const before = JSON.stringify(manifest)
+    await writeFile(manifestPath, before)
+    const result = await run()
+    expect(result.legacy).toBe(true)
+    expect(result.unchanged).toBe(true)
+    expect(await readFile(oldScript, 'utf8')).toBe('// legacy script')
+    expect(await readFile(manifestPath, 'utf8')).toBe(before)
   })
 
   test('repeat initialization is a no-op and preserves customized generated content', async () => {

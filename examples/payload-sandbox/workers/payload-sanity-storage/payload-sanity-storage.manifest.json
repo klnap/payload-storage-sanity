@@ -9,10 +9,10 @@
   ],
   "files": {
     "src/index.ts": "447b9c480e1f343d7f60d0f897a92582edcf373f7437908ba46fba9b1e5a812d",
-    "wrangler.jsonc": "613a6949eb5216616535eb57d266e7034a34ef761cfb2fc9f460f00ed7c8d0ee",
-    "package.json": "7ce380d489dc625598a8d6e6ffeca34ad0756d4bfccd02bb3bb15a5e057afabf",
-    "scripts/predeploy.mjs": "16731cccc59c95efb74321074f13054a250a925c4f60fd7e0e93f9f86ad98c94",
-    ".gitignore": "6a064f0600a277bd6a932030926ce1baff7982cc7b6e09a8b763dc014f518222",
-    "README.md": "89f05324f0f1ddf0fa84f3222647755a17eb9d30e761786b973547c730f18a2b"
+    "wrangler.jsonc": "fa8645cbbd440cc8424b956a532af5123531038d23baab02ed75b753ef30b40e",
+    "package.json": "3a13761f8f89f45f23b9148b2af7d7004c504d8609fa744a54dbf27770572f21",
+    ".dev.vars.example": "74d8d77e57c3fdd367cebe0a7e169ebc2ff197b264610ccaa9ce0aa9e0ca808c",
+    ".gitignore": "fd17bd25a46ad47573f1e7381204cf9c315adaf22e683b2e84a0e4d3ce57044e",
+    "README.md": "d3617f96cd0bbc60dce359e4628e2b28ffec578b6f6f5578328ba8f806352c36"
   }
 }

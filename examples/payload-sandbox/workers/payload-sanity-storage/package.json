@@ -4,9 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --var ALLOW_LOCAL_HTTP:true",
-    "deploy": "node scripts/predeploy.mjs",
-    "deploy:staging": "node scripts/predeploy.mjs --env staging",
-    "deploy:production": "node scripts/predeploy.mjs --env production"
+    "deploy": "payload-storage-sanity deploy cloudflare",
+    "deploy:staging": "payload-storage-sanity deploy cloudflare --env staging",
+    "deploy:production": "payload-storage-sanity deploy cloudflare --env production"
   },
   "dependencies": {
     "@klnap/payload-storage-sanity": "workspace:*"

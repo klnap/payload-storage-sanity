@@ -1,31 +1,41 @@
 # payload-sanity-storage
 
-A small Cloudflare Worker entry project for Payload Storage Sanity. Runtime code comes from the published package.
+This Worker imports the upload runtime from the published Payload Storage Sanity package.
 
-## Sandbox development
+## Run locally
 
-Run `bun run dev:worker` from the sandbox directory. The launcher copies the token and shared
-secret from the sandbox's ignored `.env.local` into this Worker's ignored `.dev.vars`. This Worker
-imports the repository's built plugin through its Bun workspace dependency. See the
-[sandbox guide](../../README.md#verify-cloudflare-uploads-locally).
+```sh
+bun install
+bun -e 'import { randomBytes } from "node:crypto"; import { writeFileSync } from "node:fs"; writeFileSync(".dev.vars", "SANITY_API_TOKEN=\nSANITY_UPLOAD_SECRET=" + randomBytes(32).toString("hex") + "\n", { flag: "wx", mode: 0o600 })'
+```
 
-## Configure and deploy
+Set `SANITY_API_TOKEN` in the ignored `.dev.vars` file to the write token you already use in Payload.
+Copy the generated `SANITY_UPLOAD_SECRET` from that file into the private Payload environment.
+Run `bun run dev` and set `SANITY_UPLOAD_WORKER_URL=http://127.0.0.1:8787` in Payload.
 
-1. Install dependencies with `bun install`.
-2. Run `bunx wrangler whoami` and choose the intended account.
-3. Set its account ID in `wrangler.jsonc` as `account_id`.
-4. For local development, put `SANITY_TOKEN` and `UPLOAD_TRANSPORT_SECRET` in `.dev.vars`.
-5. Deploy through `bun run deploy`, which checks the configured account before deployment.
+## First deployment
 
-`bun run dev` enables HTTP only for loopback Payload endpoints used by local development. This override is not included in deploy commands.
-The Worker accepts uploads at `/sanity-storage/upload`. Set `workerUrl` in `cloudflareTransport()` to the Worker origin or this full URL.
-Set `SANITY_TOKEN` and `UPLOAD_TRANSPORT_SECRET` as Wrangler secrets for every deployed environment.
-The pre-deploy guard uses Wrangler's native login to deploy and CLOUDFLARE_API_TOKEN with read-only Workers Scripts permission to check the configured account.
-It checks every page of the account-scoped Workers Scripts API and requires interactive exact-name confirmation when no script exists.
-A detected script is never adopted, overwritten, renamed, or deployed over. Resolve a conflict with the account owner,
-or choose a new `--name` and initialize a separate project. If initialization stopped midway, inspect the manifest and files;
-remove only the incomplete generated project after confirming it contains no user data, then rerun init.
+Run `bunx wrangler login` and `bun run deploy` from this directory. The deploy command uses
+the same Wrangler account and credentials to reserve the name and deploy. Cloudflare rejects an occupied name.
+If Wrangler lists multiple accounts, set `CLOUDFLARE_ACCOUNT_ID` to the intended account ID.
+Set `SANITY_UPLOAD_WORKER_URL` in Payload to the HTTPS origin printed by Wrangler.
 
-Wrangler environments use distinct names: the base Worker, `-staging`, and `-production`.
-Use `bun run deploy:staging` or `bun run deploy:production` for environment deployments; these run the same name guard.
-The check and deployment are not atomic. Another actor can create the name after the check and before deployment.
+## Enable it in Payload
+
+```ts
+import { cloudflareTransport } from "@klnap/payload-storage-sanity/cloudflare-transport"
+
+// In your existing sanityStorage({...}) config:
+upload: {
+  transport: cloudflareTransport({
+    workerUrl: process.env.SANITY_UPLOAD_WORKER_URL!,
+    secret: process.env.SANITY_UPLOAD_SECRET!,
+  }),
+},
+```
+
+The Worker accepts uploads at `/sanity-storage/upload`.
+Payload also needs its own reachable `serverURL` so the Worker can claim each upload.
+Use a distinct secrets file per environment, such as `.dev.vars.staging` with `bun run deploy:staging`.
+See the [Cloudflare setup guide](https://github.com/klnap/payload-storage-sanity/blob/main/docs/cloudflare-upload-transport.md)
+for updates, rotation, and troubleshooting.
