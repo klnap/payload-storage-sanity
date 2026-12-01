@@ -30,28 +30,46 @@ async function preparePosterForSave(blob: Blob): Promise<Blob> {
   }
 }
 
-export function hashVideoFile(file: File): Promise<string> {
+async function digestVideoFile(file: File, signal?: AbortSignal) {
+  // Match Sanity's asset checksum without reading the whole video into memory.
+  const hash = sha1.create()
+  for (let offset = 0; offset < file.size; offset += HASH_CHUNK_BYTES) {
+    signal?.throwIfAborted()
+    const chunk = await file.slice(offset, offset + HASH_CHUNK_BYTES).arrayBuffer()
+    hash.update(new Uint8Array(chunk))
+  }
+  signal?.throwIfAborted()
+  return bytesToHex(hash.digest())
+}
+
+export function hashVideoFile(file: File, signal?: AbortSignal): Promise<string> {
   const cached = videoHashes.get(file)
   if (cached) return cached
-  const digest = (async () => {
-    // Match Sanity's asset checksum without reading the whole video into memory.
-    const hash = sha1.create()
-    for (let offset = 0; offset < file.size; offset += HASH_CHUNK_BYTES) {
-      const chunk = await file.slice(offset, offset + HASH_CHUNK_BYTES).arrayBuffer()
-      hash.update(new Uint8Array(chunk))
-    }
-    return bytesToHex(hash.digest())
-  })().catch((error: unknown) => {
-    videoHashes.delete(file)
+  if (signal) {
+    // Do not share a pending digest owned by an abortable operation.
+    return digestVideoFile(file, signal).then((digest) => {
+      videoHashes.set(file, Promise.resolve(digest))
+      return digest
+    })
+  }
+  const digest = digestVideoFile(file).catch((error: unknown) => {
+    if (videoHashes.get(file) === digest) videoHashes.delete(file)
     throw error
   })
   videoHashes.set(file, digest)
   return digest
 }
 
-export async function createPosterDraft(blob: Blob, timestamp: number, source: File | string) {
+export async function createPosterDraft(
+  blob: Blob,
+  timestamp: number,
+  source: File | string,
+  signal?: AbortSignal
+) {
   if (blob.size > MAX_POSTER_DRAFT_BYTES) throw new Error('The selected poster is too large.')
+  signal?.throwIfAborted()
   const poster = await preparePosterForSave(blob)
+  signal?.throwIfAborted()
   const jpeg = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {
@@ -62,9 +80,10 @@ export async function createPosterDraft(blob: Blob, timestamp: number, source: F
     reader.onerror = () => reject(new Error('Could not prepare the poster.'))
     reader.readAsDataURL(poster)
   })
+  signal?.throwIfAborted()
   const draft: PosterDraft =
     typeof source === 'string'
       ? { jpeg, timestamp, sourceAssetId: source }
-      : { jpeg, timestamp, fileSize: source.size, sourceHash: await hashVideoFile(source) }
+      : { jpeg, timestamp, fileSize: source.size, sourceHash: await hashVideoFile(source, signal) }
   return { draft, poster }
 }

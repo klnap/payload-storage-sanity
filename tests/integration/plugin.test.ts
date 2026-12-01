@@ -40,7 +40,8 @@ function applyPlugin(collections: Config['collections']): Config {
 
 function applyPluginOptions(
   collections: Config['collections'],
-  options: Omit<Parameters<typeof sanityStorage>[0], 'projectId' | 'dataset' | 'token'> = {}
+  options: Omit<Parameters<typeof sanityStorage>[0], 'projectId' | 'dataset' | 'token'> = {},
+  hostConfig: Pick<Config, 'bodyParser' | 'upload'> = {}
 ): Config {
   const plugin = sanityStorage({
     projectId: 'demo',
@@ -54,6 +55,7 @@ function applyPluginOptions(
     secret: 'test',
     db: {} as Config['db'],
     collections,
+    ...hostConfig,
   } as Config
 
   const result = plugin(incoming)
@@ -1174,10 +1176,7 @@ describe('sanityStorage', () => {
         savePosterWithDocument: true,
         titleInput: true,
         serveVideoSource: true,
-        videoOptimization: {
-          defaultPreset: 'original',
-          presets: [{ id: 'high' }, { id: 'web' }, { id: 'compact' }],
-        },
+        videoOptimization: false,
       },
     })
     expect(media?.fields?.some((f) => 'name' in f && f.name === '_objectKey')).toBe(false)
@@ -1185,30 +1184,37 @@ describe('sanityStorage', () => {
       media?.fields?.filter((f) => 'name' in f && f.name === 'sanity').length ?? 0
     expect(rootSanityCount).toBe(1)
   })
-  test('passes custom video presets and limits to the drawer and supports disabling by collection', () => {
-    const uhd = { label: '4K', maxResolution: 2160, videoBitrate: 16_000_000, maxFps: 30 }
-    const config = applyPluginOptions(
-      [
-        { slug: 'media', upload: true, fields: [] },
-        { slug: 'archive', upload: true, fields: [] },
-      ],
-      {
-        collections: { media: true, archive: { admin: { videoOptimization: false } } },
-        admin: { videoOptimization: { presets: { uhd }, defaultPreset: 'uhd' } },
-        uploadMaxSize: { byType: { video: 25_000_000 } },
-      }
-    )
+  test('passes resolved video policy and upload limits as serializable admin props', () => {
+    const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+      optimization: {
+        video: { preset: '1440p', overrides: { maxFrameRate: 30, removeAudio: true } },
+      },
+      uploadMaxSize: { byType: { video: 25_000_000 } },
+    })
     expect(
       config.collections?.find(({ slug }) => slug === 'media')?.admin?.components?.edit?.Upload
     ).toMatchObject({
       clientProps: {
-        videoOptimization: { defaultPreset: 'uhd', presets: [{ id: 'uhd', ...uhd }] },
+        videoOptimization: {
+          maxLongEdge: 2560,
+          maxShortEdge: 1440,
+          maxFrameRate: 30,
+          removeAudio: true,
+          bitrate: { width: 2560, height: 1440, at30: 6_000_000, at60: 10_000_000 },
+        },
         videoMaxOutputBytes: 25_000_000,
       },
     })
+  })
+  test('uses Payload multipart limits for internally uploaded prepared videos', () => {
+    const config = applyPluginOptions(
+      [{ slug: 'media', upload: true, fields: [] }],
+      { optimization: { video: { preset: '1080p' } } },
+      { bodyParser: { limits: { fileSize: 10_000_000 } } }
+    )
     expect(
-      config.collections?.find(({ slug }) => slug === 'archive')?.admin?.components?.edit?.Upload
-    ).toMatchObject({ clientProps: { videoOptimization: false } })
+      config.collections?.find(({ slug }) => slug === 'media')?.admin?.components?.edit?.Upload
+    ).toMatchObject({ clientProps: { videoMaxOutputBytes: 10_000_000 } })
   })
   test('registers project usage for the built-in collection toolbar and preserves custom lists', () => {
     const collections = [

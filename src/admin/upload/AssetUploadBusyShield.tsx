@@ -3,12 +3,13 @@
 import {
   toast,
   useDocumentInfo,
+  useForm,
   useFormFields,
   useFormProcessing,
   useTranslation,
   useUploadEdits,
 } from '@payloadcms/ui'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import {
   SANITY_STORAGE_I18N_KEYS,
   type SanityStorageTranslateFn,
@@ -17,9 +18,11 @@ import {
 import { hasMediaBytesUpload, isMediaUploadBusy, MEDIA_UPLOAD_TOAST_ID } from './isAssetUploadBusy'
 import { lockPageDuringMediaOperation } from './save/lockPageDuringMediaOperation'
 import { useInternalUploadProgress } from './save/useInternalUploadProgress'
+import { isPreparingVideo, subscribeToVideoPreparation } from './save/videoPreparationStatus'
 
 export function MediaUploadBusyShield() {
   const { t } = useTranslation()
+  const { formRef } = useForm()
   const processing = useFormProcessing()
   const { collectionSlug, uploadStatus } = useDocumentInfo()
   const { uploadEdits } = useUploadEdits()
@@ -40,11 +43,18 @@ export function MediaUploadBusyShield() {
     docHeight,
   })
 
-  const busy = isMediaUploadBusy({
-    processing,
-    uploadStatus,
-    hasBytesUpload,
-  })
+  const preparingVideo = useSyncExternalStore(
+    subscribeToVideoPreparation,
+    () => isPreparingVideo(formRef),
+    () => false
+  )
+  const busy =
+    !preparingVideo &&
+    isMediaUploadBusy({
+      processing,
+      uploadStatus,
+      hasBytesUpload,
+    })
 
   const fallbackToastActive = useRef(false)
   const saveToastId = useRef<string | number>(undefined)

@@ -40,24 +40,23 @@ const strings = {
     'Could not load the document preview. Use the toolbar to open or download the file.',
   videoProcessingPreparing: 'Preparing video…',
   videoProcessingProgress: 'Processing video ({{percent}}%)',
-  videoOptimization: 'Optimization',
-  videoPreset: 'Preset',
-  videoPresetOriginal: 'Original',
-  videoPresetRecommended: '{{preset}} (Recommended)',
-  videoOutputResolution: 'Output resolution',
-  videoEstimatedSize: 'Estimated size',
-  videoActualSize: 'Actual size',
-  videoRemoveAudio: 'Remove audio',
   videoCancelProcessing: 'Cancel processing',
-  videoProcessingFailed: 'Could not process the video. Try another preset or keep the original.',
+  videoProcessingFailed:
+    'Could not prepare the video. Try again, use a different browser or select another file.',
+  videoProcessingColor:
+    'This video uses HDR, wide-gamut colors or an unsupported HEVC color format. Export an SDR version and try again.',
+  videoProcessingTracks:
+    'The video contains tracks that cannot be preserved in the resulting MP4. Export a compatible file and try again.',
+  videoProcessingNoSavings:
+    'Re-encoding did not reduce the file size. Select a smaller source or ask an administrator to adjust the video policy.',
+  videoProcessingCancelled: 'Video processing cancelled. Save to retry.',
   videoProcessingCodec:
-    'This browser cannot decode the source or encode H.264 with these settings. Try a smaller preset, another browser, or keep the original.',
+    'This browser cannot decode the source or encode H.264 with these settings. Use another browser or export a compatible source file.',
   videoProcessingAudio:
-    'The audio cannot be converted to AAC on this device. Remove audio or keep the original.',
-  videoProcessingSize:
-    'The result exceeds the {{size}} limit. Choose a smaller preset or a shorter video.',
+    'The audio cannot be converted to AAC on this device. Export a file with compatible audio or try another browser.',
+  videoProcessingSize: 'The result exceeds the {{size}} limit. Select a smaller or shorter video.',
   videoProcessingInput:
-    'The source video could not be read or is outside the editing limits. Try another file or keep the original.',
+    'The source video could not be read or is outside the editing limits. Select a compatible source within the processing limits.',
   videoDownloadFailed:
     'Could not read the source video. Check your connection and video access, then try again.',
   videoPosterSkipped:
@@ -215,25 +214,24 @@ export const sanityStoragePluginTranslations = {
         'Nie udało się wczytać podglądu dokumentu. Otwórz lub pobierz plik z paska narzędzi.',
       videoProcessingPreparing: 'Przygotowywanie filmu…',
       videoProcessingProgress: 'Przetwarzanie wideo ({{percent}}%)',
-      videoOptimization: 'Optymalizacja',
-      videoPreset: 'Preset',
-      videoPresetOriginal: 'Oryginał',
-      videoPresetRecommended: '{{preset}} (zalecany)',
-      videoOutputResolution: 'Rozdzielczość wynikowa',
-      videoEstimatedSize: 'Szacowany rozmiar',
-      videoActualSize: 'Rzeczywisty rozmiar',
-      videoRemoveAudio: 'Usuń dźwięk',
       videoCancelProcessing: 'Anuluj przetwarzanie',
       videoProcessingFailed:
-        'Nie udało się przetworzyć filmu. Wybierz inny preset lub zachowaj oryginał.',
+        'Nie udało się przygotować filmu. Spróbuj ponownie, użyj innej przeglądarki lub wybierz inny plik.',
+      videoProcessingColor:
+        'Film używa HDR, szerokiej gamy kolorów lub nieobsługiwanego formatu kolorów HEVC. Wyeksportuj wersję SDR i spróbuj ponownie.',
+      videoProcessingTracks:
+        'Nie można zachować wszystkich ścieżek filmu w wynikowym MP4. Wyeksportuj zgodny plik i spróbuj ponownie.',
+      videoProcessingNoSavings:
+        'Ponowne kodowanie nie zmniejszyło pliku. Wybierz mniejszy plik lub poproś administratora o zmianę ustawień.',
+      videoProcessingCancelled: 'Przetwarzanie wideo anulowano. Zapisz, aby ponowić.',
       videoProcessingCodec:
-        'Ta przeglądarka nie może odczytać filmu lub zakodować H.264 z tymi ustawieniami. Wybierz niższy preset, inną przeglądarkę lub zachowaj oryginał.',
+        'Ta przeglądarka nie może odczytać filmu lub zakodować H.264 z tymi ustawieniami. Użyj innej przeglądarki lub wyeksportuj zgodny plik.',
       videoProcessingAudio:
-        'To urządzenie nie może przekonwertować dźwięku do AAC. Usuń dźwięk lub zachowaj oryginał.',
+        'To urządzenie nie może przekonwertować dźwięku do AAC. Wyeksportuj plik ze zgodnym dźwiękiem lub użyj innej przeglądarki.',
       videoProcessingSize:
-        'Plik wynikowy przekracza limit {{size}}. Wybierz niższy preset lub krótszy film.',
+        'Plik wynikowy przekracza limit {{size}}. Wybierz mniejszy plik lub krótszy film.',
       videoProcessingInput:
-        'Nie można odczytać pliku lub przekracza on limity edytora. Spróbuj z innym plikiem lub zachowaj oryginał.',
+        'Nie można odczytać pliku lub przekracza on limity edytora. Wybierz zgodny plik w granicach limitów przetwarzania.',
       videoDownloadFailed:
         'Nie udało się odczytać filmu. Sprawdź połączenie i dostęp do pliku, a następnie spróbuj ponownie.',
       videoPosterSkipped:

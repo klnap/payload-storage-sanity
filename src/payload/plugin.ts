@@ -13,6 +13,7 @@ import {
   warnSanityStorageConfig,
 } from '@/core/config'
 import { resolvePreviewSize } from '@/core/config/previewSize'
+import { resolveVideoOptimization } from '@/core/config/videoOptimization'
 import { SANITY_STORAGE_NAMESPACE, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import { mergeSanityStorageTranslations } from '@/core/i18n'
 import { applySanityStorageToAssetCollection } from '@/payload/collection'
@@ -108,6 +109,7 @@ function resolveCollections(
 
 export function sanityStorage(options: SanityStorageOptions): Plugin {
   validateSanityStoragePluginOptions(options)
+  const videoOptimization = resolveVideoOptimization(options.optimization)
   const previewSize = resolvePreviewSize(options.admin?.previewSize, 'admin.previewSize')
 
   const {
@@ -128,6 +130,10 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
   const client = createSanityClient({ projectId, dataset, token, apiVersion, resolveFetch })
   const storageMode = resolveSanityStorageMode({ mode: modeOption })
   const { cloudStorageEnabled, alwaysInsertFields } = storageMode
+
+  if (videoOptimization && !cloudStorageEnabled) {
+    throw new Error('payload-storage-sanity: optimization.video requires storage mode "full".')
+  }
 
   return (incomingConfig: Config): Config => {
     const collections = resolveCollections(options, incomingConfig, cloudStorageEnabled)
@@ -339,9 +345,20 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
           collections: [...(incomingConfig.collections ?? []), sanityUploadSessionCollection],
         }
       : incomingConfig
-    const config = storagePlugin(configForStorage)
-    const localizationLocales = getLocalizationLocales(config)
+    const storageConfig = storagePlugin(configForStorage)
     const maxUploadBytes = computeMaxUploadByteLimit(pluginUploadMaxSize, collections)
+    const config =
+      maxUploadBytes == null
+        ? storageConfig
+        : applyPayloadUploadFileSizeLimit(storageConfig, maxUploadBytes)
+    const localizationLocales = getLocalizationLocales(config)
+    const requestSizeLimit = config.upload?.requestSizeLimit
+    const internalVideoUploadMaxBytes = uploadTransport
+      ? undefined
+      : Math.min(
+          config.upload?.limits?.fileSize ?? config.bodyParser?.limits?.fileSize ?? Infinity,
+          typeof requestSizeLimit === 'number' && requestSizeLimit > 0 ? requestSizeLimit : Infinity
+        )
     const resolvedOptions: SanityStoragePluginOptions = { ...options, collections }
     const priorOnInit = config.onInit
 
@@ -355,6 +372,10 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         registerEndpoint: (endpoint) => endpoints.push(endpoint),
         localizationLocales,
         pluginAdmin,
+        videoOptimization,
+        internalVideoUploadMaxBytes: Number.isFinite(internalVideoUploadMaxBytes)
+          ? internalVideoUploadMaxBytes
+          : undefined,
         pluginUploadMaxSize,
         dedupeUploads,
         preventDeleteWhenReferenced,
@@ -459,10 +480,6 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         guardedMediaSlugs,
         localizationLocales.map(({ code }) => code)
       )
-    }
-
-    if (maxUploadBytes != null) {
-      nextConfig = applyPayloadUploadFileSizeLimit(nextConfig, maxUploadBytes)
     }
 
     return applyUploadFieldPreviews(nextConfig, configuredMediaSlugs, previewSize, cdnBaseUrl)

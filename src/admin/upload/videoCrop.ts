@@ -1,7 +1,8 @@
 export type { VideoCropRect } from './videoCropGeometry'
 
+import type { ResolvedVideoOptimization } from '@/core/config/videoOptimization'
 import type { VideoCropRect } from './videoCropGeometry'
-import { type VideoOptimization, VideoProcessingError } from './videoOptimization'
+import { VideoProcessingError } from './videoOptimization'
 
 export { normalizeVideoCrop } from './videoCropGeometry'
 
@@ -11,7 +12,7 @@ type CropRequest = {
   source: File | { url: string }
   crop?: VideoCropRect
   filename?: string
-  optimization?: VideoOptimization
+  optimization?: Exclude<ResolvedVideoOptimization, false>
   maxOutputBytes?: number
   onProgress?: (progress: VideoCropProgress) => void
   signal?: AbortSignal

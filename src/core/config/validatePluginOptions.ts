@@ -32,6 +32,11 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
     admin: { videoPlayer?: string; titleInput?: boolean } | undefined,
     path: string
   ) => {
+    if (admin && Object.hasOwn(admin, 'videoOptimization')) {
+      throw new Error(
+        `[@klnap/payload-storage-sanity] \`${path}.videoOptimization\` was replaced by the plugin option \`optimization.video\`.`
+      )
+    }
     if (admin?.titleInput !== undefined && typeof admin.titleInput !== 'boolean') {
       throw new Error(`[@klnap/payload-storage-sanity] \`${path}.titleInput\` must be a boolean.`)
     }

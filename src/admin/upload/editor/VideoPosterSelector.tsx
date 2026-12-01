@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, CheckboxInput, Drawer, SelectInput, toast, useTranslation } from '@payloadcms/ui'
+import { Button, Drawer, toast, useTranslation } from '@payloadcms/ui'
 import type { UploadEdits } from 'payload'
 import {
   type ComponentType,
@@ -12,8 +12,6 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { formatBytesForMessage } from '@/core/config/uploadMaxSize'
-import type { ResolvedVideoOptimization } from '@/core/config/videoOptimization'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
   type SanityStorageTranslateFn,
@@ -31,12 +29,7 @@ import {
   frameCaptureMatches,
   isCurrentVideoEvent,
 } from '../videoFrame'
-import {
-  estimateVideoPresetBytes,
-  type VideoOptimization,
-  VideoProcessingError,
-  videoPresetDimensions,
-} from '../videoOptimization'
+import { VideoProcessingError } from '../videoOptimization'
 import { AssetEditUpload } from './AssetEditUpload'
 
 type FrameCallback = (now: number, metadata: { mediaTime: number }) => void
@@ -94,8 +87,6 @@ export type VideoEditorEdits = {
   rect?: VideoCropRect
   sourceWidth: number
   sourceHeight: number
-  presetId: string
-  optimization?: VideoOptimization
 }
 
 type VideoPosterSelectorProps = {
@@ -103,11 +94,8 @@ type VideoPosterSelectorProps = {
   fileName: string
   hasPoster: boolean
   isProcessing?: boolean
-  optimization: ResolvedVideoOptimization
-  appliedPreset?: { id: string; removeAudio: boolean; size?: number }
   onCancelProcessing: () => void
   progress?: number
-  sourceSize?: number
   initialCrop?: UploadEdits['crop']
   initialFocalPoint: FocalPoint
   initialTimestamp: number
@@ -134,11 +122,8 @@ function VideoPosterEditor({
   fileName,
   hasPoster,
   isProcessing,
-  optimization,
-  appliedPreset,
   onCancelProcessing,
   progress,
-  sourceSize,
   initialCrop,
   initialFocalPoint,
   initialTimestamp,
@@ -148,12 +133,7 @@ function VideoPosterEditor({
   src,
 }: VideoPosterSelectorProps) {
   const { t } = useTranslation()
-  const [presetId, setPresetId] = useState(
-    appliedPreset?.id ?? (optimization || undefined)?.defaultPreset ?? 'original'
-  )
-  const [removeAudio, setRemoveAudio] = useState(appliedPreset?.removeAudio ?? false)
   const [applyError, setApplyError] = useState<string>()
-  const preset = optimization ? optimization.presets.find(({ id }) => id === presetId) : undefined
   const videoRef = useRef<HTMLVideoElement>(null)
   const posterFrameCanvas = useRef<HTMLCanvasElement>(null)
   const posterPreviewRef = useRef<HTMLCanvasElement>(null)
@@ -385,23 +365,6 @@ function VideoPosterEditor({
   }
 
   const canSelectFrame = lastTimestamp > 0 && !applying && !isProcessing
-  const plannedCrop = dimensions && resolveCropOutput(editorCrop, dimensions)
-  const cropDimensions = plannedCrop ?? dimensions
-  const outputDimensions =
-    cropDimensions &&
-    (preset
-      ? videoPresetDimensions(cropDimensions.width, cropDimensions.height, preset.maxResolution)
-      : cropDimensions)
-  const bitrate =
-    preset?.videoBitrate ??
-    (plannedCrop ? Math.max(1_000_000, plannedCrop.width * plannedCrop.height * 2) : undefined)
-  const estimatedBytes =
-    bitrate && length > 0
-      ? estimateVideoPresetBytes(length, bitrate, Boolean(preset && removeAudio))
-      : sourceSize
-  const settingsChanged =
-    presetId !== (appliedPreset?.id ?? 'original') ||
-    Boolean(preset && removeAudio) !== (appliedPreset?.removeAudio ?? false)
   const tr = (key: Parameters<typeof sanityStorageTranslate>[1], vars?: Record<string, string>) =>
     sanityStorageTranslate(t as SanityStorageTranslateFn, key, vars)
   const posterChanged =
@@ -426,8 +389,6 @@ function VideoPosterEditor({
       rect: selectedCrop?.rect,
       sourceWidth: dimensions.width,
       sourceHeight: dimensions.height,
-      presetId,
-      optimization: preset ? { preset, removeAudio } : undefined,
     }
 
     setApplyError(undefined)
@@ -445,7 +406,7 @@ function VideoPosterEditor({
       )
         return
       const poster =
-        blob || selectedCrop || preset
+        blob || selectedCrop
           ? { blob, selected, timestamp: frame.timestamp, source: src }
           : undefined
       await onApply(poster, focalPoint ?? initialFocalPoint, edits)
@@ -589,83 +550,23 @@ function VideoPosterEditor({
           onClose={onCancel}
           onCropChange={setEditorCrop}
           onSave={(edits) => void apply(edits)}
-          posterChanged={posterChanged || settingsChanged}
+          posterChanged={posterChanged}
           showCrop={hasCropImage}
           showFocalPoint={hasCropImage}
         />
       </div>
       {sidebar &&
-        (optimization || isProcessing || applyError) &&
+        (isProcessing || applyError) &&
         createPortal(
-          <section className='edit-upload__groupWrap pss-video-optimization'>
-            {optimization && (
-              <>
-                <div className='edit-upload__titleWrap'>
-                  <h3>{tr(K.videoOptimization)}</h3>
-                </div>
-                <SelectInput
-                  name={`${slug}-video-preset`}
-                  path={`${slug}-video-preset`}
-                  label={tr(K.videoPreset)}
-                  isClearable={false}
-                  options={[
-                    { label: tr(K.videoPresetOriginal), value: 'original' },
-                    ...optimization.presets.map(({ id, label }) => ({
-                      label: id === 'web' ? tr(K.videoPresetRecommended, { preset: label }) : label,
-                      value: id,
-                    })),
-                  ]}
-                  value={presetId}
-                  readOnly={applying || isProcessing}
-                  onChange={(option) => {
-                    if (Array.isArray(option) || typeof option?.value !== 'string') return
-                    setPresetId(option.value)
-                    setApplyError(undefined)
-                  }}
-                />
-                {preset && (
-                  <CheckboxInput
-                    checked={removeAudio}
-                    label={tr(K.videoRemoveAudio)}
-                    onToggle={(event) => {
-                      setRemoveAudio(event.currentTarget.checked)
-                      setApplyError(undefined)
-                    }}
-                    readOnly={applying || isProcessing}
-                  />
-                )}
-                <dl>
-                  {outputDimensions && (
-                    <div className='pss-video-optimization__stat'>
-                      <dt>{tr(K.videoOutputResolution)}</dt>
-                      <dd>
-                        {outputDimensions.width} × {outputDimensions.height}
-                      </dd>
-                    </div>
-                  )}
-                  {estimatedBytes !== undefined && (
-                    <div className='pss-video-optimization__stat'>
-                      <dt>{tr(K.videoEstimatedSize)}</dt>
-                      <dd>{formatBytesForMessage(estimatedBytes)}</dd>
-                    </div>
-                  )}
-                  {!settingsChanged && appliedPreset?.size !== undefined && (
-                    <div className='pss-video-optimization__stat'>
-                      <dt>{tr(K.videoActualSize)}</dt>
-                      <dd>{formatBytesForMessage(appliedPreset.size)}</dd>
-                    </div>
-                  )}
-                </dl>
-              </>
-            )}
+          <section className='edit-upload__groupWrap pss-video-processing'>
             {isProcessing && (
-              <div className='pss-video-optimization__progress'>
+              <div className='pss-video-processing__progress'>
                 <span>
                   {progress === undefined
                     ? tr(K.videoProcessingPreparing)
                     : tr(K.videoProcessingProgress, { percent: String(progress) })}
                 </span>
-                <progress aria-label={tr(K.videoOptimization)} max={100} value={progress} />
+                <progress aria-label={tr(K.videoProcessingPreparing)} max={100} value={progress} />
                 <Button
                   buttonStyle='secondary'
                   margin={false}
@@ -678,7 +579,7 @@ function VideoPosterEditor({
               </div>
             )}
             {applyError && (
-              <p className='pss-video-optimization__error' role='alert'>
+              <p className='pss-video-processing__error' role='alert'>
                 {applyError}
               </p>
             )}

@@ -55,8 +55,6 @@ export type SanityStorageAdminOptions = {
   gallery?: boolean
   /** Use next-video with the YouTube player.style theme in the media detail preview. Requires optional `next-video` and `player.style` peers. @default 'native' */
   videoPlayer?: 'native' | 'next-video'
-  /** Optional presets for the browser video editor. Original is selected by default. */
-  videoOptimization?: false | VideoOptimizationOptions
 }
 
 export type SanityStorageAltOptions = {
@@ -194,5 +192,7 @@ export type SanityStoragePluginOptions = {
   uploadMaxSize?: SanityStorageUploadMaxSizeInput
   /** Logical Sanity folders by classified media type. Set `false` to disable folder assignment. */
   folders?: false | SanityMediaFolders
+  /** Optional media preparation in the plugin’s Payload admin upload. */
+  optimization?: false | { video?: false | VideoOptimizationOptions }
   upload?: SanityStorageUploadConfig
 }

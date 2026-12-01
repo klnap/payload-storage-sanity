@@ -884,32 +884,17 @@
   touch-action: none;
 }
 
-.pss-video-optimization dl {
-  margin: var(--base) 0 0;
-}
-
-.pss-video-optimization__stat {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--base);
-}
-
-.pss-video-optimization dd {
-  margin: 0;
-  white-space: nowrap;
-}
-
-.pss-video-optimization__progress {
+.pss-video-processing__progress {
   display: grid;
   gap: calc(var(--base) * 0.5);
   justify-items: start;
 }
 
-.pss-video-optimization__progress progress {
+.pss-video-processing__progress progress {
   width: 100%;
 }
 
-.pss-video-optimization__error {
+.pss-video-processing__error {
   color: var(--theme-error-500);
 }
 

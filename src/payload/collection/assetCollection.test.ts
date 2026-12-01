@@ -22,6 +22,7 @@ describe('applySanityStorageToAssetCollection', () => {
     configuredMediaSlugs: new Set(['media']),
     registerEndpoint: () => undefined,
     localizationLocales: [],
+    videoOptimization: false,
     pluginAdmin: undefined,
     pluginUploadMaxSize: undefined,
     dedupeUploads: false,

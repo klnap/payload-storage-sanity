@@ -1,52 +1,110 @@
-export type VideoOptimizationPreset = {
-  label: string
-  /** Maximum short edge in pixels, regardless of orientation. */
-  maxResolution: number
+const presets = {
+  '720p': [1280, 720, 2_500_000, 4_000_000],
+  '1080p': [1920, 1080, 4_000_000, 6_000_000],
+  '1440p': [2560, 1440, 6_000_000, 10_000_000],
+} as const
+
+export type VideoOptimizationPreset = keyof typeof presets
+
+type VideoSettings = {
+  maxLongEdge: number
+  maxShortEdge: number
+  maxFrameRate: number
   /** Target video bitrate in bits per second. */
-  videoBitrate: number
-  maxFps: number
+  bitrate: number
+  removeAudio: boolean
 }
 
-export type VideoOptimizationOptions = {
-  /** Replaces the built-in list of encoding presets. Original is always available. */
-  presets?: Readonly<Record<string, VideoOptimizationPreset>>
-  /** ID from the configured presets, or 'original'. */
-  defaultPreset?: string
+export type VideoOptimizationOptions =
+  | { preset: VideoOptimizationPreset; overrides?: Partial<VideoSettings>; custom?: never }
+  | { custom: VideoSettings; preset?: never; overrides?: never }
+
+export type ResolvedVideoOptimization =
+  | false
+  | (Omit<VideoSettings, 'bitrate'> & {
+      bitrate: number | { width: number; height: number; at30: number; at60: number }
+    })
+
+function invalid(path: string, expected: string): never {
+  throw new Error(`payload-storage-sanity: optimization${path} must be ${expected}.`)
 }
 
-const defaults = {
-  high: { label: 'High', maxResolution: 1440, videoBitrate: 8_000_000, maxFps: 30 },
-  web: { label: 'Web', maxResolution: 1080, videoBitrate: 4_000_000, maxFps: 30 },
-  compact: { label: 'Compact', maxResolution: 720, videoBitrate: 2_000_000, maxFps: 30 },
-} satisfies Record<string, VideoOptimizationPreset>
-
-export function resolveVideoOptimization(options?: false | VideoOptimizationOptions) {
-  if (options === false) return false
-  const presets = Object.entries(options?.presets ?? defaults).map(([id, preset]) => {
-    if (
-      id === 'original' ||
-      !/^[a-zA-Z0-9_-]+$/.test(id) ||
-      typeof preset?.label !== 'string' ||
-      !preset.label.trim() ||
-      !Number.isSafeInteger(preset.maxResolution) ||
-      preset.maxResolution < 2 ||
-      !Number.isSafeInteger(preset.videoBitrate) ||
-      preset.videoBitrate <= 0 ||
-      !Number.isFinite(preset.maxFps) ||
-      preset.maxFps <= 0
-    ) {
-      throw new Error(`payload-storage-sanity: invalid admin.videoOptimization preset "${id}".`)
-    }
-    const { label, maxResolution, videoBitrate, maxFps } = preset
-    return { id, label, maxResolution, videoBitrate, maxFps }
-  })
-  const defaultPreset = options?.defaultPreset ?? 'original'
-  if (defaultPreset !== 'original' && !presets.some(({ id }) => id === defaultPreset)) {
-    throw new Error(
-      `payload-storage-sanity: unknown admin.videoOptimization default preset "${defaultPreset}".`
-    )
+function object(value: unknown, path: string, keys: string[]) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value))
+  ) {
+    return invalid(path, 'a plain object')
   }
-  return { defaultPreset, presets }
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) invalid(`${path}.${key}`, 'omitted (unknown option)')
+  }
+  return value as Record<string, unknown>
 }
 
-export type ResolvedVideoOptimization = ReturnType<typeof resolveVideoOptimization>
+export function resolveVideoOptimization(options: unknown): ResolvedVideoOptimization {
+  if (options === undefined || options === false) return false
+  const { video } = object(options, '', ['video'])
+  if (video === undefined || video === false) return false
+  const config = object(video, '.video', ['preset', 'custom', 'overrides'])
+  const isPreset = Object.hasOwn(config, 'preset')
+  if (isPreset === Object.hasOwn(config, 'custom')) {
+    return invalid('.video', 'configured with exactly one of preset or custom')
+  }
+  if (!isPreset && Object.hasOwn(config, 'overrides')) {
+    return invalid('.video.overrides', 'omitted for custom settings')
+  }
+  const path = isPreset ? '.video.overrides' : '.video.custom'
+  const settings = object(
+    isPreset ? (config.overrides === undefined ? {} : config.overrides) : config.custom,
+    path,
+    ['maxLongEdge', 'maxShortEdge', 'maxFrameRate', 'bitrate', 'removeAudio']
+  )
+  const preset = config.preset
+  if (isPreset && (typeof preset !== 'string' || !Object.hasOwn(presets, preset))) {
+    return invalid('.video.preset', 'one of 720p, 1080p or 1440p')
+  }
+  const reference = isPreset ? presets[preset as VideoOptimizationPreset] : undefined
+  function number(key: keyof VideoSettings, fallback?: number) {
+    const value = Object.hasOwn(settings, key) ? settings[key] : fallback
+    const frames = key === 'maxFrameRate'
+    const min = key === 'maxLongEdge' || key === 'maxShortEdge' ? 2 : 0
+    if (
+      typeof value !== 'number' ||
+      !Number.isFinite(value) ||
+      (min ? value < min : value <= min) ||
+      (!frames && !Number.isSafeInteger(value))
+    ) {
+      return invalid(
+        `${path}.${key}`,
+        min
+          ? 'an integer of at least 2'
+          : frames
+            ? 'a positive finite number'
+            : 'a positive integer'
+      )
+    }
+    return value
+  }
+  const maxLongEdge = number('maxLongEdge', reference?.[0])
+  const maxShortEdge = number('maxShortEdge', reference?.[1])
+  if (maxShortEdge > maxLongEdge) invalid(`${path}.maxShortEdge`, 'at most maxLongEdge')
+  const removeAudio = Object.hasOwn(settings, 'removeAudio')
+    ? settings.removeAudio
+    : isPreset
+      ? false
+      : undefined
+  if (typeof removeAudio !== 'boolean') invalid(`${path}.removeAudio`, 'a boolean')
+
+  return {
+    maxLongEdge,
+    maxShortEdge,
+    maxFrameRate: number('maxFrameRate', reference ? 60 : undefined),
+    bitrate:
+      reference && !Object.hasOwn(settings, 'bitrate')
+        ? { width: reference[0], height: reference[1], at30: reference[2], at60: reference[3] }
+        : number('bitrate'),
+    removeAudio,
+  }
+}

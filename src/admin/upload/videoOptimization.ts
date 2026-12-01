@@ -1,84 +1,118 @@
-import type { VideoOptimizationPreset } from '@/core/config/videoOptimization'
+import type { ResolvedVideoOptimization } from '@/core/config/videoOptimization'
+
 import type { SANITY_STORAGE_I18N_KEYS } from '@/core/i18n'
 
-type SanityStorageI18nKey = (typeof SANITY_STORAGE_I18N_KEYS)[keyof typeof SANITY_STORAGE_I18N_KEYS]
+type I18nKey = (typeof SANITY_STORAGE_I18N_KEYS)[keyof typeof SANITY_STORAGE_I18N_KEYS]
 
 export class VideoProcessingError extends Error {
   constructor(
-    readonly key: SanityStorageI18nKey,
+    readonly key: I18nKey,
     readonly vars?: Record<string, string>
   ) {
     super(key)
   }
 }
 
-export type VideoOptimization = {
-  preset?: VideoOptimizationPreset
-  removeAudio: boolean
-}
+type Policy = Exclude<ResolvedVideoOptimization, false>
+type Dimensions = { width: number; height: number }
 
-export function fitsVideoPreset(width: number, height: number, maxResolution: number) {
-  return (
-    Math.min(width, height) <= maxResolution &&
-    Math.max(width, height) <= Math.floor((maxResolution * 16) / 9)
-  )
-}
-
-export function videoPresetDimensions(width: number, height: number, maxResolution: number) {
-  const scale = Math.min(
-    1,
-    maxResolution / Math.min(width, height),
-    Math.floor((maxResolution * 16) / 9) / Math.max(width, height)
-  )
+export function videoPresetDimensions({ width, height }: Dimensions, policy?: Policy): Dimensions {
+  const scale = policy
+    ? Math.min(
+        1,
+        policy.maxLongEdge / Math.max(width, height),
+        policy.maxShortEdge / Math.min(width, height)
+      )
+    : 1
+  // AVC 4:2:0 encoders generally require even dimensions. Round inward.
   return {
-    width: 2 * Math.floor((width * scale) / 2),
-    height: 2 * Math.floor((height * scale) / 2),
+    width: 2 * Math.floor((width * scale + 1e-8) / 2),
+    height: 2 * Math.floor((height * scale + 1e-8) / 2),
   }
 }
 
-export function estimateVideoPresetBytes(
-  duration: number,
-  videoBitrate: number,
-  removeAudio: boolean
-) {
-  return Math.ceil(((videoBitrate + (removeAudio ? 0 : 192_000)) * duration * 1.02) / 8)
+function targetVideoBitrate(policy: Policy, dimensions: Dimensions, fps: number) {
+  const { bitrate } = policy
+  if (typeof bitrate === 'number') return bitrate
+  const pixels = (dimensions.width * dimensions.height) / (bitrate.width * bitrate.height)
+  const base =
+    fps <= 30
+      ? bitrate.at30 * Math.max(0.5, fps / 30)
+      : bitrate.at30 + (bitrate.at60 - bitrate.at30) * ((Math.min(fps, 60) - 30) / 30)
+  return Math.max(1, Math.round(base * Math.min(1, pixels)))
 }
 
-/** Detect a non-fragmented movie box before the first top-level media data box. */
-export function hasMp4FastStart(bytes: Uint8Array) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const nextBox = (offset: number, end: number) => {
-    if (offset + 8 > end) return
-    const type = view.getUint32(offset + 4)
-    let size = view.getUint32(offset)
-    let header = 8
-    if (size === 1) {
-      if (offset + 16 > end) return
-      size = Number(view.getBigUint64(offset + 8))
-      header = 16
-    }
-    if (size === 0) size = end - offset
-    if (!Number.isSafeInteger(size) || size < header || offset + size > end) return
-    return { type, start: offset + header, end: offset + size }
-  }
+export function planVideoProcessing({
+  policy,
+  dimensions,
+  videoCompatible,
+  audioCompatible,
+  hasAudio,
+  fastStart,
+  crop,
+  averageFps,
+  peakFps,
+  limitedFps,
+  sourceBitrate,
+}: {
+  policy?: Policy
+  dimensions: Dimensions
+  videoCompatible: boolean
+  audioCompatible: boolean
+  hasAudio: boolean
+  fastStart: boolean
+  crop: boolean
+  averageFps: number
+  peakFps: number
+  limitedFps?: number
+  sourceBitrate: number
+}) {
+  const output = videoPresetDimensions(dimensions, policy)
+  const resize = Boolean(
+    policy &&
+      (Math.max(dimensions.width, dimensions.height) > policy.maxLongEdge ||
+        Math.min(dimensions.width, dimensions.height) > policy.maxShortEdge)
+  )
+  const cap = policy && peakFps > policy.maxFrameRate * 1.001 ? policy.maxFrameRate : undefined
+  const fps = cap === undefined ? averageFps : (limitedFps ?? Math.min(averageFps, cap))
+  const bitrate = policy
+    ? targetVideoBitrate(policy, output, fps)
+    : Math.max(1_000_000, output.width * output.height * 2)
+  const requiredVideoChange = crop || !videoCompatible || resize || cap !== undefined
+  const transcode = requiredVideoChange || Boolean(policy && sourceBitrate > bitrate)
+  const removeAudio = policy?.removeAudio ?? false
+  // Preserve the source's measured bits per pixel per frame as an upper bound
+  // when reducing geometry or cadence for a stream already in the target codec.
+  const sourceBudget =
+    sourceBitrate > 0
+      ? sourceBitrate *
+        (policy && videoCompatible
+          ? Math.min(1, (output.width * output.height) / (dimensions.width * dimensions.height)) *
+            (averageFps > 0 ? Math.min(1, fps / averageFps) : 1)
+          : 1)
+      : bitrate
+  return {
+    mode: transcode
+      ? 'transcode'
+      : fastStart && audioCompatible && !(hasAudio && removeAudio)
+        ? 'original'
+        : 'remux',
+    dimensions: transcode ? output : dimensions,
+    bitrate: Math.max(1, Math.round(Math.min(bitrate, sourceBudget))),
+    cap,
+    removeAudio,
+    rejectGrowth: transcode && !crop && videoCompatible && (audioCompatible || removeAudio),
+  } as const
+}
 
-  for (let offset = 0; offset + 8 <= bytes.length; ) {
-    const box = nextBox(offset, bytes.length)
-    if (!box || box.type === 0x6d646174 || box.type === 0x6d6f6f66) return false // mdat, moof
-    if (box.type === 0x6d6f6f76) {
-      // moov
-      let movieHeader = false
-      let track = false
-      for (let childOffset = box.start; childOffset < box.end; ) {
-        const child = nextBox(childOffset, box.end)
-        if (!child || child.type === 0x6d766578) return false // mvex
-        movieHeader ||= child.type === 0x6d766864 // mvhd
-        track ||= child.type === 0x7472616b // trak
-        childOffset = child.end
-      }
-      return movieHeader && track
-    }
-    offset = box.end
+/** Drop frames without synthesizing frames or changing their presentation times. */
+export function createFrameRateLimiter(rate: number, timeResolution: number) {
+  const interval = 1 / rate
+  const tolerance = Math.min(1 / timeResolution, interval / 1000)
+  let previous = -Infinity
+  return (timestamp: number) => {
+    if (timestamp - previous < interval - tolerance) return false
+    previous = timestamp
+    return true
   }
-  return false
 }

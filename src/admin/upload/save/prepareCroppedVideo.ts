@@ -28,7 +28,7 @@ export async function prepareCroppedVideo({
   }
   const timestamp = Math.min(frame.timestamp, Math.max(0, processed.duration - 0.05))
   const poster = await captureVideoFrameAt(file, timestamp, signal)
-  const { draft, poster: preparedPoster } = await createPosterDraft(poster, timestamp, file)
+  const { draft, poster: preparedPoster } = await createPosterDraft(poster, timestamp, file, signal)
   signal.throwIfAborted()
 
   return {

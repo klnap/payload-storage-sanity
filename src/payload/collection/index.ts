@@ -19,7 +19,7 @@ import {
   resolveUploadMaxSizeBytes,
 } from '@/core/config'
 import type { SanityUsageAccess } from '@/core/config/usageAccess'
-import { resolveVideoOptimization } from '@/core/config/videoOptimization'
+import type { ResolvedVideoOptimization } from '@/core/config/videoOptimization'
 import { POSTER_DRAFT_FIELD, VIDEO_UPLOAD_MEASUREMENT_FIELD } from '@/core/contracts'
 import {
   createSanityMediaAfterReadHook,
@@ -165,6 +165,8 @@ export type ApplySanityMediaCollectionContext = {
   registerEndpoint: (endpoint: Endpoint) => void
   localizationLocales: LocaleLike[]
   pluginAdmin: SanityStoragePluginOptions['admin']
+  videoOptimization: ResolvedVideoOptimization
+  internalVideoUploadMaxBytes?: number
   pluginUploadMaxSize: SanityStoragePluginOptions['uploadMaxSize']
   dedupeUploads: boolean
   preventDeleteWhenReferenced: boolean
@@ -192,6 +194,8 @@ export function applySanityStorageToAssetCollection(
     registerEndpoint,
     localizationLocales,
     pluginAdmin,
+    videoOptimization,
+    internalVideoUploadMaxBytes,
     pluginUploadMaxSize,
     dedupeUploads,
     preventDeleteWhenReferenced,
@@ -207,6 +211,13 @@ export function applySanityStorageToAssetCollection(
       throw new Error(`Missing storage options for configured media collection "${slug}".`)
     }
     const collectionUploadMaxSize = collOptions === true ? undefined : collOptions.uploadMaxSize
+    const videoMaxOutputBytes = Math.min(
+      internalVideoUploadMaxBytes ?? Infinity,
+      resolveUploadMaxSizeBytes(
+        'video',
+        mergeUploadMaxSizeConfig(pluginUploadMaxSize, collectionUploadMaxSize)
+      ) ?? Infinity
+    )
     const collectionAdmin = resolveCollectionAdmin(pluginAdmin, collOptions)
     const altOptions = resolveCollectionAltOptions(collOptions)
     const uploadConfig = collectionUploadConfig(collection)
@@ -444,13 +455,8 @@ export function applySanityStorageToAssetCollection(
                 serveVideoSource: Boolean(videoSourceEndpoint),
                 savePosterWithDocument: Boolean(posterDraftHooks),
                 titleInput,
-                videoOptimization: posterDraftHooks
-                  ? resolveVideoOptimization(collectionAdmin.videoOptimization)
-                  : false,
-                videoMaxOutputBytes: resolveUploadMaxSizeBytes(
-                  'video',
-                  mergeUploadMaxSizeConfig(pluginUploadMaxSize, collectionUploadMaxSize)
-                ),
+                videoOptimization: posterDraftHooks ? videoOptimization : false,
+                ...(Number.isFinite(videoMaxOutputBytes) && { videoMaxOutputBytes }),
               },
             },
             ...(uploadBusyShieldControls
