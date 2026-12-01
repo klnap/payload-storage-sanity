@@ -70,6 +70,14 @@ export function AssetEditorActions({
   return (
     <>
       <Button
+        className='pss-asset-editor-apply'
+        disabled={!dirty || !canApply}
+        onClick={onApply}
+        type='button'
+      >
+        {t('general:applyChanges')}
+      </Button>
+      <Button
         aria-label={close}
         buttonStyle='icon-label'
         className='pss-asset-editor-close'
@@ -82,14 +90,6 @@ export function AssetEditorActions({
         tooltip={close}
         type='button'
       />
-      <Button
-        className='pss-asset-editor-apply'
-        disabled={!dirty || !canApply}
-        onClick={onApply}
-        type='button'
-      >
-        {t('general:applyChanges')}
-      </Button>
       <ConfirmationModal
         body={sanityStorageTranslate(t as SanityStorageTranslateFn, K.editorDiscardBody)}
         cancelLabel={sanityStorageTranslate(t as SanityStorageTranslateFn, K.editorKeepEditing)}

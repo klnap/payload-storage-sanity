@@ -144,13 +144,13 @@
 }
 
 .pss-asset-edit-upload .edit-upload__header {
-  padding-inline-start: calc(var(--base) * 0.35);
+  column-gap: calc(var(--base) * 0.5);
+  padding-inline-end: calc(var(--base) * 0.35);
 }
 
 .pss-asset-editor-close.btn {
   --btn-icon-size: 3rem;
   display: inline-grid;
-  order: -2;
   width: 3rem;
   height: 3rem;
   flex: none;
@@ -162,10 +162,8 @@
 }
 
 .pss-asset-edit-upload .edit-upload__header .pss-asset-edit-title {
-  order: -1;
   min-width: 0;
   flex: 1;
-  margin-inline: calc(var(--base) * 0.5);
 }
 
 .pss-asset-editor-apply {
