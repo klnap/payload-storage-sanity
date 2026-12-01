@@ -261,12 +261,17 @@ or limit path filtering for very large pushes. [Workers Builds watch paths](http
 ## Secret Rotation
 
 The protocol uses one active signing secret per integration. For an in-place
-rotation, pause new uploads and let active transfers finish. Update the
-Worker binding and Payload's private environment from the same new value,
-then verify both deployments are serving it before reopening uploads.
-Start a new upload to obtain a fresh ticket. If you roll back, restore the
-same value on both sides. Secret Syncs run independently, so verify their
-results before resuming uploads.
+rotation, pause new upload ticket issuance and let transfers and document
+saves finish. Previously issued tickets expire after five minutes. Wait
+for any already claimed transfers to finish too. Update both destinations
+from the same new value, verify that Payload and the Worker are serving it,
+then reopen uploads. Start a new upload to get a fresh ticket. If you roll
+back, restore the same value on both sides.
+
+Secret Syncs run independently. When bringing a deployed integration under
+Secret Sync, seed the first sync with the current shared secret. Schedule
+the signing secret change separately so a sync cannot rotate one side
+while active uploads still depend on the old value.
 
 Rotate dedicated Sanity tokens independently. Update the service that uses
 the token, verify its access, then revoke the old token.
@@ -278,6 +283,19 @@ From the Worker directory, use
 staging Worker you control. Use `--env production` for production or omit
 `--env` for the unnamed Worker. Required bindings are inherited from
 Cloudflare on an ordinary code deploy.
+
+For a generated standalone Worker, update the package in the Worker
+directory and commit its updated lockfile before deploying.
+
+```sh
+bun add --exact '@klnap/payload-storage-sanity@<version>'
+bunx --no-install wrangler deploy --strict --env staging
+```
+
+Replace `<version>` with the intended published version. In a workspace
+using `workspace:*`, build the local package before running Wrangler.
+Re-running init preserves the package and Wrangler config. It does not update
+the Worker's dependency or deploy new code.
 
 The current Worker accepts upload protocol v1 and v2. The current Cloudflare
 transport issues v2 tickets. When upgrading across a protocol change, deploy
