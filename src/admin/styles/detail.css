@@ -134,6 +134,7 @@
 }
 
 .pss-asset-edit-upload {
+  --pss-editor-section-padding: clamp(1.25rem, 3.8dvh, calc(var(--base) * 1.75));
   height: 100%;
 }
 
@@ -269,7 +270,6 @@
   align-items: end;
   column-gap: var(--base);
   margin-block-start: calc(var(--base) * 0.5);
-  padding-block-end: calc(var(--base) * 1.25);
 }
 
 .pss-editor-crop-aspect {
@@ -506,7 +506,7 @@
 
 .pss-video-edit[data-detached-controls="true"] .edit-upload__crop {
   --pss-video-controls-height: 3.5rem;
-  --pss-video-offset: calc(var(--pss-video-controls-height) + 0.5rem);
+  --pss-video-offset: calc(var(--pss-video-controls-height) + var(--pss-editor-section-padding));
   padding-bottom: calc(var(--edit-upload-cell-spacing) + var(--pss-video-offset) + 1rem);
 }
 
@@ -601,18 +601,16 @@
   pointer-events: none;
 }
 
-.pss-video-poster-group .edit-upload__titleWrap {
-  margin-block-end: calc(var(--base) * 0.5);
-}
-
 .pss-video-poster-frame {
   display: grid;
   box-sizing: border-box;
-  height: clamp(5rem, 17dvh, 11rem);
+  width: min(100%, clamp(9rem, 24dvh, 20rem));
+  aspect-ratio: 1;
+  align-self: center;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
-  padding-block: calc(var(--base) * 0.5);
+  padding: calc(var(--base) * 0.65);
   background: var(--theme-elevation-50);
   place-items: center;
 }
@@ -648,13 +646,23 @@
   font-variant-numeric: tabular-nums;
 }
 
-.pss-video-edit .edit-upload__sidebar .edit-upload__groupWrap + .edit-upload__groupWrap {
-  margin-block-start: calc(var(--base) * 1.1);
-  padding-block-start: calc(var(--base) * 1.1);
+.pss-asset-edit-upload .edit-upload__sidebar {
+  padding-block: 0;
+}
+
+.pss-asset-edit-upload .edit-upload__sidebar > .edit-upload__groupWrap {
+  box-sizing: border-box;
+  gap: calc(var(--base) * 0.3);
+  margin-block: 0;
+  padding: var(--pss-editor-section-padding) var(--gutter-h);
+}
+
+.pss-asset-edit-upload .edit-upload__groupWrap > .edit-upload__titleWrap {
+  margin-block-end: calc(var(--base) * 0.7);
 }
 
 .pss-asset-edit-upload .edit-upload__sidebar .edit-upload__reset {
-  margin-block: calc(var(--base) * 0.3);
+  margin-block: 0;
 }
 
 @media (min-width: 860px) {
@@ -670,35 +678,13 @@
   }
 
   .pss-asset-edit-upload .edit-upload__sidebar {
-    --pss-editor-panel-space: clamp(0.35rem, 1.2dvh, 0.9rem);
     box-sizing: border-box;
     width: clamp(18rem, 35%, 36rem);
     min-width: 0;
     flex: none;
-    padding-block: var(--pss-editor-panel-space);
     border-left: 0;
     border-inline-start: 1px solid var(--theme-elevation-150);
   }
-
-  .pss-asset-edit-upload .edit-upload__sidebar > .edit-upload__groupWrap {
-    box-sizing: border-box;
-    gap: calc(var(--base) * 0.3);
-    margin-block: 0;
-    padding-inline: var(--gutter-h);
-  }
-
-  .pss-asset-edit-upload .edit-upload__sidebar > .edit-upload__groupWrap + .edit-upload__groupWrap {
-    margin-block-start: var(--pss-editor-panel-space);
-    padding-block-start: var(--pss-editor-panel-space);
-  }
-}
-
-.pss-asset-edit-upload
-  .edit-upload__sidebar
-  > .edit-upload__groupWrap:where(:has(> .pss-editor-focal-inputs), .pss-video-poster-group):not(
-    :first-child
-  ) {
-  padding-block-start: calc(var(--base) * 1.25);
 }
 
 .pss-file-metadata__url-row {
