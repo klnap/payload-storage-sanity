@@ -273,7 +273,7 @@
   align-items: end;
   column-gap: var(--base);
   margin-block-start: calc(var(--base) * 0.5);
-  padding-block-end: calc(var(--base) * 0.65);
+  padding-block-end: calc(var(--base) * 1.25);
 }
 
 .pss-editor-crop-aspect {
