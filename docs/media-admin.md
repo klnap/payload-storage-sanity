@@ -136,11 +136,10 @@ memory and encoder support. An unsupported crop leaves the original unchanged.
 The video editor can also physically crop a video in browsers with the required WebCodecs encoders. It
 uses Mediabunny in a lazily-created browser worker, supports local files and CORS-enabled Sanity URLs,
 and currently limits source frames to approximately 4K resolution, local source files to 1 GiB,
-duration to 30 minutes, and output to 128 MiB. The output
-is MP4/H.264 with compatible audio preserved or encoded as AAC. Unsupported codecs, cross-origin
+duration to 30 minutes, and prepared output to 100 MB (or a lower configured upload limit). The output
+is Fast Start MP4/H.264 with compatible audio preserved or encoded as AAC. Unsupported codecs, cross-origin
 restrictions, or failed validation leave the current video and poster unchanged. Browser and host
-limits may be lower. Ordinary uploads, poster selection, and focal-point edits do not load the video
-processor.
+limits may be lower. With optimization disabled, ordinary uploads keep the selected file. Poster selection and focal-point edits reuse the video.
 
 Sharp-specific Payload upload options such as `resizeOptions`, `formatOptions`, `trimOptions`,
 `constructorOptions`, or `withMetadata` still require the host application's `sharp` configuration;
@@ -163,60 +162,104 @@ and stages both outputs for the normal Payload save flow. See [asset lifecycle](
 
 ### Video optimization
 
-Open **Optimization** in the video editor. **Original** is selected by default,
-and **Web** is marked Recommended.
-
-| Preset | Maximum frame bounds | Target video bitrate | Maximum FPS |
-| --- | --- | --- | --- |
-| Original | Source | Source | Source |
-| High | 2560 × 1440 | 8 Mbps | 30 |
-| Web | 1920 × 1080 | 4 Mbps | 30 |
-| Compact | 1280 × 720 | 2 Mbps | 30 |
-
-The bounds swap for portrait video. Encoded dimensions preserve aspect ratio and
-round down to even pixels without upscaling. The estimate uses the target
-bitrate, clip duration and an allowance for retained audio and container
-overhead. The measured result can differ, particularly when compatible tracks
-are copied. The editor checks the actual output against the browser processing
-limit (128 MiB) and any lower collection or upload transport limit.
-
-Optimized output is H.264 in a regular Fast Start MP4. AAC audio is copied when
-compatible. Other supported audio is encoded as AAC, using the existing
-lazy-loaded fallback if native AAC encoding is unavailable. **Remove audio**
-omits audio from the resulting file. Compatible video is copied when only the
-container, Fast Start layout or audio needs changing. Matching Fast Start MP4s
-are kept as-is when the editor can confirm that layout. Original leaves the
-video intact unless you apply a physical crop.
-
-**Apply Changes** runs the crop and optimization together in the browser,
-with progress and cancellation, and stages the result and matching poster
-locally. **Save** submits the staged result through the existing upload
-transport. Changing only the poster or focal point of a staged edit reuses its
-processed video. If processing fails, try a smaller preset, remove audio if the
-error is audio-specific, or select Original and clear the crop to retain the
-source. Codec support depends on the file, browser and device.
-
-Set `admin.videoOptimization` on the plugin or a collection. Omit it for
-the built-in presets and the Original default. Use `false` to hide the
-optimization section. A `presets` map replaces the built-in editable list,
-so you can override entries, add presets, or omit entries. Original is always
-available. `defaultPreset` accepts `'original'` or any configured ID.
+Opt in at the plugin level in `full` storage mode to prepare video for web delivery.
+The default preserves upload bytes and avoids spending processing time or depending on the editor's
+browser codecs. Omitting `optimization`, setting it to `false` or `{}`, and setting
+`optimization: { video: false }` all leave automatic video processing disabled.
 
 ```ts
-admin: {
-  videoOptimization: {
-    defaultPreset: 'web',
-    presets: {
-      web: { label: 'Web', maxResolution: 1080, videoBitrate: 4_000_000, maxFps: 30 },
-      uhd: { label: '4K', maxResolution: 2160, videoBitrate: 16_000_000, maxFps: 30 },
+sanityStorage({
+  projectId: 'your-project',
+  dataset: 'production',
+  optimization: { video: { preset: '1440p' } },
+})
+```
+
+| Preset | Long edge | Short edge | FPS limit | Video at 30 FPS | Video at 60 FPS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `720p` | 1280 px | 720 px | 60 | 2.5 Mbps | 4 Mbps |
+| `1080p` | 1920 px | 1080 px | 60 | 4 Mbps | 6 Mbps |
+| `1440p` | 2560 px | 1440 px | 60 | 6 Mbps | 10 Mbps |
+
+Use 720p when transfer size is the main constraint, 1080p for general web playback, and 1440p
+when fine detail matters. The 1440p preset can preserve the smoothness of a 60 FPS recording while
+reducing the pixel count of 4K. The bounds apply to either orientation and also fit square and
+ultrawide video. Downscaling follows the source proportions, subject to rounding down to even pixels.
+
+A preset can override either dimension, the frame rate limit, the video bitrate or audio retention.
+
+```ts
+optimization: {
+  video: {
+    preset: '1440p',
+    overrides: { maxFrameRate: 30, removeAudio: true },
+  },
+},
+```
+
+Use `custom` to specify all five settings, including resolutions above the built-in presets.
+`preset` and `custom` are mutually exclusive. Bitrates are in bits per second.
+
+```ts
+optimization: {
+  video: {
+    custom: {
+      maxLongEdge: 3840,
+      maxShortEdge: 2160,
+      maxFrameRate: 60,
+      bitrate: 16_000_000,
+      removeAudio: false,
     },
   },
 },
 ```
 
-`maxResolution` is the maximum short edge. The corresponding long edge is
-bounded to 16:9. The root package exports `VideoOptimizationOptions` and
-`VideoOptimizationPreset`.
+The previous `admin.videoOptimization` editor setting has been replaced by `optimization.video`.
+Apply any project policy at the top level and remove the old admin setting.
+
+Video is prepared as H.264 in MP4 with variable bitrate. Compatible AAC tracks are copied.
+Audio that needs conversion uses AAC with a 192 kbps target per track. Audio removal requires
+`removeAudio: true`. Preset bitrate targets scale with the output pixel count and frame rate.
+An explicit bitrate in `overrides` or `custom` sets the target for the selected policy. The measured input bitrate also caps this target. Reducing the frame size or FPS of compatible video lowers that cap. Frames below the
+limit retain their timing, including fractional and variable frame rates. Above the limit, excess
+frames are dropped, so the resulting rate can be lower than the cap. Higher FPS can require more bits
+to preserve detail. File size depends on the clip duration, complexity, encoder, audio and container
+overhead. The target bitrate is a planning input and cannot guarantee visual quality or compression.
+If a compatible video grows during automatic re-encoding, Save reports an error. Crop and codec
+conversion may require a larger output.
+
+A compliant MP4 is kept as-is. The worker copies encoded tracks when a change only requires a new
+container or MP4 layout. Fast Start puts the metadata needed to initialize playback ahead of the media
+bytes, helping progressive playback begin earlier. Physical crop and optimization both produce that
+layout. Applying a crop combines it with the configured policy in one pass.
+
+**Apply Changes** stages crop and poster edits in the browser. **Save** prepares a newly selected file
+when needed and submits the actual result through the existing internal, Cloudflare Worker or custom
+transport. Changing the poster, focal point or document metadata alone keeps the video bytes.
+A failed upload can reuse a prepared result while its source is still selected. Cancelling during
+processing stops the local operation. Saving again retries it.
+
+The worker uses the editor's WebCodecs implementation, so Payload and upload transports do not need
+encoder resources. SDR H.264 and HEVC processing depends on the exact browser, device and codec
+profile. HDR, Dolby Vision, wide-gamut inputs and HEVC bit depths the browser pipeline cannot safely
+transform require a compatible SDR export. Files can also be rejected if extra tracks cannot be
+preserved, or if the browser lacks a decoder or encoder for a retained track. Codec support and
+hardware availability vary by device. A compliant original can be preserved without a decoder.
+
+The browser reads sources up to 1 GiB and prepares outputs up to 100 MB, subject to lower collection
+and transport limits and device constraints. Source frames up to approximately 4K and recordings up
+to 30 minutes are supported by this browser path. Sanity's five-minute dataset asset upload limit
+measures transfer time. Hosting and proxy limits also apply.
+
+Content Lake serves an uploaded video as a file asset. Sanity's Image CDN transforms images on
+request. Playing a file through a frontend player changes how it is displayed, while the bytes and
+bitrate come from the stored video. Prepare the file ahead of upload to reduce its storage and
+delivery cost. [Sanity asset types](https://www.sanity.io/docs/content-lake/assets) ·
+[Sanity technical limits](https://www.sanity.io/docs/content-lake/technical-limits)
+
+Automatic preparation runs in the plugin's Payload admin upload. REST and Local API calls upload
+the file supplied by the caller. Browser processing is a publishing convenience. Server-side
+validation, authorization and upload limits apply independently.
 
 ## Focal point
 

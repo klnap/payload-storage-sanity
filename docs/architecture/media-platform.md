@@ -136,7 +136,7 @@ Physical image and video crops are prepared in the browser before the normal
 Payload upload lifecycle. Image processing uses `createImageBitmap` and Canvas
 for JPEG, PNG, and WebP within bounded file and decoded-pixel limits. Video
 processing is dynamically isolated in a dedicated Mediabunny/WebCodecs worker;
-it is loaded only after the editor explicitly applies a selected crop. It
+it loads on Apply Changes for physical crop or at Save for a new upload with an enabled video policy. It
 supports local files and trusted Sanity CDN URLs through range reads, subject
 to CORS, browser codec support, and the documented source/duration/output
 limits. Video crop stages the transformed video and a poster cropped from the
@@ -153,7 +153,7 @@ byte transformations are rejected. Sharp-specific collection upload options
 also fail early when Sharp is not configured. Ordinary upload, poster
 selection, and focal-only edits remain available without a video processor.
 
-The video crop worker currently buffers output up to 128 MiB in browser memory,
+The worker writes Fast Start MP4 into bounded pages up to 100 MB in browser memory,
 limits source frames to approximately 4K resolution, and refuses local source
 files above 1 GiB or duration above 30 minutes. This is not a promise that every
 browser can process those maxima; device and host limits can be lower. Existing

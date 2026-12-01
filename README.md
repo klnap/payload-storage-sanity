@@ -4,7 +4,7 @@ Use Sanity for asset storage and its CDN while Payload remains the CMS for uploa
 
 ## Storage
 
-The plugin connects Payload upload collections to Sanity's Asset API. Payload owns each `Asset` document and its title, alt text, relationships, drafts, versions, and permissions. Sanity stores the file bytes and serves the assets through its CDN. Image resizing and format delivery use Sanity's Image API; video, audio, and other files are delivered as original assets.
+The plugin connects Payload upload collections to Sanity's Asset API. Payload owns each `Asset` document and its title, alt text, relationships, drafts, versions, and permissions. Sanity stores the file bytes and serves the assets through its CDN. Image resizing and format delivery use Sanity's Image API; video, audio, and other files are delivered as stored.
 
 ```bash
 npm install @klnap/payload-storage-sanity
@@ -51,7 +51,7 @@ Payload's import map. Editors can use localized alt text and add localized capti
 the collection configuration. Video and its poster share one focal point.
 
 - **Images:** Sanity serves resized and format-negotiated CDN variants. Physical crops produce new bytes on Save. Browser processing works without Sharp. The previous asset is retained.
-- **Video:** the saved video remains a Sanity file asset. Editors can select a poster frame and save it with the document. Physical video cropping runs in a browser worker on Save when the browser supports the required codecs. It does not require Sharp or a paid video-processing service.
+- **Video:** the saved video remains a Sanity file asset. Editors can select a poster frame and save it with the document. Apply Changes prepares physical crops in a browser worker with WebCodecs. Set `optimization: { video: { preset: '1440p' } }` to prepare new video uploads for web delivery. Save uses the configured upload transport. [Configuration and codec limits](./docs/media-admin.md#video-optimization)
 - **Documents** preview PDF in the browser's native viewer, TXT, JSON, XML and Markdown as text, and CSV as a table. Other formats retain file details and download. Audio uses its existing native player.
 - **Editorial data:** Payload stores its native upload fields and editorial values. Sanity snapshots remain under `sanity.asset` and `poster.sanity.asset`. [Asset population](./docs/media-population.md)
 - **Sanity Usage** adds a project-wide usage drawer to the collection toolbar. It uses the existing server-side Sanity token and native Payload permissions. [Setup and API coverage](./docs/sanity-usage.md)

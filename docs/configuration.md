@@ -44,6 +44,7 @@ sanityStorage({
 | `mode` | `'full'` | Cloud storage and field registration mode. |
 | `dedupeUploads` | `false` | Reject duplicate media creates by SHA-1. |
 | `preventDeleteWhenReferenced` | `true` | Protect referenced Payload media rows. |
+| `optimization.video` | disabled | Browser video preparation for the plugin's admin upload. See [presets, custom settings and limits](./media-admin.md#video-optimization). |
 | `uploadMaxSize` | Payload default | Global maximum and optional media-type upload limits. |
 | `upload.transport` | internal Sanity upload | Optional direct-to-HTTP-transport upload using the versioned ticket protocol. |
 | `folders` | media-type defaults | Global logical folder paths; set `false` to disable assignment. |
