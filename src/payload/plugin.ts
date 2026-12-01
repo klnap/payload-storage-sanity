@@ -410,6 +410,18 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
       },
       admin: {
         ...config.admin,
+        ...(uploadTransport
+          ? {
+              custom: {
+                ...config.admin?.custom,
+                sanityStorageUpload: {
+                  endpoint: uploadTransport.endpoint,
+                  protocolVersion: uploadTransport.protocolVersion,
+                  ticketPath: SANITY_STORAGE_PATHS.uploadTickets,
+                },
+              },
+            }
+          : undefined),
         components: {
           ...config.admin?.components,
           providers: [
@@ -421,19 +433,6 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         },
       },
       i18n: mergeSanityStorageTranslations(config.i18n),
-      ...(uploadTransport
-        ? {
-            custom: {
-              ...config.custom,
-              sanityStorageUpload: {
-                endpoint: uploadTransport.endpoint,
-                maxSizeBytes: uploadTransport.maxSizeBytes,
-                protocolVersion: uploadTransport.protocolVersion,
-                ticketPath: SANITY_STORAGE_PATHS.uploadTickets,
-              },
-            },
-          }
-        : undefined),
       endpoints: [...(config.endpoints ?? []), ...endpoints],
       collections: mediaConfiguredCollections,
     }

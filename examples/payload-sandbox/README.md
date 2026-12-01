@@ -59,9 +59,14 @@ sandbox environment. It maps `SANITY_API_TOKEN` to `SANITY_TOKEN` and `SANITY_UP
 `UPLOAD_TRANSPORT_SECRET`. Edit the token once in the sandbox env file. Restart both processes
 if you change the token, project, dataset, or transport settings. See the [Worker environment guide](https://developers.cloudflare.com/workers/configuration/secrets/#local-development-with-secrets).
 
-Open <http://127.0.0.1:4700/admin> and upload a small image and a short video. In Network, look for
-`POST /api/sanity-storage/upload/tickets`, a `POST` to `http://127.0.0.1:8787/sanity-storage/upload`,
-and a successful Payload save. The transport defaults to a 50 MiB file limit.
+Open <http://127.0.0.1:4700/admin> and use **Media → Create New** to upload a small JPEG or MP4.
+In the browser's Network tab, look for `POST /api/sanity-storage/upload/tickets`, a successful
+`POST http://127.0.0.1:8787/sanity-storage/upload`, and the final Payload save. Wrangler logs the
+upload as `POST /sanity-storage/upload`. Its root URL returns 404.
+
+To confirm which path a new upload uses, stop Wrangler, select a fresh file, then click **Save**.
+The request to port 8787 should fail and Payload should leave the new asset unsaved. Start Wrangler
+again to retry. The transport defaults to a 50 MiB file limit.
 
 - Replace an asset, crop a newly selected image before its first save, or crop a video in a
   browser that supports the required WebCodecs encoders. These operations send the resulting file

@@ -190,7 +190,7 @@ export function AssetUpload({
   const { title: documentTitle, setDocumentTitle } = useDocumentTitle()
   const {
     config: {
-      custom,
+      admin: { custom },
       routes: { api: apiRoute },
       serverURL,
     },
