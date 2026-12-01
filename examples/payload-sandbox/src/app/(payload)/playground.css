@@ -3,8 +3,8 @@
   box-sizing: border-box;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  inline-size: clamp(calc(var(--base) * 4), 25vw, calc(var(--base) * 6));
-  block-size: calc(var(--base) * 4);
+  inline-size: clamp(calc(var(--base) * 4), 30vw, calc(var(--base) * 7.5));
+  block-size: calc(var(--base) * 5);
   max-block-size: none;
   min-block-size: 0;
   padding: calc(var(--base) / 2);
