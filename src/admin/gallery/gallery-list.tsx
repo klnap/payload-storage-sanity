@@ -305,13 +305,13 @@ export function GalleryList({
           ? props.beforeActions
           : [
               ...(props.beforeActions ?? []),
-              <MediaTypeFilter key='media-type' mongo={mongo} />,
               <GalleryControls
                 key='media-views'
                 mobile={false}
                 onChange={changeView}
                 view={view}
               />,
+              <MediaTypeFilter key='media-type' mongo={mongo} />,
             ]
       }
       listMenuItems={
