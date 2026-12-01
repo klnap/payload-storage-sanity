@@ -154,8 +154,8 @@ export type SanityStoragePluginOptions = {
   admin?: SanityStorageAdminOptions & {
     /** Default preview size for upload relationship fields. @default 'small' */
     previewSize?: import('./previewSize').PreviewSize
-    /** Add the Sanity project usage action. The policy must explicitly authorize the Payload request. */
-    usage?: false | { access: SanityUsageAccess }
+    /** Sanity project usage in the admin. Defaults to native admin and collection read access. */
+    usage?: boolean | { access: SanityUsageAccess }
   }
   projectId: string
   dataset: string

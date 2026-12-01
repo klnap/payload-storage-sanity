@@ -232,7 +232,7 @@ Do not use a wildcard-dataset webhook for multiple projects or datasets with thi
 
 ## Sanity Usage
 
-The optional project usage drawer uses an explicit Payload access policy.
+The project usage drawer is enabled by default for users with the required Payload permissions.
 See [Sanity Usage](./sanity-usage.md) for setup, metrics and token permissions.
 
 ## Admin styles

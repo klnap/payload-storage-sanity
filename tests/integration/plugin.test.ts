@@ -1210,7 +1210,7 @@ describe('sanityStorage', () => {
       config.collections?.find(({ slug }) => slug === 'archive')?.admin?.components?.edit?.Upload
     ).toMatchObject({ clientProps: { videoOptimization: false } })
   })
-  test('registers project usage only with an explicit policy and appends the native list action', () => {
+  test('registers project usage by default, supports opting out and preserves existing list actions', () => {
     const collections = [
       {
         slug: 'library',
@@ -1227,8 +1227,23 @@ describe('sanityStorage', () => {
       { slug: 'other', upload: true, fields: [] },
     ] satisfies Config['collections']
     const excluded = { library: true, other: false }
-    const off = applyPluginOptions(collections, { collections: excluded })
+    const defaults = applyPluginOptions(collections, { collections: excluded })
+    expect(defaults.endpoints?.filter(({ path }) => path === '/sanity-storage/usage')).toHaveLength(
+      1
+    )
+    expect(
+      defaults.collections?.find(({ slug }) => slug === 'library')?.admin?.components?.views?.list
+        ?.actions
+    ).toMatchObject([
+      'custom-action',
+      { path: '@klnap/payload-storage-sanity/admin#SanityUsageAction' },
+    ])
+    const off = applyPluginOptions(collections, { collections: excluded, admin: { usage: false } })
     expect(off.endpoints?.some(({ path }) => path === '/sanity-storage/usage')).toBe(false)
+    expect(
+      off.collections?.find(({ slug }) => slug === 'library')?.admin?.components?.views?.list
+        ?.actions
+    ).toEqual(['custom-action'])
 
     const access = () => true
     const config = applyPluginOptions(collections, {

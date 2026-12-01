@@ -2,31 +2,21 @@
 
 Sanity Usage adds an action to the top-level list of each enabled upload
 collection. The action works with Justified, Grid and List and opens a native
-Payload drawer. It is off by default.
+Payload drawer. It is enabled by default.
 
-## Enable access
+## Access
 
-Set `admin.usage.access` to an explicit project-usage policy. The action and
-`GET /sanity-storage/usage` under Payload's configured API prefix both use this
-policy and require an authenticated Payload principal. Return `true` only for
-users entitled to see usage for the entire Sanity project.
+The action and `GET /sanity-storage/usage` under Payload's configured API
+prefix require an authenticated user with admin access and unrestricted read
+permission on at least one upload collection managed by the plugin. Users whose
+read permission is limited to matching rows need an explicit policy to access
+project-wide statistics.
 
-```ts
-sanityStorage({
-  projectId: process.env.SANITY_PROJECT_ID!,
-  dataset: process.env.SANITY_DATASET!,
-  token: process.env.SANITY_API_TOKEN!,
-  admin: {
-    usage: {
-      access: ({ req }) => canReadProjectUsage(req), // Your application's IAM policy.
-    },
-  },
-})
-```
-
-The policy accepts synchronous and asynchronous booleans. It receives the
-actual Payload request, including the principal from your authentication
-strategy. Omit `usage` or set it to `false` to disable it.
+Set `admin: { usage: false }` to disable the feature. Set
+`admin.usage.access` to replace the default access policy. The callback
+receives the actual Payload request and accepts a synchronous or asynchronous
+boolean. Return `true` only for users entitled to see usage for the entire
+Sanity project.
 
 The plugin uses the existing `SANITY_API_TOKEN` to read the project snapshot
 and project details from Sanity. That credential needs read access to the

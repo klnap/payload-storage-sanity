@@ -18,6 +18,7 @@ import {
   resolveCollectionAdmin,
   resolveUploadMaxSizeBytes,
 } from '@/core/config'
+import type { SanityUsageAccess } from '@/core/config/usageAccess'
 import { resolveVideoOptimization } from '@/core/config/videoOptimization'
 import { POSTER_DRAFT_FIELD, VIDEO_UPLOAD_MEASUREMENT_FIELD } from '@/core/contracts'
 import {
@@ -160,6 +161,7 @@ export type ApplySanityMediaCollectionContext = {
   /** Enabled collections only; `false` entries are removed before this step. */
   collections: Record<string, true | SanityStorageCollectionOptions>
   configuredMediaSlugs: Set<string>
+  usageAccess?: SanityUsageAccess
   registerEndpoint: (endpoint: Endpoint) => void
   localizationLocales: LocaleLike[]
   pluginAdmin: SanityStoragePluginOptions['admin']
@@ -186,6 +188,7 @@ export function applySanityStorageToAssetCollection(
     options,
     collections,
     configuredMediaSlugs,
+    usageAccess,
     registerEndpoint,
     localizationLocales,
     pluginAdmin,
@@ -370,8 +373,6 @@ export function applySanityStorageToAssetCollection(
 
     const existingList = nextCollection.admin?.components?.views?.list
     const galleryEnabled = collectionAdmin.gallery && !existingList?.Component
-    const usage = options.admin?.usage
-    const usageAccess = usage && typeof usage.access === 'function' ? usage.access : undefined
     const existingEditComponents = nextCollection.admin?.components?.edit
     if (posterDraftHooks && userFieldNames.has(POSTER_DRAFT_FIELD)) {
       throw new Error(`payload-storage-sanity: reserved poster draft field conflicts on "${slug}"`)
