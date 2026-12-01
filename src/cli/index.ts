@@ -10,7 +10,7 @@ import { initInstructions } from './instructions.js'
 type Parsed = { name?: string; directory?: string }
 const USAGE = [
   'Usage:',
-  '  payload-storage-sanity init cloudflare [--name <worker-name>] [--dir <directory>]',
+  '  payload-storage-sanity init cloudflare-worker [--name <worker-name>] [--dir <directory>]',
   '  payload-storage-sanity deploy cloudflare [--env <environment>] [--secrets-file <dotenv-file>]',
 ].join('\n')
 
@@ -30,7 +30,9 @@ function parseOptions(args: string[], options: Record<string, { type: 'string' }
 }
 
 export const parseInitArgs = (args: string[]): Parsed => {
-  if (args[0] !== 'init' || args[1] !== 'cloudflare') throw new ScaffoldError('USAGE', USAGE)
+  if (args[0] !== 'init' || args[1] !== 'cloudflare-worker') {
+    throw new ScaffoldError('USAGE', USAGE)
+  }
   const { dir, name } = parseOptions(args.slice(2), {
     name: { type: 'string' },
     dir: { type: 'string' },

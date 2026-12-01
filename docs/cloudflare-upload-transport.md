@@ -11,7 +11,7 @@ monorepo. The CLI looks for `payload.config.*` there and under `src/`.
 
 ```sh
 bun add @klnap/payload-storage-sanity
-bunx payload-storage-sanity init cloudflare
+bunx payload-storage-sanity init cloudflare-worker
 cd workers/payload-sanity-storage
 bun install
 ```

@@ -112,24 +112,24 @@ const guardFixture = async () => {
 
 describe('Cloudflare init CLI', () => {
   test('parses the required command and both supported overrides', () => {
-    expect(parseInitArgs(['init', 'cloudflare'])).toEqual({})
+    expect(parseInitArgs(['init', 'cloudflare-worker'])).toEqual({})
     expect(
-      parseInitArgs(['init', 'cloudflare', '--name', 'sanity-edge', '--dir', 'workers/edge'])
+      parseInitArgs(['init', 'cloudflare-worker', '--name', 'sanity-edge', '--dir', 'workers/edge'])
     ).toEqual({
       name: 'sanity-edge',
       directory: 'workers/edge',
     })
-    expect(() => parseInitArgs(['init', 'cloudflare', '--overwrite'])).toThrow(
+    expect(() => parseInitArgs(['init', 'cloudflare-worker', '--overwrite'])).toThrow(
       'Invalid or incomplete option'
     )
-    expect(() => parseInitArgs(['init', 'cloudflare', '--dir'])).toThrow(
+    expect(() => parseInitArgs(['init', 'cloudflare-worker', '--dir'])).toThrow(
       'Invalid or incomplete option'
     )
   })
 
   test('the executable initializes relative to the consuming Payload application root', async () => {
     const entry = resolve(import.meta.dir, '../src/cli/index.ts')
-    const result = spawnSync(process.execPath, [entry, 'init', 'cloudflare'], {
+    const result = spawnSync(process.execPath, [entry, 'init', 'cloudflare-worker'], {
       cwd: root,
       encoding: 'utf8',
     })
@@ -144,7 +144,7 @@ describe('Cloudflare init CLI', () => {
     await mkdir(binDirectory, { recursive: true })
     const executable = join(binDirectory, 'payload-storage-sanity')
     await symlink(entry, executable)
-    const result = spawnSync(process.execPath, [executable, 'init', 'cloudflare'], {
+    const result = spawnSync(process.execPath, [executable, 'init', 'cloudflare-worker'], {
       cwd: root,
       encoding: 'utf8',
     })
