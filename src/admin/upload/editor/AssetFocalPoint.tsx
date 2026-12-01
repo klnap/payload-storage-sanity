@@ -115,7 +115,7 @@ export function AssetFocalPoint({
             {(['x', 'y'] as const).map((axis) => (
               <EditorNumberInput
                 key={axis}
-                label={`${axis.toUpperCase()} %`}
+                label={`${axis.toUpperCase()} (%)`}
                 max={100}
                 min={0}
                 onCommit={(value) =>

@@ -271,7 +271,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   align-items: end;
-  gap: calc(var(--base) * 0.65);
+  column-gap: var(--base);
+  margin-block-start: calc(var(--base) * 0.5);
   padding-block-end: calc(var(--base) * 0.65);
 }
 
