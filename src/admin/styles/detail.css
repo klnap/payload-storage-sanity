@@ -746,6 +746,17 @@
   white-space: nowrap;
 }
 
+.pss-file-metadata__url:link,
+.pss-file-metadata__url:visited,
+.pss-file-metadata__url:active,
+.pss-file-metadata__url:focus {
+  color: var(--theme-elevation-700);
+}
+
+.pss-file-metadata__url:hover {
+  color: var(--theme-elevation-900);
+}
+
 .pss-file-metadata__copy-url.btn {
   --btn-icon-size: 1.5rem;
   display: inline-grid;
