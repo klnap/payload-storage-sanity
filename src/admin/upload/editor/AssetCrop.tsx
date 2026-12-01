@@ -115,7 +115,7 @@ export function AssetCrop({
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const [preset, setPreset] = useState('free')
+  const [preset, setPreset] = useState<(typeof presets)[number]['label'] | 'custom'>('custom')
   const [customAspect, setCustomAspect] = useState<number>()
   const aspect =
     presets.find((option) => option.label === preset)?.ratio ??
@@ -152,10 +152,14 @@ export function AssetCrop({
   }
 
   const choosePreset = (label: unknown) => {
+    if (label === 'custom') {
+      setPreset('custom')
+      setCustomAspect(undefined)
+      return
+    }
     const next = presets.find((option) => option.label === label)
-    if (label === 'custom') return
-    setPreset(next?.label ?? 'free')
     if (!next) return
+    setPreset(next.label)
 
     const height = Math.min(source.height, source.width / next.ratio)
     const width = height * next.ratio
@@ -195,8 +199,7 @@ export function AssetCrop({
               buttonStyle='none'
               className='edit-upload__reset'
               onClick={() => {
-                setCustomAspect(undefined)
-                setPreset('free')
+                choosePreset('custom')
                 onChange(fullCrop)
               }}
               type='button'
@@ -230,21 +233,10 @@ export function AssetCrop({
               onChange={(option) => choosePreset(!Array.isArray(option) && option?.value)}
               options={[
                 {
-                  label: sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectFree),
-                  value: 'free',
+                  label: sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectCustom),
+                  value: 'custom',
                 },
                 ...presets.map(({ label }) => ({ label, value: label })),
-                ...(preset === 'custom'
-                  ? [
-                      {
-                        label: sanityStorageTranslate(
-                          t as SanityStorageTranslateFn,
-                          K.cropAspectCustom
-                        ),
-                        value: 'custom',
-                      },
-                    ]
-                  : []),
               ]}
               path={`${id}-aspect`}
               value={preset}
@@ -258,7 +250,7 @@ export function AssetCrop({
                 if (event.currentTarget.checked) {
                   setCustomAspect(pixels.width / pixels.height)
                   setPreset('custom')
-                } else choosePreset('free')
+                } else choosePreset('custom')
               }}
             />
           </div>
