@@ -4,6 +4,7 @@ import {
   Banner,
   Button,
   Drawer,
+  Pill,
   Spinner,
   Tooltip,
   useAuth,
@@ -14,6 +15,7 @@ import {
 } from '@payloadcms/ui'
 import { RefreshIcon } from '@payloadcms/ui/icons/Refresh'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { payloadApiPath, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
@@ -84,20 +86,22 @@ async function getError(response: Response): Promise<SanityUsageErrorCode> {
 }
 
 export function SanityUsageDrawer({
+  collectionSlug,
   projectId,
   userCollection,
   userId,
 }: {
+  collectionSlug: string
   projectId: string
   userCollection: string
   userId: string | number
 }) {
   const { user } = useAuth()
   if (!user || user.collection !== userCollection || user.id !== userId) return null
-  return <UsageDrawer projectId={projectId} />
+  return <UsageDrawer collectionSlug={collectionSlug} projectId={projectId} />
 }
 
-function UsageDrawer({ projectId }: { projectId: string }) {
+function UsageDrawer({ collectionSlug, projectId }: { collectionSlug: string; projectId: string }) {
   const { config } = useConfig()
   const { i18n, t } = useTranslation()
   const mt = (key: Parameters<typeof sanityStorageTranslate>[1], vars?: Record<string, string>) =>
@@ -106,6 +110,8 @@ function UsageDrawer({ projectId }: { projectId: string }) {
   const slug = useDrawerSlug(`pss-sanity-usage-${projectId}`)
   const open = Boolean(modalState[slug]?.isOpen)
   const endpoint = payloadApiPath(config.routes.api, SANITY_STORAGE_PATHS.usage)
+  const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
+  const [showTriggerTooltip, setShowTriggerTooltip] = useState(false)
   const [data, setData] = useState<SanityUsageSnapshot>()
   const [verified, setVerified] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -113,6 +119,28 @@ function UsageDrawer({ projectId }: { projectId: string }) {
   const cache = useRef<{ data: SanityUsageSnapshot; receivedAt: number } | undefined>(undefined)
   const failed = useRef(false)
   const request = useRef<AbortController | undefined>(undefined)
+
+  useEffect(() => {
+    // Keep Payload's authorized list action, but mount its trigger after the native list controls.
+    const layout = document.querySelector('.template-default__wrap')
+    if (!layout) return
+    const selector = `.collection-list--${CSS.escape(collectionSlug)} .list-controls .search-bar__actions`
+    let toolbar: HTMLElement | null = null
+    const findToolbar = () => {
+      if (toolbar && layout.contains(toolbar)) return
+      const next =
+        Array.from(layout.querySelectorAll<HTMLElement>(selector)).find(
+          (element) => !element.closest('.drawer, .list-drawer, .doc-drawer')
+        ) ?? null
+      if (next === toolbar) return
+      toolbar = next
+      setToolbar(next)
+    }
+    findToolbar()
+    const observer = new MutationObserver(findToolbar)
+    observer.observe(layout, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [collectionSlug])
 
   const load = useCallback(
     async (force = false) => {
@@ -231,33 +259,44 @@ function UsageDrawer({ projectId }: { projectId: string }) {
 
   return (
     <>
-      {canRetry && (
-        <Button
-          aria-label={mt(K.sanityUsageTitle)}
-          buttonStyle='icon-label'
-          icon={
-            <svg aria-hidden='true' fill='none' viewBox='0 0 24 24'>
-              <path
-                d='M4 20h16M7 16v-4m5 4V8m5 8V4'
-                stroke='currentColor'
-                strokeLinecap='round'
-                strokeWidth='1.8'
-              />
-            </svg>
-          }
-          iconStyle='none'
-          margin={false}
-          onClick={() => {
-            setVerified(false)
-            setError(undefined)
-            setLoading(true)
-            openModal(slug)
-          }}
-          size='small'
-          tooltip={mt(K.sanityUsageTitle)}
-          type='button'
-        />
-      )}
+      {canRetry &&
+        toolbar &&
+        createPortal(
+          <div
+            className='pss-sanity-usage__toolbar-action'
+            onBlur={() => setShowTriggerTooltip(false)}
+            onFocus={() => setShowTriggerTooltip(true)}
+            onPointerEnter={() => setShowTriggerTooltip(true)}
+            onPointerLeave={() => setShowTriggerTooltip(false)}
+          >
+            <Pill
+              aria-expanded={open}
+              aria-label={mt(K.sanityUsageTitle)}
+              onClick={() => {
+                setShowTriggerTooltip(false)
+                setVerified(false)
+                setError(undefined)
+                setLoading(true)
+                openModal(slug)
+              }}
+              pillStyle='light'
+              size='small'
+            >
+              <svg aria-hidden='true' fill='none' viewBox='0 0 24 24'>
+                <path
+                  d='M4 20h16M7 16v-4m5 4V8m5 8V4'
+                  stroke='currentColor'
+                  strokeLinecap='round'
+                  strokeWidth='1.8'
+                />
+              </svg>
+            </Pill>
+            <Tooltip alignCaret='right' show={showTriggerTooltip && !open} staticPositioning>
+              {mt(K.sanityUsageTitle)}
+            </Tooltip>
+          </div>,
+          toolbar
+        )}
       <Drawer
         className='pss-sanity-usage'
         slug={slug}

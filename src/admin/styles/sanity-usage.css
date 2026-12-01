@@ -1,3 +1,28 @@
+.pss-sanity-usage__toolbar-action {
+  display: flex;
+  flex-shrink: 0;
+  order: 1;
+  position: relative;
+}
+
+.pss-sanity-usage__toolbar-action .pill {
+  display: grid;
+  place-items: center;
+  block-size: calc(var(--base) * 1.2);
+  inline-size: calc(var(--base) * 1.4);
+  padding: 0;
+}
+
+.pss-sanity-usage__toolbar-action svg {
+  display: block;
+  inline-size: calc(var(--base) * 0.9);
+}
+
+.pss-sanity-usage__toolbar-action .tooltip {
+  inset-inline: auto 0;
+  transform: translateY(calc(var(--caret-size) * -1));
+}
+
 .pss-sanity-usage .drawer__content {
   max-inline-size: min(100%, 34rem);
 }

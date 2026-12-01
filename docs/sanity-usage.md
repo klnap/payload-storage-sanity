@@ -1,8 +1,8 @@
 # Sanity Usage
 
-Sanity Usage adds an action to the top-level list of each enabled upload
-collection. The action works with Justified, Grid and List and opens a native
-Payload drawer. It is enabled by default.
+Sanity Usage adds an icon at the right end of the main collection toolbar.
+The icon opens a native Payload drawer in Justified, Grid and List views.
+The feature is enabled by default for upload collections managed by the plugin.
 
 ## Access
 
