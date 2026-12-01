@@ -263,7 +263,7 @@ export function MediaUsageTableClient({
 
   if (usages.length === 0) {
     return (
-      <div className='no-results'>
+      <div className='no-results pss-reference-no-results'>
         <h3>{t('general:noResultsFound')}</h3>
         <p>{sanityStorageTranslate(st, SANITY_STORAGE_I18N_KEYS.usageNotReferenced)}</p>
       </div>

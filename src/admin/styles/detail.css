@@ -850,6 +850,10 @@
   color: var(--theme-elevation-600);
 }
 
+.no-results.pss-reference-no-results {
+  padding-block: calc(var(--base) * 1.5);
+}
+
 .pss-usage-table-scroll {
   overflow-x: auto;
 }
