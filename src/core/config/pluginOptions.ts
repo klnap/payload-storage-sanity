@@ -196,7 +196,7 @@ export type SanityStoragePluginOptions = {
   optimization?:
     | false
     | {
-        /** Defaults to the 1440p preset. Use false to keep original video uploads. */
+        /** Override individual video limits. Use false to keep original video uploads. */
         video?: false | VideoOptimizationOptions
       }
   upload?: SanityStorageUploadConfig

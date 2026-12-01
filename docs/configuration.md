@@ -44,7 +44,7 @@ sanityStorage({
 | `mode` | `'full'` | Cloud storage and field registration mode. |
 | `dedupeUploads` | `false` | Reject duplicate media creates by SHA-1. |
 | `preventDeleteWhenReferenced` | `true` | Protect referenced Payload media rows. |
-| `optimization.video` | `1440p` in full mode | Browser preparation for new and replacement admin videos. Set `optimization: false` or `optimization: { video: false }` to keep originals. See [presets, custom settings and limits](./media-admin.md#video-optimization). |
+| `optimization.video` | 2560 × 1440 bounds, 60 FPS in full mode | Browser preparation for new and replacement admin videos. Set `optimization: false` or `optimization: { video: false }` to keep originals. See [settings and limits](./media-admin.md#video-optimization). |
 | `uploadMaxSize` | Payload default | Global maximum and optional media-type upload limits. |
 | `upload.transport` | internal Sanity upload | Optional direct-to-HTTP-transport upload using the versioned ticket protocol. |
 | `folders` | media-type defaults | Global logical folder paths; set `false` to disable assignment. |

@@ -1,4 +1,7 @@
-import type { ResolvedVideoOptimization } from '@/core/config/videoOptimization'
+import {
+  type ResolvedVideoOptimization,
+  VIDEO_BITRATE_REFERENCE,
+} from '@/core/config/videoOptimization'
 
 import type { SANITY_STORAGE_I18N_KEYS } from '@/core/i18n'
 
@@ -16,7 +19,7 @@ export class VideoProcessingError extends Error {
 type Policy = Exclude<ResolvedVideoOptimization, false>
 type Dimensions = { width: number; height: number }
 
-export function videoPresetDimensions({ width, height }: Dimensions, policy?: Policy): Dimensions {
+export function videoOutputDimensions({ width, height }: Dimensions, policy?: Policy): Dimensions {
   const scale = policy
     ? Math.min(
         1,
@@ -34,12 +37,10 @@ export function videoPresetDimensions({ width, height }: Dimensions, policy?: Po
 function targetVideoBitrate(policy: Policy, dimensions: Dimensions, fps: number) {
   const { bitrate } = policy
   if (typeof bitrate === 'number') return bitrate
-  const pixels = (dimensions.width * dimensions.height) / (bitrate.width * bitrate.height)
-  const base =
-    fps <= 30
-      ? bitrate.at30 * Math.max(0.5, fps / 30)
-      : bitrate.at30 + (bitrate.at60 - bitrate.at30) * ((Math.min(fps, 60) - 30) / 30)
-  return Math.max(1, Math.round(base * Math.min(1, pixels)))
+  const { pixels: referencePixels, at30, at60 } = VIDEO_BITRATE_REFERENCE
+  const pixels = (dimensions.width * dimensions.height) / referencePixels
+  const base = fps <= 30 ? at30 * Math.max(0.5, fps / 30) : at30 + (at60 - at30) * ((fps - 30) / 30)
+  return Math.max(1, Math.round(base * pixels))
 }
 
 export function planVideoProcessing({
@@ -67,7 +68,7 @@ export function planVideoProcessing({
   limitedFps?: number
   sourceBitrate: number
 }) {
-  const output = videoPresetDimensions(dimensions, policy)
+  const output = videoOutputDimensions(dimensions, policy)
   const resize = Boolean(
     policy &&
       (Math.max(dimensions.width, dimensions.height) > policy.maxLongEdge ||

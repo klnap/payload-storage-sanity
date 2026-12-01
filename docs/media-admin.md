@@ -163,66 +163,39 @@ and stages both outputs for the normal Payload save flow. See [asset lifecycle](
 ### Video optimization
 
 In `full` storage mode, new and replacement video files uploaded through the plugin's Payload admin
-use the `1440p` policy by default. Compliant files keep their original bytes. Editors can still apply
-physical crops, select posters, and set focal points on existing videos.
+use these defaults. Compliant files keep their original bytes.
 
-| Configuration | Video policy |
-| --- | --- |
-| Omitted `optimization` or `optimization: {}` | `1440p` |
-| `optimization: false` | All automatic media preparation disabled |
-| `optimization: { video: false }` | Automatic video preparation disabled |
-| `optimization: { video: { preset: '1080p' } }` | `1080p` |
+| Video option | Default |
+| --- | ---: |
+| `maxLongEdge` | 2560 px |
+| `maxShortEdge` | 1440 px |
+| `maxFrameRate` | 60 FPS |
+| `bitrate` | Adaptive, with 6 Mbps at 30 FPS and 10 Mbps at 60 FPS for 2560 × 1440 |
+| `removeAudio` | `false` |
 
-If your publishing workflow requires original video bytes, including files the editor's browser cannot
-prepare, set `optimization: { video: false }` at the plugin level. Explicit crops still run in the
-browser when requested. Existing upload limits apply.
+These bounds also fit portrait, square and ultrawide videos. Downscaling follows the source
+proportions, subject to even-pixel rounding. Reducing 4K to these bounds can preserve detail and the
+smoothness of a 60 FPS recording while lowering the pixel count.
 
-| Preset | Long edge | Short edge | FPS limit | Video at 30 FPS | Video at 60 FPS |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `720p` | 1280 px | 720 px | 60 | 2.5 Mbps | 4 Mbps |
-| `1080p` | 1920 px | 1080 px | 60 | 4 Mbps | 6 Mbps |
-| `1440p` | 2560 px | 1440 px | 60 | 6 Mbps | 10 Mbps |
-
-Use 720p when transfer size is the main constraint, 1080p for general web playback, and 1440p
-when fine detail matters. The 1440p preset can preserve the smoothness of a 60 FPS recording while
-reducing the pixel count of 4K. The bounds apply to either orientation and also fit square and
-ultrawide video. Downscaling follows the source proportions, subject to rounding down to even pixels.
-
-A preset can override either dimension, the frame rate limit, the video bitrate or audio retention.
+Omitting `optimization` or passing `optimization: {}` uses the defaults. Override only the settings
+your project needs. For example, to cap frame rate and explicitly remove audio:
 
 ```ts
 optimization: {
   video: {
-    preset: '1440p',
-    overrides: { maxFrameRate: 30, removeAudio: true },
+    maxFrameRate: 30,
+    removeAudio: true,
   },
 },
 ```
 
-Use `custom` to specify all five settings, including resolutions above the built-in presets.
-`preset` and `custom` are mutually exclusive. Bitrates are in bits per second.
-
-```ts
-optimization: {
-  video: {
-    custom: {
-      maxLongEdge: 3840,
-      maxShortEdge: 2160,
-      maxFrameRate: 60,
-      bitrate: 16_000_000,
-      removeAudio: false,
-    },
-  },
-},
-```
-
-The previous `admin.videoOptimization` editor setting has been replaced by `optimization.video`.
-Apply any project policy at the top level and remove the old admin setting.
+Set `optimization: false` or `optimization: { video: false }` to upload original videos.
+Explicit crops remain available and existing upload limits apply.
 
 Video is prepared as H.264 in MP4 with variable bitrate. Compatible AAC tracks are copied.
 Audio that needs conversion uses AAC with a 192 kbps target per track. Audio removal requires
-`removeAudio: true`. Preset bitrate targets scale with the output pixel count and frame rate.
-An explicit bitrate in `overrides` or `custom` sets the target for the selected policy. The measured input bitrate also caps this target. Reducing the frame size or FPS of compatible video lowers that cap. Frames below the
+`removeAudio: true`. The default bitrate target scales with the output pixel count and frame rate.
+Set `video.bitrate` in bits per second to choose a fixed target. The measured input bitrate also caps this target. Reducing the frame size or FPS of compatible video lowers that cap. Frames below the
 limit retain their timing, including fractional and variable frame rates. Above the limit, excess
 frames are dropped, so the resulting rate can be lower than the cap. Higher FPS can require more bits
 to preserve detail. File size depends on the clip duration, complexity, encoder, audio and container

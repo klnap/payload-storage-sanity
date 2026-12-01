@@ -4,7 +4,7 @@ import { inspectMp4 } from './videoMp4'
 import {
   createFrameRateLimiter,
   planVideoProcessing,
-  videoPresetDimensions,
+  videoOutputDimensions,
 } from './videoOptimization'
 
 const policy = resolveVideoOptimization(undefined)
@@ -46,7 +46,7 @@ describe('video preparation policy', () => {
       [4000, 1000, 2560, 640],
       [641, 361, 640, 360],
     ]) {
-      expect(videoPresetDimensions({ width, height }, policy)).toEqual({
+      expect(videoOutputDimensions({ width, height }, policy)).toEqual({
         width: expectedWidth,
         height: expectedHeight,
       })

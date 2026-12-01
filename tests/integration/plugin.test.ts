@@ -1201,14 +1201,14 @@ describe('sanityStorage', () => {
       ] satisfies Config['collections']
       expect(() => applyPluginOptions(collections, { mode, optimization: {} })).not.toThrow()
       expect(() =>
-        applyPluginOptions(collections, { mode, optimization: { video: { preset: '1080p' } } })
+        applyPluginOptions(collections, { mode, optimization: { video: { maxFrameRate: 30 } } })
       ).toThrow('optimization.video requires storage mode "full"')
     }
   })
   test('passes resolved video policy and upload limits as serializable admin props', () => {
     const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
       optimization: {
-        video: { preset: '1440p', overrides: { maxFrameRate: 30, removeAudio: true } },
+        video: { maxFrameRate: 30, removeAudio: true, bitrate: 4_000_000 },
       },
       uploadMaxSize: { byType: { video: 25_000_000 } },
     })
@@ -1221,7 +1221,7 @@ describe('sanityStorage', () => {
           maxShortEdge: 1440,
           maxFrameRate: 30,
           removeAudio: true,
-          bitrate: { width: 2560, height: 1440, at30: 6_000_000, at60: 10_000_000 },
+          bitrate: 4_000_000,
         },
         videoMaxOutputBytes: 25_000_000,
       },
@@ -1230,7 +1230,7 @@ describe('sanityStorage', () => {
   test('uses Payload multipart limits for internally uploaded prepared videos', () => {
     const config = applyPluginOptions(
       [{ slug: 'media', upload: true, fields: [] }],
-      { optimization: { video: { preset: '1080p' } } },
+      { optimization: { video: { maxFrameRate: 30 } } },
       { bodyParser: { limits: { fileSize: 10_000_000 } } }
     )
     expect(

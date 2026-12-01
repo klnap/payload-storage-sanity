@@ -59,7 +59,7 @@ export default buildConfig({
           ],
         },
       },
-      // Exercise the default 1440p policy with either upload transport.
+      // Exercise the default media policy with either upload transport.
       optimization: {},
       admin: { videoPlayer: 'next-video', previewSize: 'medium' },
       uploadMaxSize: { default: 100 * 1024 * 1024 },

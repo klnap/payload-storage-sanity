@@ -94,11 +94,6 @@
       "name": "VideoOptimizationOptions",
       "kind": "type",
       "declaration": "VideoOptimizationOptions"
-    },
-    {
-      "name": "VideoOptimizationPreset",
-      "kind": "type",
-      "declaration": "VideoOptimizationPreset"
     }
   ],
   "./admin": [
