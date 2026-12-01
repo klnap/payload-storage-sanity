@@ -45,7 +45,7 @@ sanityStorage({
 | `dedupeUploads` | `false` | Reject duplicate media creates by SHA-1. |
 | `preventDeleteWhenReferenced` | `true` | Protect referenced Payload media rows. |
 | `optimization.image` | 4096 px long edge in full mode | Browser preparation for new and replacement photos. Set `optimization: { image: false }` to keep full-resolution originals. [Image settings and limits](./media-admin.md#image-optimization). |
-| `optimization.video` | 2560 × 1440 bounds, 60 FPS in full mode | Browser preparation for new and replacement admin videos. Set `optimization: false` or `optimization: { video: false }` to keep originals. See [settings and limits](./media-admin.md#video-optimization). |
+| `optimization.video` | 1920 × 1080 bounds, 60 FPS in full mode | Browser preparation for new and replacement admin videos. Set `optimization: false` or `optimization: { video: false }` to keep originals. See [settings and limits](./media-admin.md#video-optimization). |
 | `uploadMaxSize` | Payload default | Global maximum and optional media-type upload limits. |
 | `upload.transport` | internal Sanity upload | Optional direct-to-HTTP-transport upload using the versioned ticket protocol. |
 | `folders` | media-type defaults | Global logical folder paths; set `false` to disable assignment. |
@@ -60,19 +60,17 @@ passing `{}` enables both defaults in full storage mode. Set any supplied limits
 
 ```ts
 optimization: {
-  image: { maxLongEdge: 4096 },
+  image: { maxLongEdge: 5000 },
   video: {
     maxLongEdge: 2560,
     maxShortEdge: 1440,
     maxFrameRate: 60,
-    bitrate: 10_000_000,
-    removeAudio: false,
   },
 },
 ```
 
-The example sets a fixed video bitrate target. Leave `bitrate` out to select it adaptively based
-on the output resolution and frame rate.
+The example raises the image and video bounds. The adaptive bitrate uses the actual output
+resolution and frame rate. Set `video.bitrate` in bits per second to choose a fixed target.
 
 ## Plugin API routes
 

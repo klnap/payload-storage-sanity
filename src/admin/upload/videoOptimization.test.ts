@@ -12,7 +12,7 @@ if (!policy) throw new Error('Expected enabled optimization')
 
 const source = {
   policy,
-  dimensions: { width: 2560, height: 1440 },
+  dimensions: { width: 1920, height: 1080 },
   videoCompatible: true,
   audioCompatible: true,
   hasAudio: true,
@@ -39,11 +39,11 @@ describe('video preparation policy', () => {
 
   test('fits landscape, portrait, square and ultrawide bounds without upscaling', () => {
     for (const [width, height, expectedWidth, expectedHeight] of [
-      [3840, 2160, 2560, 1440],
-      [2160, 3840, 1440, 2560],
-      [2000, 2000, 1440, 1440],
+      [3840, 2160, 1920, 1080],
+      [2160, 3840, 1080, 1920],
+      [2000, 2000, 1080, 1080],
       [640, 360, 640, 360],
-      [4000, 1000, 2560, 640],
+      [4000, 1000, 1920, 480],
       [641, 361, 640, 360],
     ]) {
       expect(videoOutputDimensions({ width, height }, policy)).toEqual({
@@ -55,13 +55,13 @@ describe('video preparation policy', () => {
 
   test('targets bitrate at the output resolution and FPS without raising the source rate', () => {
     const input = { ...source, sourceBitrate: 25_000_000 }
-    expect(planVideoProcessing(input).bitrate).toBe(10_000_000)
-    expect(planVideoProcessing({ ...input, averageFps: 30, peakFps: 30 }).bitrate).toBe(6_000_000)
+    expect(planVideoProcessing(input).bitrate).toBe(6_000_000)
+    expect(planVideoProcessing({ ...input, averageFps: 30, peakFps: 30 }).bitrate).toBe(4_000_000)
     expect(
       planVideoProcessing({ ...input, dimensions: { width: 1280, height: 720 } }).bitrate
-    ).toBe(2_500_000)
+    ).toBe(2_666_667)
     expect(planVideoProcessing({ ...input, policy: { ...policy, maxFrameRate: 30 } }).bitrate).toBe(
-      6_000_000
+      4_000_000
     )
     expect(
       planVideoProcessing({
@@ -73,6 +73,23 @@ describe('video preparation policy', () => {
     expect(planVideoProcessing({ ...source, videoCompatible: false }).bitrate).toBe(
       source.sourceBitrate
     )
+  })
+
+  test('scales adaptive bitrate above Full HD only when the output uses extra pixels', () => {
+    for (const [width, height, expected] of [
+      [2560, 1440, 10_666_667],
+      [3840, 2160, 24_000_000],
+    ]) {
+      const policy = resolveAssetOptimization({
+        video: { maxLongEdge: width, maxShortEdge: height },
+      }).video
+      if (!policy) throw new Error('Expected enabled optimization')
+      const input = { ...source, policy, sourceBitrate: 32_000_000 }
+      expect(planVideoProcessing(input).bitrate).toBe(6_000_000)
+      expect(planVideoProcessing({ ...input, dimensions: { width, height } }).bitrate).toBe(
+        expected
+      )
+    }
   })
 
   test('preserves rates under the cap, including fractional and variable rates', () => {

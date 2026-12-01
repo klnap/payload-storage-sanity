@@ -137,7 +137,7 @@ Payload upload lifecycle. Image processing uses `createImageBitmap` and Canvas
 for JPEG, PNG, and WebP within bounded file and decoded-pixel limits. Video
 processing is dynamically isolated in a dedicated Mediabunny/WebCodecs worker.
 Apply Changes prepares physical crops. Save prepares new and replacement video uploads using the
-default 2560 × 1440 bounds and adaptive bitrate in full mode, or the policy configured by the developer. Explicit opt-out
+default 1920 × 1080 bounds and adaptive bitrate in full mode, or the policy configured by the developer. Explicit opt-out
 keeps ordinary upload bytes. Preparation leaves existing documents alone during poster, focal-point
 and metadata edits. See [video configuration](../media-admin.md#video-optimization).
 

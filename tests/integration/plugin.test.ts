@@ -1177,7 +1177,7 @@ describe('sanityStorage', () => {
         titleInput: true,
         serveVideoSource: true,
         imageOptimization: { maxLongEdge: 4096 },
-        videoOptimization: { maxLongEdge: 2560, maxShortEdge: 1440, maxFrameRate: 60 },
+        videoOptimization: { maxLongEdge: 1920, maxShortEdge: 1080, maxFrameRate: 60 },
       },
     })
     expect(media?.fields?.some((f) => 'name' in f && f.name === '_objectKey')).toBe(false)
@@ -1218,8 +1218,8 @@ describe('sanityStorage', () => {
     ).toMatchObject({
       clientProps: {
         videoOptimization: {
-          maxLongEdge: 2560,
-          maxShortEdge: 1440,
+          maxLongEdge: 1920,
+          maxShortEdge: 1080,
           maxFrameRate: 30,
           removeAudio: true,
           bitrate: 4_000_000,

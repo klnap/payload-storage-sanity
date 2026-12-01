@@ -4,8 +4,8 @@ import { resolveAssetOptimization } from './assetOptimization'
 const resolveVideoOptimization = (options: unknown) => resolveAssetOptimization(options).video
 
 const defaults = {
-  maxLongEdge: 2560,
-  maxShortEdge: 1440,
+  maxLongEdge: 1920,
+  maxShortEdge: 1080,
   maxFrameRate: 60,
   removeAudio: false,
 }

@@ -179,6 +179,7 @@ the same format with quality set to 100% where the encoder accepts a quality set
 WebP this can still use lossy encoding. Quality and file size depend on the input and browser.
 Sanity's Image CDN uses the stored result to produce the smaller sizes, formats and quality levels
 requested by the frontend. Payload generates no additional image variants for this feature.
+[Sanity image pipeline and asset CDN](https://www.sanity.io/docs/content-lake/assets#image-pipeline-and-asset-cdn)
 
 The browser worker prepares supported sRGB JPEG, PNG and WebP files while retaining transparency,
 interpreting JPEG Exif orientation and preserving metadata it can safely carry forward. This includes
@@ -204,33 +205,50 @@ use these defaults. Compliant files keep their original bytes.
 
 | Video option | Default |
 | --- | ---: |
-| `maxLongEdge` | 2560 px |
-| `maxShortEdge` | 1440 px |
+| `maxLongEdge` | 1920 px |
+| `maxShortEdge` | 1080 px |
 | `maxFrameRate` | 60 FPS |
-| `bitrate` | Adaptive, with 6 Mbps at 30 FPS and 10 Mbps at 60 FPS for 2560 × 1440 |
+| `bitrate` | Adaptive, with 4 Mbps at 30 FPS and 6 Mbps at 60 FPS for 1920 × 1080 |
 | `removeAudio` | `false` |
 
-These bounds also fit portrait, square and ultrawide videos. Downscaling follows the source
-proportions, subject to even-pixel rounding. Reducing 4K to these bounds can preserve detail and the
-smoothness of a 60 FPS recording while lowering the pixel count.
+Full HD is the default upper bound for short product clips, hero videos, portfolios, galleries
+and promos. It keeps detail suited to typical web layouts. A lower pixel count than 1440p or 4K
+reduces the work per output frame and allows a lower bitrate for storage and delivery. A 60 FPS
+source can retain its smooth motion. Smaller sources stay at their native resolution when they
+meet the policy. Portrait video uses the same long- and short-edge bounds, and square video fits
+within 1080 × 1080. Downscaling preserves proportions, subject to even-pixel rounding.
+[web.dev video performance](https://web.dev/learn/performance/video-performance) ·
+[HTTP Archive video page weight](https://almanac.httparchive.org/en/2025/page-weight#video-bytes)
+
+Shopify accepts product video uploads up to 4K and offers adaptive playback tiers through 1080p.
+That illustrates the distinction between source and delivery resolution. This plugin prepares one
+MP4 for Content Lake file delivery. Projects that need adaptive playback and multiple renditions
+can use dedicated streaming, such as Sanity Media Library's video service.
+[Shopify product videos](https://help.shopify.com/en/manual/products/product-media/product-media-types#videos) ·
+[Sanity Media Library video](https://www.sanity.io/docs/media-library/working-with-video)
 
 Omitting `optimization` or passing `optimization: {}` uses the defaults. Override only the settings
-your project needs. For example, to cap frame rate and explicitly remove audio:
+your project needs. For example, raise both bounds to keep 1440p at up to 60 FPS:
 
 ```ts
 optimization: {
   video: {
-    maxFrameRate: 30,
-    removeAudio: true,
+    maxLongEdge: 2560,
+    maxShortEdge: 1440,
+    maxFrameRate: 60,
   },
 },
 ```
+
+For UHD 4K use `maxLongEdge: 3840` and `maxShortEdge: 2160`, subject to browser codec and
+resource limits. Adaptive bitrate uses the planned output pixel count and frame rate, including
+outputs above Full HD when the configuration allows them.
 
 Set `optimization: false` or `optimization: { video: false }` to upload original videos.
 Explicit crops remain available and existing upload limits apply.
 
 Video is prepared as H.264 in MP4 with variable bitrate. Compatible AAC tracks are copied.
-Audio that needs conversion uses AAC with a 192 kbps target per track. Audio removal requires
+Audio that needs conversion uses AAC, with a 192 kbps target for stereo. Audio removal requires
 `removeAudio: true`. The default bitrate target scales with the output pixel count and frame rate.
 Set `video.bitrate` in bits per second to choose a fixed target. The measured input bitrate also caps this target. Reducing the frame size or FPS of compatible video lowers that cap. Frames below the
 limit retain their timing, including fractional and variable frame rates. Above the limit, excess
@@ -260,14 +278,15 @@ hardware availability vary by device. A compliant original can be preserved with
 
 The browser reads sources up to 1 GiB and prepares outputs up to 100 MB, subject to lower collection
 and transport limits and device constraints. Source frames up to approximately 4K and recordings up
-to 30 minutes are supported by this browser path. Sanity's five-minute dataset asset upload limit
-measures transfer time. Hosting and proxy limits also apply.
-
-Content Lake serves an uploaded video as a file asset. Sanity's Image CDN transforms images on
-request. Playing a file through a frontend player changes how it is displayed, while the bytes and
-bitrate come from the stored video. Prepare the file ahead of upload to reduce its storage and
-delivery cost. [Sanity asset types](https://www.sanity.io/docs/content-lake/assets) ·
+to 30 minutes are supported by this browser path. Sanity lists **100 MB** as its HTTP request-body
+limit and **five minutes** as its maximum dataset asset upload time. The five minutes measure the
+upload operation. Clip duration is governed separately by the browser preparation limit above.
+Hosting and proxy limits also apply.
 [Sanity technical limits](https://www.sanity.io/docs/content-lake/technical-limits)
+
+Content Lake serves a dataset video as a file asset. Frontend players receive the stored video at
+its encoded bitrate. This is separate from the adaptive streaming available through Media Library.
+[Sanity dataset asset types](https://www.sanity.io/docs/content-lake/assets#video-assets)
 
 Automatic preparation applies to new and replacement images and videos in the plugin's Payload
 admin upload. Audio, documents and other files keep their original bytes. REST and Local API calls

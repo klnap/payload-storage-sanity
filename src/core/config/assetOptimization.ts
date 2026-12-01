@@ -1,14 +1,14 @@
 const videoDefaults = {
-  maxLongEdge: 2560,
-  maxShortEdge: 1440,
+  maxLongEdge: 1920,
+  maxShortEdge: 1080,
   maxFrameRate: 60,
   removeAudio: false,
 }
 
 export const VIDEO_BITRATE_REFERENCE = {
   pixels: videoDefaults.maxLongEdge * videoDefaults.maxShortEdge,
-  at30: 6_000_000,
-  at60: 10_000_000,
+  at30: 4_000_000,
+  at60: 6_000_000,
 }
 
 export type VideoOptimizationOptions = Partial<typeof videoDefaults & { bitrate: number }>
