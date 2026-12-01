@@ -1,5 +1,6 @@
 import type { UploadTransport } from '@/core/config'
 import { SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
+import { MAX_CLOUDFLARE_SANITY_UPLOAD_BYTES } from './transports/cloudflare/limits'
 
 const DEFAULT_MAX_SIZE_BYTES = 50 * 1024 * 1024
 
@@ -41,8 +42,14 @@ export function cloudflareTransport({
       'payload-storage-sanity: set SANITY_UPLOAD_SECRET to a secret of at least 32 bytes.'
     )
   }
-  if (!Number.isSafeInteger(maxSizeBytes) || maxSizeBytes <= 0) {
-    throw new Error('payload-storage-sanity: maxSizeBytes must be a positive safe integer.')
+  if (
+    !Number.isSafeInteger(maxSizeBytes) ||
+    maxSizeBytes <= 0 ||
+    maxSizeBytes > MAX_CLOUDFLARE_SANITY_UPLOAD_BYTES
+  ) {
+    throw new Error(
+      'payload-storage-sanity: maxSizeBytes must be between 1 and 100000000 bytes for the Cloudflare Sanity transport.'
+    )
   }
   endpoint.pathname = SANITY_STORAGE_PATHS.workerUpload
   return {

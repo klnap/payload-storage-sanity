@@ -30,8 +30,8 @@ before(async () => {
       compatibility_date: '2026-01-01',
       vars: {
         ALLOW_LOCAL_HTTP: 'true',
-        SANITY_TOKEN: 'synthetic-sanity-token',
-        UPLOAD_TRANSPORT_SECRET: secret,
+        SANITY_API_TOKEN: 'synthetic-sanity-token',
+        SANITY_UPLOAD_SECRET: secret,
       },
     })
   )

@@ -114,6 +114,14 @@ describe('Cloudflare upload worker', () => {
     expect((await response.json()) as object).toEqual({
       error: 'Worker requires SANITY_API_TOKEN and SANITY_UPLOAD_SECRET.',
     })
+    expect([spy.claimCount, spy.sanityCount]).toEqual([0, 0])
+  })
+
+  test('fails closed before claiming a ticket above the platform body limit', async () => {
+    const spy = transport(async () => claimSuccess())
+    const request = await makeRequest({ size: 100_000_001, maxSize: 100_000_001 })
+    expect((await handleCloudflareUpload(request, env, spy.fetcher)).status).toBe(413)
+    expect([spy.claimCount, spy.sanityCount]).toEqual([0, 0])
   })
 
   test('accepts existing Worker binding names during upgrades', async () => {

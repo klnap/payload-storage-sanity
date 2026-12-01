@@ -1,3 +1,4 @@
+import { DEFAULT_SANITY_API_VERSION } from '@/core/config/sanityApiVersion'
 import {
   SANITY_UPLOAD_POSTER_PROTOCOL_VERSION,
   SANITY_UPLOAD_PROTOCOL_VERSION,
@@ -5,9 +6,9 @@ import {
   signSanityUploadReceipt,
   verifySanityUploadTicket,
 } from '../protocol'
+import { MAX_CLOUDFLARE_SANITY_UPLOAD_BYTES } from './limits'
 
 const MAX_SANITY_RESPONSE_BYTES = 64 * 1024
-const DEFAULT_SANITY_API_VERSION = '2026-01-01'
 const TICKET_CLAIM_KEYS = [
   'audience',
   'claimEndpoint',
@@ -122,11 +123,7 @@ function safeSanityTarget(
   kind: 'images' | 'files',
   apiVersion: string
 ) {
-  if (
-    !/^[a-z0-9]+$/i.test(claims.projectId) ||
-    !/^[a-z0-9_-]+$/i.test(claims.dataset) ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(apiVersion)
-  ) {
+  if (!/^[a-z0-9]+$/i.test(claims.projectId) || !/^[a-z0-9_-]+$/i.test(claims.dataset)) {
     throw new Error('invalid target')
   }
   return new URL(
@@ -239,6 +236,7 @@ export async function handleCloudflareUpload(
     : ''
   const secret = env.SANITY_UPLOAD_SECRET ?? env.UPLOAD_TRANSPORT_SECRET
   const sanityToken = env.SANITY_API_TOKEN ?? env.SANITY_TOKEN
+  const apiVersion = env.SANITY_API_VERSION ?? DEFAULT_SANITY_API_VERSION
   if (!secret?.trim() || !sanityToken?.trim()) {
     await cancelRequest()
     return jsonError('Worker requires SANITY_API_TOKEN and SANITY_UPLOAD_SECRET.', 503)
@@ -246,6 +244,10 @@ export async function handleCloudflareUpload(
   if (!ticket) {
     await cancelRequest()
     return jsonError('Invalid upload ticket.', 401)
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(apiVersion)) {
+    await cancelRequest()
+    return jsonError('Worker SANITY_API_VERSION must use YYYY-MM-DD.', 503)
   }
 
   let claims: CloudflareUploadTicketClaims
@@ -265,10 +267,15 @@ export async function handleCloudflareUpload(
       throw new Error('invalid ticket')
     }
     kind = claims.mimeType.startsWith('image/') ? 'images' : 'files'
-    target = safeSanityTarget(claims, kind, env.SANITY_API_VERSION ?? DEFAULT_SANITY_API_VERSION)
+    target = safeSanityTarget(claims, kind, apiVersion)
   } catch {
     await cancelRequest()
     return jsonError('Invalid or expired upload ticket.', 401)
+  }
+
+  if (claims.size > MAX_CLOUDFLARE_SANITY_UPLOAD_BYTES) {
+    await cancelRequest()
+    return jsonError('Upload exceeds the Cloudflare Sanity transport limit of 100 MB.', 413)
   }
 
   const contentLength = request.headers.get('content-length')

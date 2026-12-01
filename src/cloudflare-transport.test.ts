@@ -45,4 +45,17 @@ describe('cloudflareTransport', () => {
       })
     ).toThrow('maxSizeBytes')
   })
+
+  test('caps the configured ceiling at the platform HTTP body limit', () => {
+    const options = {
+      workerUrl: 'https://worker.example.com',
+      secret: 'a test secret with at least thirty-two bytes',
+    }
+    expect(cloudflareTransport({ ...options, maxSizeBytes: 100_000_000 }).maxSizeBytes).toBe(
+      100_000_000
+    )
+    expect(() => cloudflareTransport({ ...options, maxSizeBytes: 100_000_001 })).toThrow(
+      'maxSizeBytes'
+    )
+  })
 })

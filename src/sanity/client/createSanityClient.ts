@@ -1,5 +1,5 @@
 import { createClient, type SanityClient } from '@sanity/client'
-
+import { DEFAULT_SANITY_API_VERSION } from '@/core/config/sanityApiVersion'
 import { SANITY_IMAGE_METADATA_EXTRACT } from '@/sanity/assets'
 
 export type SanityClientConfig = {
@@ -26,7 +26,7 @@ export function createSanityClient(config: SanityClientConfig): SanityClient {
     projectId: config.projectId,
     dataset: config.dataset,
     token: config.token,
-    apiVersion: config.apiVersion ?? '2026-01-01',
+    apiVersion: config.apiVersion ?? DEFAULT_SANITY_API_VERSION,
     useCdn: false,
     ...(config.resolveFetch ? { resolveFetch: config.resolveFetch } : {}),
   })
