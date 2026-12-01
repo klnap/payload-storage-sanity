@@ -11,6 +11,8 @@ import { verifyFinalizableSanityUploadContext } from '../../transports/protocol'
 import { readClientUploadContext } from './clientUploadContext'
 import { authorizeUploadRequest } from './endpoints'
 import { readSanityAssetSignature } from './readAssetSignature'
+import { getSanityAssetId } from '@/sanity/assets'
+import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
 import {
   SANITY_UPLOAD_FINALIZATION_SUFFIX,
   SANITY_UPLOAD_SESSION_COLLECTION,
@@ -57,7 +59,7 @@ export function createSanityExternalUploadAfterChangeHook({
   projectId: string
   transport: UploadTransport
 }): CollectionAfterChangeHook {
-  return async ({ collection, doc, operation, req }) => {
+  return async ({ collection, doc, operation, previousDoc, req }) => {
     if (req.context?.skipCloudStorage) return
     const uploadContext = readClientUploadContext(req)
     if (uploadContext == null) return
@@ -141,6 +143,17 @@ export function createSanityExternalUploadAfterChangeHook({
     }
     if (req.transactionID == null) {
       throw new Error('External upload finalization requires an active Payload transaction.')
+    }
+    const hashes = [
+      sanityAssetHashFromId(receipt.assetId),
+      sanityAssetHashFromId(getSanityAssetId(previousDoc as SanityMediaDocument) ?? ''),
+    ]
+      .filter((hash): hash is string => hash !== null)
+      .sort()
+    for (const hash of new Set(hashes)) {
+      if (!(await lockSanityAssetHash(req, hash))) {
+        throw new Error('External upload finalization requires a transaction-scoped asset lock.')
+      }
     }
 
     const raw = await client.getDocument<SanityAsset>(receipt.assetId)

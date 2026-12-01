@@ -10,6 +10,11 @@ import { SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY } from '@/payload/fields/assetFi
 import { isNativeMediaRestore } from '@/payload/internalRequestMarkers'
 import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
 import {
+  measureUploadBytes,
+  sanityAssetHashFromId,
+  lockSanityAssetHash,
+} from '@/payload/lifecycle/asset-lock'
+import {
   isCloudStorageUpstreamMetadataUpdate,
   isFocalOnlyUploadEdits,
   uploadEditsRequireBytesReuploadFromRequest,
@@ -119,6 +124,18 @@ export function createSanityMediaPersistUpstreamBeforeChangeHook(
     const previous = lockedMedia ?? (originalDoc as SanityMediaDocument | undefined)
     if (!previous) {
       return data
+    }
+    if (hasIncomingFile && req.file && hasPostgresTransaction && !hasExternalUpload) {
+      const newHash = (await measureUploadBytes(req.file)).hash
+      const hashes = [newHash, getSanityAssetId(previous)]
+        .map((id) => (id?.length === 40 ? id : sanityAssetHashFromId(id ?? '')))
+        .filter((hash): hash is string => hash !== null)
+        .sort()
+      for (const hash of new Set(hashes)) {
+        if (!(await lockSanityAssetHash(req, hash))) {
+          throw new Error('Media replacement requires a transaction-scoped asset lock.')
+        }
+      }
     }
     if (
       (serializeImageCrop || hasPostgresTransaction) &&

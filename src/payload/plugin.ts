@@ -23,6 +23,11 @@ import {
   applyMediaRelationshipReferenceHooks,
   applyRichTextReferenceHooks,
 } from '@/payload/lifecycle/reference'
+import {
+  createSanityAssetCleanupEndpoint,
+  installSanityAssetCleanup,
+  sanityAssetCleanupCollection,
+} from '@/payload/lifecycle/assetCleanup'
 import { createSanityAdapter } from '@/payload/storage'
 import {
   createSanityReconcileEndpoint,
@@ -121,6 +126,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
     mode: modeOption,
     dedupeUploads = false,
     preventDeleteWhenReferenced = true,
+    deleteSanityAssets = true,
     sync,
     uploadMaxSize: pluginUploadMaxSize,
     admin: pluginAdmin,
@@ -205,6 +211,22 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
     }
     const firstCollectionSlug = configuredMediaSlugs.values().next().value
     const resolvedSync = resolveSanitySyncConfig(sync, firstCollectionSlug)
+    const assetCleanupEnabled =
+      deleteSanityAssets &&
+      cloudStorageEnabled &&
+      storageMode.mode === 'full' &&
+      configuredMediaSlugs.size > 0
+
+    if (
+      assetCleanupEnabled &&
+      incomingConfig.collections?.some(
+        (collection) => collection.slug === sanityAssetCleanupCollection.slug
+      )
+    ) {
+      throw new Error(
+        `payload-storage-sanity: collection slug "${sanityAssetCleanupCollection.slug}" is reserved for asset cleanup records.`
+      )
+    }
 
     if (
       uploadTransport &&
@@ -253,8 +275,9 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
                   token,
                   dedupeUploads,
                   serializeAssetDeletion:
-                    resolvedSync.webhook?.collectionSlug != null &&
-                    resolvedSync.onDeleted === 'delete',
+                    assetCleanupEnabled ||
+                    (resolvedSync.webhook?.collectionSlug != null &&
+                      resolvedSync.onDeleted === 'delete'),
                   transport: uploadTransport,
                 })
               : null,
@@ -330,6 +353,12 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
       )
     }
 
+    if (assetCleanupEnabled && client) {
+      endpoints.push(
+        createSanityAssetCleanupEndpoint({ client, collectionSlugs: [...configuredMediaSlugs] })
+      )
+    }
+
     for (const slug of configuredMediaSlugs) {
       const collection = incomingConfig.collections?.find((entry) => entry.slug === slug)
       if (!collection || !hasUpload(collection)) {
@@ -343,12 +372,17 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         )
       }
     }
-    const configForStorage = uploadTransport
-      ? {
-          ...incomingConfig,
-          collections: [...(incomingConfig.collections ?? []), sanityUploadSessionCollection],
-        }
-      : incomingConfig
+    const configForStorage =
+      uploadTransport || assetCleanupEnabled
+        ? {
+            ...incomingConfig,
+            collections: [
+              ...(incomingConfig.collections ?? []),
+              ...(assetCleanupEnabled ? [sanityAssetCleanupCollection] : []),
+              ...(uploadTransport ? [sanityUploadSessionCollection] : []),
+            ],
+          }
+        : incomingConfig
     const storageConfig = storagePlugin(configForStorage)
     const maxUploadBytes = computeMaxUploadByteLimit(pluginUploadMaxSize, collections)
     const config =
@@ -388,6 +422,9 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         storageMode,
         cdnBaseUrl,
         sharpConfigured,
+        assetCleanupEnabled,
+        projectId,
+        dataset,
         mongo: config.db?.name === 'mongoose',
       })
     )
@@ -443,6 +480,18 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
                 `payload-storage-sanity: another storage plugin replaced the adapter for collection "${slug}"; check plugin order`
               )
             }
+          }
+        }
+        if (assetCleanupEnabled && client) {
+          const installed = installSanityAssetCleanup({
+            payload,
+            client,
+            collectionSlugs: [...configuredMediaSlugs],
+          })
+          if (!installed && !/postgres/.test(payload.db.packageName ?? '')) {
+            payload.logger.warn(
+              '[@klnap/payload-storage-sanity] Automatic Sanity asset cleanup is disabled for this database adapter; use PostgreSQL or set deleteSanityAssets: false.'
+            )
           }
         }
         await priorOnInit?.(payload)

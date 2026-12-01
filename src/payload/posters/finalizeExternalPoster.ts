@@ -7,6 +7,8 @@ import {
   SANITY_POSTER_MAX_SIZE_BYTES,
 } from '@/payload/upload-transport/endpoints'
 import { readSanityAssetSignature } from '@/payload/upload-transport/readAssetSignature'
+import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
+import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
 import {
   SANITY_UPLOAD_FINALIZATION_SUFFIX,
   SANITY_UPLOAD_SESSION_COLLECTION,
@@ -214,6 +216,25 @@ export async function finalizeExternalPoster(
 
   let savedVersion: Awaited<ReturnType<typeof persistPoster>>
   try {
+    if (!(await lockMediaRow(req, documentId))) {
+      throw new Error('Poster finalization requires a transaction-scoped media row lock.')
+    }
+    const hashes = [
+      sanityAssetHashFromId(asset._id),
+      sanityAssetHashFromId(document.poster?.sanity?.asset?._id ?? ''),
+    ]
+      .filter((hash): hash is string => hash !== null)
+      .sort()
+    for (const hash of new Set(hashes)) {
+      if (!(await lockSanityAssetHash(req, hash))) {
+        throw new Error('Poster finalization requires a transaction-scoped asset lock.')
+      }
+    }
+    const currentAsset = await options.client.getDocument<SanityImageAsset>(asset._id)
+    if (!currentAsset || currentAsset._id !== asset._id || currentAsset.size !== asset.size) {
+      throw new Error('The poster asset no longer exists in Sanity.')
+    }
+
     // The media update and durable replay result are one Payload commit. If either fails, neither
     // becomes visible; retries can safely reuse the same verified transfer receipt.
     savedVersion = await persistPoster({

@@ -9,6 +9,7 @@ export const SANITY_STORAGE_PATHS = {
   usage: `${base}/usage`,
   syncWebhook: `${base}/sync/webhook`,
   syncReconcile: `${base}/sync/reconcile`,
+  assetCleanupReconcile: `${base}/assets/reconcile`,
   workerUpload: `${base}/upload`,
 } as const
 

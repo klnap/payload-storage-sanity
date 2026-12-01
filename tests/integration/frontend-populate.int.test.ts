@@ -318,8 +318,8 @@ describe.skipIf(!baseUrl)('frontend populate with PostgreSQL and Local API', () 
       const croppedBytes = fixture.bytes.get(croppedHash ?? '')
       expect(originalBytes).toBeDefined()
       expect(croppedBytes).toBeDefined()
-      // The uncropped source stays in the fixture store (retention, not deletion).
-      expect(fixture.deleteAttempts).toHaveLength(0)
+      // The source's bytes remain in this test fixture for pixel diagnostics; its Sanity asset was cleaned up.
+      expect(fixture.deleteAttempts).toContain(originalAssetId)
 
       const source = await sharp(wideSample).raw().toBuffer({ resolveWithObject: true })
       const result = await sharp(croppedBytes as Buffer)

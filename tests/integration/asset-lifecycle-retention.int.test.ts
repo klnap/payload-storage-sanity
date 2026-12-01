@@ -3,6 +3,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { BasePayload, buildConfig } from 'payload'
 import { Client } from 'pg'
+import { createSanityClient } from '../../src/sanity/client'
+import { retrySanityAssetCleanup } from '../../src/payload/lifecycle/assetCleanup'
 import { sanityStorage } from '../../src/payload/plugin'
 import { createSanityFixture, png, pngVariant, uploadFile } from '../helpers/sanityFixture'
 
@@ -30,7 +32,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     await admin.end()
   })
 
-  it('preserves remote assets through dedupe, replacement, deletion, rollback, and upload failures', async () => {
+  it('cleans up only unreferenced assets through dedupe, replacement, deletion, rollback, and upload failures', async () => {
     const databaseName = `pss_lifecycle_${randomBytes(6).toString('hex')}`
     const adminUrl = new URL(baseUrl as string)
     adminUrl.pathname = '/postgres'
@@ -48,7 +50,11 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       projectId: 'demo',
       dataset: 'production',
       token: 'synthetic-fixture-token',
-      collections: { media: true, archive: true, editorial: true },
+      collections: {
+        media: true,
+        archive: { preventDeleteWhenReferenced: false },
+        editorial: true,
+      },
       resolveFetch: fixture.resolveFetch,
     })
     const config = plugin({
@@ -178,8 +184,9 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     await payload.delete({ collection: 'media', id: original.id } as never)
     expect(await payload.count({ collection: 'media' })).toMatchObject({ totalDocs: 0 })
     expect(await payload.count({ collection: 'archive' })).toMatchObject({ totalDocs: 0 })
-    expect(fixture.assets.size).toBe(2)
-    expect(fixture.deleteAttempts).toEqual([])
+    expect(fixture.assets.size).toBe(0)
+    expect(fixture.deleteAttempts).toContain(originalAssetId)
+    expect(fixture.deleteAttempts).toContain(replacementAssetId)
 
     const beforeFailedUploadCount = await payload.count({ collection: 'media' })
     const notStoredBytes = pngVariant(43)
@@ -222,7 +229,103 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       fixture.assets.has(createHash('sha1').update(persistenceFailureBytes).digest('hex'))
     ).toBe(true)
     expect(await payload.count({ collection: 'media' })).toMatchObject({ totalDocs: 0 })
-    expect(fixture.deleteAttempts).toEqual([])
+    const cleanupAttemptsBeforeFailedUploads = [...fixture.deleteAttempts]
+    expect(cleanupAttemptsBeforeFailedUploads).toHaveLength(2)
+
+    const retryBytes = pngVariant(48)
+    const retryAsset = await payload.create({
+      collection: 'media',
+      data: { label: 'retry cleanup' },
+      file: uploadFile(retryBytes, 'retry-cleanup.png'),
+    } as never)
+    const retryAssetId = retryAsset.sanity?.asset?._id
+    fixture.failNextDelete = true
+    await expect(
+      payload.delete({ collection: 'media', id: retryAsset.id } as never)
+    ).rejects.toThrow('Payload changes were committed, but Sanity asset cleanup is incomplete')
+    await expect(
+      payload.findByID({ collection: 'media', id: retryAsset.id, disableErrors: true })
+    ).resolves.toBeNull()
+    expect(fixture.assets.has(createHash('sha1').update(retryBytes).digest('hex'))).toBe(true)
+    const retryClient = createSanityClient({
+      projectId: 'demo',
+      dataset: 'production',
+      token: 'synthetic-fixture-token',
+      resolveFetch: fixture.resolveFetch,
+    })
+    const retryReport = await retrySanityAssetCleanup({
+      payload,
+      client: retryClient,
+      collectionSlugs: ['media', 'archive', 'editorial'],
+    })
+    expect(retryReport).toMatchObject({ attempted: 1, deleted: 1, failed: 0 })
+    expect(fixture.assets.has(createHash('sha1').update(retryBytes).digest('hex'))).toBe(false)
+    expect(fixture.deleteAttempts).toContain(retryAssetId)
+
+    const seedPosterAsset = (bytes: Buffer, revision: string) => {
+      const hash = createHash('sha1').update(bytes).digest('hex')
+      const assetId = `image-${hash}-1x1-png`
+      const filename = `${hash}-1x1.png`
+      const url = `https://cdn.sanity.io/images/demo/production/${filename}`
+      fixture.assets.set(hash, {
+        _id: assetId,
+        _type: 'sanity.imageAsset',
+        _rev: revision,
+        _createdAt: new Date(0).toISOString(),
+        _updatedAt: new Date(0).toISOString(),
+        assetId: hash.slice(0, 12),
+        extension: 'png',
+        mimeType: 'image/png',
+        path: `images/demo/production/${filename}`,
+        sha1hash: hash,
+        size: bytes.length,
+        url,
+        metadata: {
+          dimensions: {
+            _type: 'sanity.imageDimensions',
+            width: 1,
+            height: 1,
+            aspectRatio: 1,
+          },
+        },
+      })
+      fixture.bytes.set(hash, bytes)
+      return { assetId, hash, url }
+    }
+    const firstPosterBytes = pngVariant(46)
+    const firstPoster = seedPosterAsset(firstPosterBytes, 'first-poster-revision')
+    const secondPosterBytes = pngVariant(49)
+    const secondPoster = seedPosterAsset(secondPosterBytes, 'second-poster-revision')
+    const posterOwner = await payload.create({
+      collection: 'media',
+      data: { label: 'poster lifecycle' },
+      file: uploadFile(pngVariant(45), 'poster-lifecycle.png'),
+    } as never)
+    await payload.update({
+      collection: 'media',
+      id: posterOwner.id,
+      data: {
+        poster: {
+          sanity: { asset: { _id: firstPoster.assetId, url: firstPoster.url } },
+          timestamp: 2,
+        },
+      },
+      overrideAccess: true,
+    } as never)
+    await payload.update({
+      collection: 'media',
+      id: posterOwner.id,
+      data: {
+        poster: {
+          sanity: { asset: { _id: secondPoster.assetId, url: secondPoster.url } },
+          timestamp: 3,
+        },
+      },
+      overrideAccess: true,
+    } as never)
+    expect(fixture.deleteAttempts).toContain(firstPoster.assetId)
+    expect(fixture.assets.has(firstPoster.hash)).toBe(false)
+    expect(fixture.assets.has(secondPoster.hash)).toBe(true)
 
     const referencedMediaBytes = pngVariant(47)
     const referencedMedia = await payload.create({
@@ -230,6 +333,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
       data: { label: 'historically referenced' },
       file: uploadFile(referencedMediaBytes, 'historically-referenced.png'),
     } as never)
+    const referencedMediaAssetId = referencedMedia.sanity?.asset?._id
     const editorial = await payload.create({
       collection: 'editorial',
       data: { label: 'editorial', relatedMedia: referencedMedia.id },
@@ -308,7 +412,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     expect(fixture.assets.has(createHash('sha1').update(referencedMediaBytes).digest('hex'))).toBe(
       true
     )
-    expect(fixture.deleteAttempts).toEqual([])
+    expect(fixture.deleteAttempts).not.toContain(referencedMediaAssetId)
 
     failEditorialRestoreAfterChange = true
     await expect(
@@ -356,5 +460,30 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
         timestamp: 3.25,
       },
     })
+
+    const versionedEditorialBytes = pngVariant(52)
+    const cleanupAttemptsBeforeVersionedReplace = [...fixture.deleteAttempts]
+    const versionedEditorial = await payload.update({
+      collection: 'editorial',
+      id: editorial.id,
+      data: { label: 'versioned asset replacement' },
+      file: uploadFile(versionedEditorialBytes, 'versioned-editorial-replacement.png'),
+      draft: false,
+    } as never)
+    expect(versionedEditorial.sanity?.asset?._id).not.toBe(historicalSanityAssetId)
+    expect(fixture.assets.has(createHash('sha1').update(png).digest('hex'))).toBe(true)
+    expect(fixture.deleteAttempts).toEqual(cleanupAttemptsBeforeVersionedReplace)
+    const retainedHistoricalVersions = await payload.findVersions({
+      collection: 'editorial',
+      where: {
+        and: [
+          { parent: { equals: editorial.id } },
+          { 'version.sanity.asset._id': { equals: historicalSanityAssetId } },
+        ],
+      },
+      limit: 100,
+      overrideAccess: true,
+    } as never)
+    expect(retainedHistoricalVersions.docs.length).toBeGreaterThan(0)
   }, 60_000)
 })

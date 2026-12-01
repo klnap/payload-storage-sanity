@@ -11,6 +11,8 @@ import { MAX_POSTER_DRAFT_BYTES, POSTER_DRAFT_FIELD, type PosterDraft } from '@/
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { mediaRequestText } from '@/core/i18n/translate'
 import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
+import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
+import { hashFileContent } from '@/payload/lifecycle/dedupe/contentHash'
 import { readClientUploadContext } from '@/payload/upload-transport/clientUploadContext'
 import { getSanityAssetFromMedia, getSanityAssetId } from '@/sanity/assets'
 import type { PosterOptions } from './options'
@@ -99,6 +101,17 @@ export function createPosterDraftHooks(options: PosterOptions): {
       const current = await readVideoDocument(req, options.collectionSlug, doc.id)
       if (!current || getSanityAssetId(current) !== sourceAssetId) {
         throw new APIError(mediaRequestText(req, K.posterSaveVideoChanged), 409)
+      }
+      const hashes = [
+        hashFileContent(bytes),
+        sanityAssetHashFromId(current.poster?.sanity?.asset?._id ?? ''),
+      ]
+        .filter((hash): hash is string => hash !== null)
+        .sort()
+      for (const hash of new Set(hashes)) {
+        if (!(await lockSanityAssetHash(req, hash))) {
+          throw new APIError(mediaRequestText(req, K.posterSaveTransactionRequired), 400)
+        }
       }
       try {
         const asset = await uploadPosterImage(

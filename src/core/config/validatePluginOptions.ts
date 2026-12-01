@@ -28,6 +28,12 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
     throw new Error('[@klnap/payload-storage-sanity] `dataset` is required on sanityStorage().')
   }
 
+  if (options.deleteSanityAssets !== undefined && typeof options.deleteSanityAssets !== 'boolean') {
+    throw new Error(
+      '[@klnap/payload-storage-sanity] `deleteSanityAssets` must be a boolean when provided.'
+    )
+  }
+
   const validateAdmin = (
     admin: { videoPlayer?: string; titleInput?: boolean } | undefined,
     path: string

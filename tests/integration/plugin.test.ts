@@ -905,8 +905,28 @@ describe('sanityStorage', () => {
     const media = config.collections?.find((c) => c.slug === 'media')
     const afterChangeHooks = media?.hooks?.afterChange ?? []
 
-    // No user afterChange hooks: cloud-storage registers one hook; sanity replaces it with a single chain.
-    expect(afterChangeHooks.length).toBe(1)
+    // Upload persistence runs first; lifecycle cleanup is a separate afterChange hook.
+    expect(afterChangeHooks.length).toBe(2)
+  })
+
+  test('enables safe Sanity asset cleanup by default and supports an explicit opt-out', () => {
+    const enabled = applyPlugin([{ slug: 'media', upload: true, fields: [] }])
+    expect(enabled.collections?.some(({ slug }) => slug === 'sanity-storage-asset-cleanup')).toBe(
+      true
+    )
+    expect(enabled.endpoints?.some(({ path }) => path === '/sanity-storage/assets/reconcile')).toBe(
+      true
+    )
+
+    const disabled = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+      deleteSanityAssets: false,
+    })
+    expect(disabled.collections?.some(({ slug }) => slug === 'sanity-storage-asset-cleanup')).toBe(
+      false
+    )
+    expect(
+      disabled.endpoints?.some(({ path }) => path === '/sanity-storage/assets/reconcile')
+    ).toBe(false)
   })
 
   test('registers dedupe hooks only when dedupeUploads is true', () => {
@@ -957,7 +977,9 @@ describe('sanityStorage', () => {
   })
 
   test('registers delete afterOperation normalizer when reference guard is enabled', () => {
-    const config = applyPlugin([{ slug: 'media', upload: true, fields: [] }])
+    const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+      deleteSanityAssets: false,
+    })
     const media = config.collections?.find((c) => c.slug === 'media')
     const afterOperationHooks = media?.hooks?.afterOperation ?? []
 
@@ -965,7 +987,9 @@ describe('sanityStorage', () => {
   })
 
   test('reference-integrity hook rejects referenced media deletion', async () => {
-    const config = applyPlugin([{ slug: 'media', upload: true, fields: [] }])
+    const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+      deleteSanityAssets: false,
+    })
 
     const media = config.collections?.find((c) => c.slug === 'media')
     const beforeDeleteHooks = media?.hooks?.beforeDelete ?? []
@@ -1041,6 +1065,7 @@ describe('sanityStorage', () => {
       token: 'token',
       collections: { media: true },
       preventDeleteWhenReferenced: false,
+      deleteSanityAssets: false,
     })
 
     const config = plugin({
@@ -1066,6 +1091,7 @@ describe('sanityStorage', () => {
       token: 'token',
       collections: { media: { preventDeleteWhenReferenced: false } },
       preventDeleteWhenReferenced: true,
+      deleteSanityAssets: false,
     })
 
     const config = plugin({

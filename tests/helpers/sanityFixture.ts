@@ -42,6 +42,7 @@ export type SanityFixture = {
   bytes: Map<string, Buffer>
   deleteAttempts: string[]
   failNextMutation: boolean
+  failNextDelete: boolean
   failNextUploadAfterStore: boolean
   failNextUploadBeforeStore: boolean
 }
@@ -75,6 +76,7 @@ export function createSanityFixture(): SanityFixture & {
     bytes: new Map(),
     deleteAttempts: [],
     failNextMutation: false,
+    failNextDelete: false,
     failNextUploadAfterStore: false,
     failNextUploadBeforeStore: false,
   }
@@ -143,7 +145,16 @@ export function createSanityFixture(): SanityFixture & {
       }
 
       if (url.pathname.includes('/data/query/production')) {
+        if (url.searchParams.get('query')?.includes('references($assetId)')) {
+          return Response.json({ result: 0 })
+        }
         return Response.json({ result: null })
+      }
+
+      if (url.pathname.includes('/data/doc/production/')) {
+        const id = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
+        const asset = [...fixture.assets.values()].find((candidate) => candidate._id === id)
+        return Response.json({ documents: asset ? [asset] : [] })
       }
 
       if (url.pathname.includes('/data/mutate/production')) {
@@ -158,6 +169,10 @@ export function createSanityFixture(): SanityFixture & {
           mutations?: Array<{ delete?: string | { id?: string } }>
         }
         const mutations = bodyValue.mutations ?? []
+        if (fixture.failNextDelete && mutations.some((mutation) => mutation.delete != null)) {
+          fixture.failNextDelete = false
+          return Response.json({ message: 'fixture delete failed' }, { status: 503 })
+        }
         for (const mutation of mutations) {
           const id = typeof mutation.delete === 'string' ? mutation.delete : mutation.delete?.id
           if (id) {

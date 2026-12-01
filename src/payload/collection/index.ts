@@ -71,6 +71,10 @@ import {
   createSanityMediaBulkDeleteBeforeOperationHook,
   createSanityMediaDeleteAfterOperationHook,
 } from '@/payload/lifecycle/delete'
+import {
+  createAssetCleanupAfterChangeHook,
+  createAssetCleanupBeforeDeleteHook,
+} from '@/payload/lifecycle/assetCleanup'
 import { assertNativeUploadEditsSupported } from '@/payload/lifecycle/update/uploadEdits'
 import {
   createSanityMediaUploadMaxSizeBeforeChangeHook,
@@ -178,6 +182,9 @@ export type ApplySanityMediaCollectionContext = {
   storageMode: SanityStorageModeResolution
   cdnBaseUrl?: string
   sharpConfigured: boolean
+  assetCleanupEnabled: boolean
+  projectId: string
+  dataset: string
   mongo?: boolean
 }
 
@@ -208,6 +215,9 @@ export function applySanityStorageToAssetCollection(
     storageMode,
     cdnBaseUrl,
     sharpConfigured,
+    assetCleanupEnabled,
+    projectId,
+    dataset,
   } = ctx
 
   if (configuredMediaSlugs.has(slug) && collection.upload) {
@@ -574,6 +584,22 @@ export function applySanityStorageToAssetCollection(
         },
       }
     }
+    if (assetCleanupEnabled) {
+      nextCollection = {
+        ...nextCollection,
+        hooks: {
+          ...nextCollection.hooks,
+          beforeDelete: [
+            ...(nextCollection.hooks?.beforeDelete ?? []),
+            createAssetCleanupBeforeDeleteHook(slug, {
+              collectionSlugs: [...configuredMediaSlugs],
+              projectId,
+              dataset,
+            }),
+          ],
+        },
+      }
+    }
     if (cloudStorageEnabled) {
       if (storageMode.mode === 'full') {
         nextCollection = replaceCloudStorageAfterChangeWithUploadChain(nextCollection, {
@@ -603,6 +629,29 @@ export function applySanityStorageToAssetCollection(
             : undefined),
         })
       }
+    }
+  }
+
+  if (
+    assetCleanupEnabled &&
+    cloudStorageEnabled &&
+    storageMode.mode === 'full' &&
+    configuredMediaSlugs.has(slug) &&
+    collection.upload
+  ) {
+    nextCollection = {
+      ...nextCollection,
+      hooks: {
+        ...nextCollection.hooks,
+        afterChange: [
+          ...(nextCollection.hooks?.afterChange ?? []),
+          createAssetCleanupAfterChangeHook({
+            collectionSlugs: [...configuredMediaSlugs],
+            projectId,
+            dataset,
+          }),
+        ],
+      },
     }
   }
 

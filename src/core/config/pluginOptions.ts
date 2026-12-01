@@ -186,6 +186,8 @@ export type SanityStoragePluginOptions = {
   /** SHA-1 deduplication on create (`mode: 'full'` only). Default `false` — set `dedupeUploads: true` to opt in. */
   dedupeUploads?: boolean
   preventDeleteWhenReferenced?: boolean
+  /** Delete unreferenced Sanity assets in a dedicated dataset. @default true */
+  deleteSanityAssets?: boolean
   /**
    * Max upload size in bytes for configured media collections (`default` + optional `byType` overrides).
    */

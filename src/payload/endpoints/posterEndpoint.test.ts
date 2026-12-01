@@ -131,6 +131,17 @@ async function makeExternalRequest({
     payload: {
       db: {
         packageName: '@payloadcms/db-postgres',
+        sessions: {
+          'poster-tx': {
+            db: {
+              execute: async (query: string) => ({
+                rows: query.includes('show transaction_isolation')
+                  ? [{ transaction_isolation: 'read committed' }]
+                  : [{ locked: true }],
+              }),
+            },
+          },
+        },
         beginTransaction: mock(async () => {
           transactionSnapshot = structuredClone(storedVideo)
           return 'poster-tx'
@@ -162,6 +173,7 @@ async function makeExternalRequest({
   }
   const client = {
     fetch: mock(async () => posterAsset),
+    getDocument: mock(async () => posterAsset),
   } as unknown as SanityClient
   const endpoint = createSanityVideoPosterEndpoint({
     client,

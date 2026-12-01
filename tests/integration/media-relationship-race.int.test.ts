@@ -87,6 +87,7 @@ describe.skipIf(!baseUrl)('media relationship/delete race (Postgres, real plugin
       dataset: 'production',
       token: 'token',
       collections: { media: true },
+      deleteSanityAssets: false,
       resolveFetch: () => async (input) => {
         if (String(input).includes('/assets/images/production')) {
           const hash = createHash('sha1').update(randomBytes(32)).digest('hex')
