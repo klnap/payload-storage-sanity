@@ -22,6 +22,7 @@ export function workerReadme(name: string): string {
     'Set the same deployment signing secret in the corresponding Payload app. Use a dedicated Sanity robot token for the Worker.',
     'Run `bunx wrangler login` and `bun run deploy` from this directory. The deploy command uses',
     'the same Wrangler account and credentials to reserve the name and deploy. Cloudflare rejects an occupied name.',
+    'If your deployment runner injects the required secrets, use `bun run deploy --secrets-from-env`.',
     'If Wrangler lists multiple accounts, set `CLOUDFLARE_ACCOUNT_ID` to the intended account ID.',
     'Set `SANITY_UPLOAD_WORKER_URL` in Payload to the HTTPS origin printed by Wrangler.',
     '',
@@ -68,6 +69,7 @@ export function initInstructions(directory: string, createdLocalSecrets: boolean
     '',
     'Set SANITY_UPLOAD_WORKER_URL=http://127.0.0.1:8787 for local development.',
     'For first deployment, configure .env.deploy, then run bunx wrangler login and bun run deploy.',
+    'With secrets supplied by the process environment, run bun run deploy --secrets-from-env.',
     'See the generated README.md for details.',
     '',
   ].join('\n')

@@ -12,7 +12,7 @@ type Parsed = { name?: string; directory?: string; localSecrets?: boolean }
 const USAGE = [
   'Usage:',
   '  payload-storage-sanity init cloudflare-worker [--name <worker-name>] [--dir <directory>] [--no-local-secrets]',
-  '  payload-storage-sanity deploy cloudflare [--env <environment>] [--secrets-file <dotenv-file>]',
+  '  payload-storage-sanity deploy cloudflare [--env <environment>] [--secrets-file <dotenv-file> | --secrets-from-env]',
 ].join('\n')
 
 function parseOptions<const T extends Record<string, { type: 'string' | 'boolean' }>>(
@@ -60,11 +60,16 @@ export const runCli = async (args: string[]): Promise<number> => {
       return 0
     }
     if (args[0] === 'deploy' && args[1] === 'cloudflare') {
-      const { env, 'secrets-file': secretsFile } = parseOptions(args.slice(2), {
+      const {
+        env,
+        'secrets-file': secretsFile,
+        'secrets-from-env': secretsFromEnv,
+      } = parseOptions(args.slice(2), {
         env: { type: 'string' },
         'secrets-file': { type: 'string' },
+        'secrets-from-env': { type: 'boolean' },
       })
-      return await deployCloudflare({ environment: env, secretsFile })
+      return await deployCloudflare({ environment: env, secretsFile, secretsFromEnv })
     }
     const result = await generateCloudflareProject(parseInitArgs(args))
     process.stdout.write(

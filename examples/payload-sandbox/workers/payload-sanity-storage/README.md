@@ -18,6 +18,7 @@ Create an ignored `.env.deploy` from `.dev.vars.example` with the deployment tok
 Set the same deployment signing secret in the corresponding Payload app. Use a dedicated Sanity robot token for the Worker.
 Run `bunx wrangler login` and `bun run deploy` from this directory. The deploy command uses
 the same Wrangler account and credentials to reserve the name and deploy. Cloudflare rejects an occupied name.
+If your deployment runner injects the required secrets, use `bun run deploy --secrets-from-env`.
 If Wrangler lists multiple accounts, set `CLOUDFLARE_ACCOUNT_ID` to the intended account ID.
 Set `SANITY_UPLOAD_WORKER_URL` in Payload to the HTTPS origin printed by Wrangler.
 

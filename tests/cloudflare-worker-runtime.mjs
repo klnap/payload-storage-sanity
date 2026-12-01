@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { unstable_startWorker } from 'wrangler'
+import { unstable_getVarsForDev, unstable_startWorker } from 'wrangler'
 import {
   SANITY_UPLOAD_PROTOCOL_VERSION,
   signSanityUploadTicket,
@@ -107,4 +107,45 @@ test('runs the signed streaming upload flow in Wrangler workerd', async () => {
     { kind: 'claim' },
     { kind: 'sanity', streamed: true, size: payload.byteLength },
   ])
+})
+
+test('Wrangler isolates .dev.vars and loads declared injected secrets on its dotenv path', async (t) => {
+  const local = await mkdtemp(join(tmpdir(), 'pss-cloudflare-local-env-'))
+  const config = join(local, 'wrangler.jsonc')
+  const original = {
+    SANITY_API_TOKEN: process.env.SANITY_API_TOKEN,
+    SANITY_UPLOAD_SECRET: process.env.SANITY_UPLOAD_SECRET,
+    CLOUDFLARE_INCLUDE_PROCESS_ENV: process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV,
+    CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: process.env.CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV,
+  }
+  t.after(async () => {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    await rm(local, { recursive: true, force: true })
+  })
+  const secrets = { required: ['SANITY_API_TOKEN', 'SANITY_UPLOAD_SECRET'] }
+  const loadBindings = (files, environment) =>
+    unstable_getVarsForDev(config, files, {}, environment, true, secrets)
+  process.env.CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV = 'true'
+  process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV = 'false'
+  process.env.SANITY_API_TOKEN = 'synthetic-shell-token'
+  process.env.SANITY_UPLOAD_SECRET = 'synthetic-shell-secret'
+  await writeFile(join(local, '.dev.vars'), 'SANITY_API_TOKEN=synthetic-local-token\n')
+  await writeFile(join(local, '.dev.vars.staging'), 'SANITY_UPLOAD_SECRET=synthetic-stage-secret\n')
+  await writeFile(join(local, '.env.local'), 'SANITY_API_TOKEN=synthetic-dotenv-token\n')
+  const localBindings = loadBindings()
+  assert.equal(localBindings.SANITY_API_TOKEN.value, 'synthetic-local-token')
+  assert.equal(localBindings.SANITY_UPLOAD_SECRET, undefined)
+  const staging = loadBindings(undefined, 'staging')
+  assert.equal(staging.SANITY_API_TOKEN, undefined)
+  assert.equal(staging.SANITY_UPLOAD_SECRET.value, 'synthetic-stage-secret')
+  const injected = loadBindings(['.env.local'])
+  assert.equal(injected.SANITY_API_TOKEN.value, 'synthetic-shell-token')
+  assert.equal(injected.SANITY_UPLOAD_SECRET.value, 'synthetic-shell-secret')
+  delete process.env.SANITY_API_TOKEN
+  assert.equal(loadBindings(['.env.local']).SANITY_API_TOKEN.value, 'synthetic-dotenv-token')
+  await rm(join(local, '.dev.vars'))
+  assert.equal(loadBindings().SANITY_UPLOAD_SECRET.value, 'synthetic-shell-secret')
 })

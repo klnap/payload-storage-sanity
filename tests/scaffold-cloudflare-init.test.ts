@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ScaffoldError } from '../src/cli/errors.js'
@@ -57,11 +67,32 @@ const guardFixture = async () => {
     [
       '#!/bin/sh',
       'printf "%s account=%s\\n" "$*" "$CLOUDFLARE_ACCOUNT_ID" >> "$CALL_LOG"',
+      'if [ "$VERIFY_INJECTED_SECRETS" = "1" ] && [ "$3" = "deploy" ]; then',
+      '  until [ "$1" = "--secrets-file" ] || [ "$#" = "0" ]; do shift; done',
+      '  node "$CHECK_INJECTED_SECRETS" "$2" || exit 10',
+      `  exit "\${WRANGLER_DEPLOY_STATUS:-0}"`,
+      'fi',
       `case "$*" in *"whoami --json"*) printf "%s" "$WRANGLER_IDENTITY" ;; *"auth token --json"*) printf "%s" "$WRANGLER_AUTH" ;; *"deploy --strict"*) exit "\${WRANGLER_DEPLOY_STATUS:-0}" ;; *) exit 9 ;; esac`,
       '',
     ].join('\n')
   )
   await chmod(fakeWrangler, 0o755)
+  const checkInjected = join(sandbox, 'check-injected.mjs')
+  await writeFile(
+    checkInjected,
+    [
+      'import assert from "node:assert/strict";',
+      'import { readFile, stat } from "node:fs/promises";',
+      'const file = process.argv[2];',
+      'const values = JSON.parse(await readFile(file, "utf8"));',
+      'assert.equal(values.SANITY_API_TOKEN === "synthetic-token-$literal", true);',
+      'assert.equal(values.SANITY_UPLOAD_SECRET === "c".repeat(64), true);',
+      'assert.deepEqual(Object.keys(values).sort(), ["SANITY_API_TOKEN", "SANITY_UPLOAD_SECRET"]);',
+      'assert.equal(process.env.SANITY_API_TOKEN, undefined);',
+      'assert.equal(process.env.SANITY_UPLOAD_SECRET, undefined);',
+      'if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o777, 0o600);',
+    ].join('\n')
+  )
   const fetchMock = join(sandbox, 'mock-fetch.mjs')
   await writeFile(
     fetchMock,
@@ -83,6 +114,11 @@ const guardFixture = async () => {
     ...process.env,
     PATH: `${bin}:${process.env.PATH}`,
     CALL_LOG: log,
+    TMPDIR: sandbox,
+    CHECK_INJECTED_SECRETS: checkInjected,
+    VERIFY_INJECTED_SECRETS: '',
+    SANITY_API_TOKEN: '',
+    SANITY_UPLOAD_SECRET: '',
     CLOUDFLARE_ACCOUNT_ID: '',
     CLOUDFLARE_API_TOKEN: '',
     CLOUDFLARE_API_BASE_URL: '',
@@ -107,7 +143,7 @@ const guardFixture = async () => {
       ],
       { cwd: directory, encoding: 'utf8', env }
     )
-  return { directory, log, env, deploy }
+  return { directory, log, env, deploy, sandbox }
 }
 
 describe('Cloudflare init CLI', () => {
@@ -234,6 +270,49 @@ describe('Cloudflare project initialization', () => {
     expect(result.status).toBe(2)
     expect(result.stderr).toContain('.env.deploy')
     expect(await lstat(fixture.log).catch(() => null)).toBeNull()
+  })
+
+  test('deploys with injected secrets without leaving a file behind', async () => {
+    const fixture = await guardFixture()
+    fixture.env.VERIFY_INJECTED_SECRETS = '1'
+    fixture.env.SANITY_API_TOKEN = 'synthetic-token-$literal'
+    fixture.env.SANITY_UPLOAD_SECRET = 'c'.repeat(64)
+    const result = fixture.deploy('--env', 'staging', '--secrets-from-env')
+    expect(result.status).toBe(0)
+    const output = result.stdout + result.stderr + (await readFile(fixture.log, 'utf8'))
+    expect(output.includes(fixture.env.SANITY_API_TOKEN)).toBe(false)
+    expect(output.includes(fixture.env.SANITY_UPLOAD_SECRET)).toBe(false)
+    expect(await readdir(fixture.sandbox)).not.toContainEqual(
+      expect.stringMatching(/^payload-sanity-worker-/)
+    )
+  })
+
+  test('requires both injected values and rejects conflicting secret options before auth', async () => {
+    const fixture = await guardFixture()
+    const missing = fixture.deploy('--secrets-from-env')
+    expect(missing.status).toBe(2)
+    expect(missing.stderr).toContain('SANITY_API_TOKEN')
+    const conflict = fixture.deploy('--secrets-from-env', '--secrets-file', '.env.deploy')
+    expect(conflict.status).toBe(2)
+    expect(conflict.stderr).toContain('Choose either --secrets-file or --secrets-from-env')
+    expect(await lstat(fixture.log).catch(() => null)).toBeNull()
+  })
+
+  test('clears temporary credentials if creation or deployment fails', async () => {
+    const fixture = await guardFixture()
+    fixture.env.VERIFY_INJECTED_SECRETS = '1'
+    fixture.env.SANITY_API_TOKEN = 'synthetic-token-$literal'
+    fixture.env.SANITY_UPLOAD_SECRET = 'c'.repeat(64)
+    fixture.env.API_COLLISION = '1'
+    expect(fixture.deploy('--secrets-from-env').status).toBe(2)
+    fixture.env.API_COLLISION = ''
+    fixture.env.WRANGLER_DEPLOY_STATUS = '1'
+    const result = fixture.deploy('--env', 'staging', '--secrets-from-env')
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('.env.deploy.staging.json')
+    expect(await readdir(fixture.sandbox)).not.toContainEqual(
+      expect.stringMatching(/^payload-sanity-worker-/)
+    )
   })
 
   test('never deploys if Cloudflare refuses to create the requested Worker', async () => {

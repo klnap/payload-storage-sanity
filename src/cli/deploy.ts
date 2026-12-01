@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { ScaffoldError } from './errors.js'
 import { quoteShellArgument } from './instructions.js'
@@ -19,11 +20,14 @@ type Config = WranglerEnvironment & {
   compliance_region?: string
 }
 
-type DeployOptions = { environment?: string; secretsFile?: string }
+type DeployOptions = { environment?: string; secretsFile?: string; secretsFromEnv?: boolean }
+type SecretValues = Partial<Record<(typeof SECRET_NAMES)[number], string>>
 
 function wranglerEnvironment() {
+  const env = { ...process.env }
+  for (const name of SECRET_NAMES) delete env[name]
   return {
-    ...process.env,
+    ...env,
     // Keep Wrangler and the collision check on the same public Cloudflare API.
     CLOUDFLARE_API_BASE_URL: CLOUDFLARE_API,
     CLOUDFLARE_COMPLIANCE_REGION: 'public',
@@ -64,15 +68,24 @@ async function validateSecrets(file: string): Promise<void> {
       'The Worker secrets file must contain only SANITY_API_TOKEN and SANITY_UPLOAD_SECRET.'
     )
   }
+  assertRequiredSecrets(values)
+  if (Object.values(values).some((value) => value?.includes('$'))) {
+    throw new ScaffoldError(
+      'INVALID_WORKER_SECRETS',
+      'Use literal values with no dollar signs in the Worker dotenv file, or inject values with --secrets-from-env.'
+    )
+  }
+}
+
+function assertRequiredSecrets(values: SecretValues): void {
   if (
     !values.SANITY_API_TOKEN?.trim() ||
     !values.SANITY_UPLOAD_SECRET ||
-    new TextEncoder().encode(values.SANITY_UPLOAD_SECRET.trim()).length < 32 ||
-    Object.values(values).some((value) => value?.includes('$'))
+    new TextEncoder().encode(values.SANITY_UPLOAD_SECRET.trim()).length < 32
   ) {
     throw new ScaffoldError(
       'INVALID_WORKER_SECRETS',
-      'Set SANITY_API_TOKEN and a SANITY_UPLOAD_SECRET of at least 32 bytes. Use literal values with no dollar signs.'
+      'Set SANITY_API_TOKEN and a SANITY_UPLOAD_SECRET of at least 32 bytes.'
     )
   }
 }
@@ -148,7 +161,11 @@ async function reserveWorkerName(accountId: string, name: string, token: string)
 export async function deployCloudflare({
   environment,
   secretsFile,
+  secretsFromEnv,
 }: DeployOptions): Promise<number> {
+  if (secretsFile && secretsFromEnv) {
+    throw new ScaffoldError('USAGE', 'Choose either --secrets-file or --secrets-from-env.')
+  }
   const configPath = resolve('wrangler.jsonc')
   let config: Config
   try {
@@ -192,7 +209,14 @@ export async function deployCloudflare({
     : config.name
   assertEffectiveWorkerName(name)
   const file = resolve(secretsFile ?? (environment ? `.env.deploy.${environment}` : '.env.deploy'))
-  await validateSecrets(file)
+  const injectedSecrets = secretsFromEnv
+    ? {
+        SANITY_API_TOKEN: process.env.SANITY_API_TOKEN,
+        SANITY_UPLOAD_SECRET: process.env.SANITY_UPLOAD_SECRET,
+      }
+    : undefined
+  if (injectedSecrets) assertRequiredSecrets(injectedSecrets)
+  else await validateSecrets(file)
   const accountId = getAccountId(config, env)
   const auth = wranglerJSON<{ token?: string }>(
     ['auth', 'token', '--json'],
@@ -205,38 +229,58 @@ export async function deployCloudflare({
       1
     )
   }
-  await reserveWorkerName(accountId, name, auth.token)
-  const result = spawnSync(
-    'bunx',
-    [
-      '--no-install',
-      'wrangler',
-      'deploy',
-      '--strict',
-      '--config',
-      configPath,
-      '--name',
-      name,
-      '--secrets-file',
-      file,
-      ...(environment ? ['--env', environment] : []),
-    ],
-    {
-      env: {
-        ...wranglerEnvironment(),
-        CLOUDFLARE_ACCOUNT_ID: accountId,
-        WRANGLER_CI_OVERRIDE_NAME: name,
-      },
-      stdio: 'inherit',
+  // Wrangler deploy takes a file even when the caller uses CI-injected secrets.
+  const secretsDirectory = injectedSecrets
+    ? await mkdtemp(join(tmpdir(), 'payload-sanity-worker-'))
+    : undefined
+  try {
+    const deploySecretsFile = secretsDirectory ? join(secretsDirectory, 'secrets.json') : file
+    if (injectedSecrets) {
+      await writeFile(deploySecretsFile, JSON.stringify(injectedSecrets), {
+        flag: 'wx',
+        mode: 0o600,
+      })
     }
-  )
-  if (result.status !== 0) {
-    const optionalEnv = environment ? ` --env ${quoteShellArgument(environment)}` : ''
-    process.stderr.write(
-      `Worker "${name}" was created in account ${accountId}, but Wrangler did not confirm deployment.\n` +
-        'After verifying this Worker in the Cloudflare dashboard, retry in the same account with:\n' +
-        `  CLOUDFLARE_ACCOUNT_ID=${accountId} bunx wrangler deploy --strict --name ${name} --secrets-file ${quoteShellArgument(file)}${optionalEnv}\n`
+    await reserveWorkerName(accountId, name, auth.token)
+    const result = spawnSync(
+      'bunx',
+      [
+        '--no-install',
+        'wrangler',
+        'deploy',
+        '--strict',
+        '--config',
+        configPath,
+        '--name',
+        name,
+        '--secrets-file',
+        deploySecretsFile,
+        ...(environment ? ['--env', environment] : []),
+      ],
+      {
+        env: {
+          ...wranglerEnvironment(),
+          CLOUDFLARE_ACCOUNT_ID: accountId,
+          WRANGLER_CI_OVERRIDE_NAME: name,
+        },
+        stdio: 'inherit',
+      }
     )
+    if (result.status !== 0) {
+      const optionalEnv = environment ? ` --env ${quoteShellArgument(environment)}` : ''
+      const recoveryFile = injectedSecrets ? `${file}.json` : file
+      process.stderr.write(
+        `Worker "${name}" was created in account ${accountId}, but Wrangler did not confirm deployment.\n` +
+          'Verify the Worker in the Cloudflare dashboard before retrying.\n' +
+          (injectedSecrets
+            ? 'Put the same two bindings in a private JSON file at the path below.\n'
+            : '') +
+          'Retry in the same account with:\n' +
+          `  CLOUDFLARE_ACCOUNT_ID=${accountId} bunx wrangler deploy --strict --name ${name} --secrets-file ${quoteShellArgument(recoveryFile)}${optionalEnv}\n`
+      )
+    }
+    return result.status ?? 1
+  } finally {
+    if (secretsDirectory) await rm(secretsDirectory, { recursive: true, force: true })
   }
-  return result.status ?? 1
 }
