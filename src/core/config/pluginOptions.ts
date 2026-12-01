@@ -5,6 +5,7 @@ import type { SanityStorageMode } from './storageMode'
 import type { SanitySyncAccessFn } from './syncAccess'
 import type { SanityStorageUploadMaxSizeInput } from './uploadMaxSizeTypes'
 
+import type { SanityUsageAccess } from './usageAccess'
 import type { VideoOptimizationOptions } from './videoOptimization'
 
 export type SanityStorageSyncWebhookConfig = {
@@ -153,6 +154,8 @@ export type SanityStoragePluginOptions = {
   admin?: SanityStorageAdminOptions & {
     /** Default preview size for upload relationship fields. @default 'small' */
     previewSize?: import('./previewSize').PreviewSize
+    /** Add the Sanity project usage action. The policy must explicitly authorize the Payload request. */
+    usage?: false | { access: SanityUsageAccess }
   }
   projectId: string
   dataset: string

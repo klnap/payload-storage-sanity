@@ -230,6 +230,11 @@ The webhook verifies an HMAC over the raw request body and requires the payload 
 
 Do not use a wildcard-dataset webhook for multiple projects or datasets with this endpoint. Sanity may retry webhooks; handlers must remain idempotent. Sync never deletes remote assets.
 
+## Sanity Usage
+
+The optional project usage drawer uses an explicit Payload access policy.
+See [Sanity Usage](./sanity-usage.md) for setup, metrics and token permissions.
+
 ## Admin styles
 
 The plugin registers a Payload admin provider through the import map. The provider imports the

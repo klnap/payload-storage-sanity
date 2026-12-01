@@ -1,0 +1,65 @@
+.pss-sanity-usage .drawer__content {
+  max-inline-size: min(100%, 34rem);
+}
+
+.pss-sanity-usage__header {
+  align-items: center;
+  display: flex;
+  gap: calc(var(--base) * 0.5);
+  padding-block: var(--base);
+}
+
+.pss-sanity-usage__header h2 {
+  flex: 1;
+  margin: 0;
+}
+
+.pss-sanity-usage__body {
+  padding-block-end: calc(var(--base) * 2);
+}
+
+.pss-sanity-usage__project > div {
+  display: grid;
+  gap: calc(var(--base) * 0.5);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin-block-end: calc(var(--base) * 0.25);
+}
+
+.pss-sanity-usage__project dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pss-sanity-usage__metrics {
+  list-style: none;
+  padding: 0;
+}
+
+.pss-sanity-usage__metrics li {
+  border-block-start: 1px solid var(--theme-elevation-150);
+  display: grid;
+  gap: calc(var(--base) * 0.2);
+  padding-block: calc(var(--base) * 0.5);
+}
+
+.pss-sanity-usage__metric-label {
+  font-weight: 600;
+}
+
+.pss-sanity-usage__metrics progress {
+  display: block;
+  inline-size: 100%;
+  accent-color: var(--theme-success-500);
+}
+
+.pss-sanity-usage__metrics [data-level="warning"] progress {
+  accent-color: var(--theme-warning-500);
+}
+
+.pss-sanity-usage__metrics [data-level="limit"] progress {
+  accent-color: var(--theme-error-500);
+}
+
+.pss-sanity-usage__recorded:empty {
+  display: none;
+}

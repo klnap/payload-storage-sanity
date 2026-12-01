@@ -52,6 +52,7 @@ import {
   plainAltTextField,
   plainTitleField,
   resolveCollectionAltOptions,
+  SANITY_USAGE_ACTION_IMPORT,
 } from '@/payload/fields'
 import {
   clearNativeMediaRestoreAfterOperation,
@@ -367,7 +368,10 @@ export function applySanityStorageToAssetCollection(
 
     const usesDefaultPopulate = presetUsesDefaultPopulate(populateResolved.preset)
 
-    const existingListComponent = nextCollection.admin?.components?.views?.list?.Component
+    const existingList = nextCollection.admin?.components?.views?.list
+    const galleryEnabled = collectionAdmin.gallery && !existingList?.Component
+    const usage = options.admin?.usage
+    const usageAccess = usage && typeof usage.access === 'function' ? usage.access : undefined
     const existingEditComponents = nextCollection.admin?.components?.edit
     if (posterDraftHooks && userFieldNames.has(POSTER_DRAFT_FIELD)) {
       throw new Error(`payload-storage-sanity: reserved poster draft field conflicts on "${slug}"`)
@@ -394,20 +398,31 @@ export function applySanityStorageToAssetCollection(
         defaultColumns: nextCollection.admin?.defaultColumns ?? ['filename', 'id', 'updatedAt'],
         components: {
           ...nextCollection.admin?.components,
-          ...(collectionAdmin.gallery && !existingListComponent
+          ...(galleryEnabled || usageAccess
             ? {
                 views: {
                   ...nextCollection.admin?.components?.views,
                   list: {
-                    ...nextCollection.admin?.components?.views?.list,
-                    Component: {
-                      path: MEDIA_GALLERY_LIST_IMPORT,
-                      clientProps: {
-                        hasCustomDocumentLinks: Boolean(nextCollection.admin?.formatDocURL),
-                        mongo: ctx.mongo,
-                        ...(cdnBaseUrl ? { cdnBaseUrl } : {}),
+                    ...existingList,
+                    ...(usageAccess && {
+                      actions: [
+                        ...(existingList?.actions ?? []),
+                        {
+                          path: SANITY_USAGE_ACTION_IMPORT,
+                          serverProps: { access: usageAccess, projectId: options.projectId },
+                        },
+                      ],
+                    }),
+                    ...(galleryEnabled && {
+                      Component: {
+                        path: MEDIA_GALLERY_LIST_IMPORT,
+                        clientProps: {
+                          hasCustomDocumentLinks: Boolean(nextCollection.admin?.formatDocURL),
+                          mongo: ctx.mongo,
+                          ...(cdnBaseUrl ? { cdnBaseUrl } : {}),
+                        },
                       },
-                    },
+                    }),
                   },
                 },
               }

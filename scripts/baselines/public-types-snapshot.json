@@ -133,6 +133,11 @@
       "declaration": "SanityStorageStyles"
     },
     {
+      "name": "SanityUsageAction",
+      "kind": "value",
+      "declaration": "SanityUsageAction"
+    },
+    {
       "name": "UploadFieldPreview",
       "kind": "value",
       "declaration": "UploadFieldPreview"

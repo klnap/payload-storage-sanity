@@ -1210,4 +1210,46 @@ describe('sanityStorage', () => {
       config.collections?.find(({ slug }) => slug === 'archive')?.admin?.components?.edit?.Upload
     ).toMatchObject({ clientProps: { videoOptimization: false } })
   })
+  test('registers project usage only with an explicit policy and appends the native list action', () => {
+    const collections = [
+      {
+        slug: 'library',
+        upload: true,
+        fields: [],
+        admin: {
+          components: {
+            views: {
+              list: { Component: 'custom-list', actions: ['custom-action'] },
+            },
+          },
+        },
+      },
+      { slug: 'other', upload: true, fields: [] },
+    ] satisfies Config['collections']
+    const excluded = { library: true, other: false }
+    const off = applyPluginOptions(collections, { collections: excluded })
+    expect(off.endpoints?.some(({ path }) => path === '/sanity-storage/usage')).toBe(false)
+
+    const access = () => true
+    const config = applyPluginOptions(collections, {
+      collections: excluded,
+      admin: { gallery: false, usage: { access } },
+    })
+    expect(config.endpoints?.filter(({ path }) => path === '/sanity-storage/usage')).toHaveLength(1)
+    expect(
+      config.collections?.find(({ slug }) => slug === 'library')?.admin?.components?.views?.list
+    ).toEqual({
+      Component: 'custom-list',
+      actions: [
+        'custom-action',
+        {
+          path: '@klnap/payload-storage-sanity/admin#SanityUsageAction',
+          serverProps: { access, projectId: 'demo' },
+        },
+      ],
+    })
+    expect(
+      config.collections?.find(({ slug }) => slug === 'other')?.admin?.components?.views?.list
+    ).toBeUndefined()
+  })
 })

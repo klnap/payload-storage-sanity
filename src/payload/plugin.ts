@@ -34,6 +34,8 @@ import {
   sanityUploadSessionCollection,
 } from '@/payload/upload-transport'
 import { createSanityClient } from '@/sanity/client'
+import { createSanityUsageReader } from '@/sanity/usage/read'
+import { createSanityUsageEndpoint } from './endpoints/sanityUsageEndpoint'
 
 export type SanityStorageOptions = SanityStoragePluginOptions
 
@@ -263,6 +265,12 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         : preventDeleteWhenReferenced
     })
     const endpoints: Endpoint[] = []
+    const usage = options.admin?.usage
+    if (usage && typeof usage.access === 'function' && configuredMediaSlugs.size > 0) {
+      endpoints.push(
+        createSanityUsageEndpoint(usage.access, createSanityUsageReader(client, projectId))
+      )
+    }
 
     if (uploadTransport) {
       endpoints.push(
