@@ -148,7 +148,8 @@ and stages both outputs for the normal Payload save flow. See [asset lifecycle](
 In the video editor, enable **Compress video** to target up to 25 MiB and a
 1920-pixel longest edge. Smaller frames are never enlarged. Cropping and
 compression run in one browser Worker conversion. Compatible AAC audio is
-copied, and other audio must be decodable and encodable as AAC. Output remains
+copied. For decodable non-AAC audio, the editor uses native AAC encoding when
+available and loads Mediabunny's AAC encoder only if needed. Output remains
 MP4/H.264. The size estimate reserves space for audio and container overhead.
 The Worker checks the actual file against the limit and preserves the original
 if it cannot meet the target. Deselect compression to save without it.

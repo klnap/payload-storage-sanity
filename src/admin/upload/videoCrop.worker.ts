@@ -127,6 +127,7 @@ async function process(message: RequestMessage): Promise<void> {
     if (!(await canEncodeVideo('avc', { ...dimensions, quality }))) {
       throw new Error('This browser cannot encode the selected crop as H.264.')
     }
+    let aacFallback: Promise<void> | undefined
     for (const audioTrack of audioTracks) {
       if ((await audioTrack.getCodec()) === 'aac') continue
       const [numberOfChannels, sampleRate, decodable] = await Promise.all([
@@ -134,7 +135,21 @@ async function process(message: RequestMessage): Promise<void> {
         audioTrack.getSampleRate(),
         audioTrack.canDecode(),
       ])
-      if (!decodable || !(await canEncodeAudio('aac', { numberOfChannels, sampleRate }))) {
+      const config = { numberOfChannels, sampleRate }
+      if (!decodable)
+        throw new Error(
+          'This browser cannot decode or preserve the source audio. The original is unchanged.'
+        )
+      if (!(await canEncodeAudio('aac', config))) {
+        aacFallback ??= import('@mediabunny/aac-encoder').then(({ registerAacEncoder }) =>
+          registerAacEncoder()
+        )
+        await aacFallback.catch(() => {
+          throw new Error(
+            'This browser cannot decode or preserve the source audio. The original is unchanged.'
+          )
+        })
+        if (await canEncodeAudio('aac', config)) continue
         throw new Error(
           'AAC encoding is unavailable for this audio track. The original is unchanged.'
         )
