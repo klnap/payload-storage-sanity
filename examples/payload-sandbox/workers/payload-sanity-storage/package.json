@@ -1,0 +1,17 @@
+{
+  "name": "payload-sanity-storage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --var ALLOW_LOCAL_HTTP:true",
+    "deploy": "node scripts/predeploy.mjs",
+    "deploy:staging": "node scripts/predeploy.mjs --env staging",
+    "deploy:production": "node scripts/predeploy.mjs --env production"
+  },
+  "dependencies": {
+    "@klnap/payload-storage-sanity": "workspace:*"
+  },
+  "devDependencies": {
+    "wrangler": "4.168.0"
+  }
+}

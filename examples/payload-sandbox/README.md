@@ -29,14 +29,44 @@ PostgreSQL is available at `127.0.0.1:55440`. Set
 values let the admin preview start without a Sanity project. Package dependency
 changes require restarting `bun run dev`.
 Images, videos, audio, PDFs, and plain text are enabled. The Articles collection
-lets you try drafts, media references, and deletion protection. Uploads use
-Sanity's internal transport; the sample does not require a separate Worker.
+lets you try drafts, media references, and deletion protection. The sandbox leaves
+Payload's Sharp option unset. Uploads use the internal transport by default.
 The Media collection includes localized Caption and Credit fields for English
 and Polish content locales; the admin interface remains English by default.
 
 Press `Ctrl+C` to stop Payload and Next.js. PostgreSQL stays running and preserves
 data. Run `bun run db:down` from the package root to stop it; add `-v` to the
 Docker Compose command when you also want to delete the sandbox database.
+
+## Verify Cloudflare uploads locally
+
+Use an existing disposable Sanity dataset. In `examples/payload-sandbox/.env.local`, set
+`SANITY_API_TOKEN` to its write token and verify `SANITY_PROJECT_ID` and `SANITY_DATASET` point to that
+dataset. The local Worker uses Payload's signed ticket to select the same project and dataset.
+Set `SANITY_UPLOAD_WORKER_URL` to `http://127.0.0.1:8787` and `SANITY_UPLOAD_SECRET` to a shared secret
+of at least 32 bytes. Keep the generated secret if these settings are already present.
+
+From the package root, run `bun install` and then `bun run dev`. In a second terminal, start
+Wrangler in local mode from the sandbox:
+
+```sh
+cd examples/payload-sandbox
+bun run dev:worker
+```
+
+The command builds the workspace plugin and writes the Worker's ignored `.dev.vars` from the
+sandbox environment. It maps `SANITY_API_TOKEN` to `SANITY_TOKEN` and `SANITY_UPLOAD_SECRET` to
+`UPLOAD_TRANSPORT_SECRET`. Edit the token once in the sandbox env file. Restart both processes
+if you change the token, project, dataset, or transport settings. See the [Worker environment guide](https://developers.cloudflare.com/workers/configuration/secrets/#local-development-with-secrets).
+
+Open <http://127.0.0.1:4700/admin> and upload a small image and a short video. In Network, look for
+`POST /api/sanity-storage/upload/tickets`, a `POST` to `http://127.0.0.1:8787/sanity-storage/upload`,
+and a successful Payload save. Try applying an image crop, selecting a video poster, changing the
+shared focal point, and replacing an asset. Focal-only edits should save without a new file upload.
+The transport defaults to a 50 MiB file limit, so use smaller files for the first check.
+
+To return to internal uploads, remove or clear **both** `SANITY_UPLOAD_WORKER_URL` and
+`SANITY_UPLOAD_SECRET`, restart `bun run dev`, and stop the Worker.
 
 ## Safety and scope
 

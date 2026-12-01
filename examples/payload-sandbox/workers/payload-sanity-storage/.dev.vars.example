@@ -1,0 +1,3 @@
+# Managed by the sandbox dev:worker command from its ignored .env.local.
+SANITY_TOKEN=
+UPLOAD_TRANSPORT_SECRET=

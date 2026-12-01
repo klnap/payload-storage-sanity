@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "generate:importmap": "payload generate:importmap",
     "generate:types": "payload generate:types",
-    "setup": "bun run generate:importmap && bun run generate:types"
+    "setup": "bun run generate:importmap && bun run generate:types",
+    "dev:worker": "bun --cwd=../.. run build:dist && bun --env-file=.env.local scripts/dev-worker.ts"
   },
   "dependencies": {
     "@klnap/payload-storage-sanity": "workspace:*",
@@ -26,8 +27,7 @@
     "payload": "3.94.1",
     "player.style": "0.3.5",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "sharp": "0.35.5"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

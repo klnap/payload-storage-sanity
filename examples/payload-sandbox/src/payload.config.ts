@@ -4,17 +4,27 @@ import { sanityStorage } from '@klnap/payload-storage-sanity'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
-import sharp from 'sharp'
+import { readCloudflareTransport, requiredEnv, requireSanityWriteToken } from './cloudflareEnv'
 import { Articles } from './collections/Articles'
 import { Media } from './collections/Media'
 import { Users } from './collections/Users'
 import { FrontendPlayground } from './globals/FrontendPlayground'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
-const requiredEnv = (name: string): string => {
-  const value = process.env[name]?.trim()
-  if (!value) throw new Error(`Set ${name} in examples/payload-sandbox/.env.local`)
-  return value
+const serverURL = process.env.PAYLOAD_SERVER_URL ?? 'http://127.0.0.1:4700'
+const transport = readCloudflareTransport()
+if (transport) {
+  const url = URL.parse(serverURL)
+  if (
+    !url ||
+    url.origin !== serverURL ||
+    url.protocol !== 'http:' ||
+    url.hostname !== '127.0.0.1'
+  ) {
+    throw new Error(
+      'Set PAYLOAD_SERVER_URL to the local Payload origin, for example http://127.0.0.1:4700.'
+    )
+  }
 }
 
 export default buildConfig({
@@ -24,10 +34,7 @@ export default buildConfig({
   },
   collections: [Users, Media, Articles],
   globals: [FrontendPlayground],
-  // Next listens on 127.0.0.1, while the documented local URL uses localhost.
-  // Payload validates cookie-authenticated requests against its CSRF origins;
-  // allow both loopback hostnames so either local URL keeps the session intact.
-  csrf: ['http://127.0.0.1:3000'],
+  csrf: [serverURL],
   db: postgresAdapter({
     pool: { connectionString: requiredEnv('DATABASE_URL') },
   }),
@@ -43,7 +50,8 @@ export default buildConfig({
     sanityStorage({
       projectId: requiredEnv('SANITY_PROJECT_ID'),
       dataset: requiredEnv('SANITY_DATASET'),
-      token: requiredEnv('SANITY_API_TOKEN'),
+      token: transport ? requireSanityWriteToken() : requiredEnv('SANITY_API_TOKEN'),
+      ...(transport ? { upload: { transport } } : {}),
       collections: {
         media: {
           disablePayloadAccessControl: false,
@@ -59,7 +67,6 @@ export default buildConfig({
     }),
   ],
   secret: requiredEnv('PAYLOAD_SECRET'),
-  serverURL: process.env.PAYLOAD_SERVER_URL ?? 'http://localhost:3000',
-  sharp,
+  serverURL,
   typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
 })

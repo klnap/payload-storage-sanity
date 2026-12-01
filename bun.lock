@@ -95,13 +95,21 @@
         "player.style": "0.3.5",
         "react": "19.3.1",
         "react-dom": "19.3.1",
-        "sharp": "0.35.5",
       },
       "devDependencies": {
         "@types/node": "26.6.6",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
         "typescript": "5.7.3",
+      },
+    },
+    "examples/payload-sandbox/workers/payload-sanity-storage": {
+      "name": "payload-sanity-storage",
+      "dependencies": {
+        "@klnap/payload-storage-sanity": "workspace:*",
+      },
+      "devDependencies": {
+        "wrangler": "4.168.0",
       },
     },
   },
@@ -1589,6 +1597,8 @@
     "pathe": ["pathe@2.0.3", "", {}, "sha512-WUjGcAqP1gQacoQe+OBJsFA7Ld4DyXuUIjZ5cc75cLHvJ7dtNsTugphxIADwspS+AraAUePCKrSVtPLFj/F88w=="],
 
     "payload": ["payload@3.94.1", "", { "dependencies": { "@next/env": "^15.1.5", "@payloadcms/translations": "3.94.1", "@types/busboy": "1.5.4", "ajv": "8.18.0", "bson-objectid": "2.0.4", "busboy": "^1.6.0", "ci-info": "^4.1.0", "console-table-printer": "2.12.1", "croner": "10.0.1", "dataloader": "2.2.3", "file-type": "21.3.4", "get-tsconfig": "4.8.1", "http-status": "2.1.0", "image-dimensions": "2.5.1", "ipaddr.js": "2.2.0", "jose": "5.10.0", "json-schema-to-typescript": "15.0.3", "minimist": "1.2.8", "path-to-regexp": "6.3.0", "pino": "9.14.0", "pino-pretty": "13.1.2", "pluralize": "8.0.0", "qs-esm": "8.0.1", "range-parser": "1.2.1", "sanitize-filename": "1.6.3", "sax": "1.6.1", "ts-essentials": "10.0.3", "tsx": "4.23.15", "undici": "7.30.1", "uuid": "13.0.2", "ws": "^8.16.0" }, "peerDependencies": { "graphql": "^16.8.1" }, "bin": { "payload": "bin.js" } }, "sha512-jNawMVpWlThNnMZ1EaCK4gDz3MHKZCXO21iMt8fPuf7KaqlNPNHK/cPkFx4W35yZXrpT2NqomLPPZC85Eo7YTA=="],
+
+    "payload-sanity-storage": ["payload-sanity-storage@workspace:examples/payload-sandbox/workers/payload-sanity-storage"],
 
     "payload-storage-sanity-manual-sandbox": ["payload-storage-sanity-manual-sandbox@workspace:examples/payload-sandbox"],
 

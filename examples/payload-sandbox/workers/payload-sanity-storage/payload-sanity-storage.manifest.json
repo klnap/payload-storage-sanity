@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "name": "payload-sanity-storage",
+  "packageVersion": "0.3.4",
+  "effectiveNames": [
+    "payload-sanity-storage",
+    "payload-sanity-storage-staging",
+    "payload-sanity-storage-production"
+  ],
+  "files": {
+    "src/index.ts": "447b9c480e1f343d7f60d0f897a92582edcf373f7437908ba46fba9b1e5a812d",
+    "wrangler.jsonc": "613a6949eb5216616535eb57d266e7034a34ef761cfb2fc9f460f00ed7c8d0ee",
+    "package.json": "7ce380d489dc625598a8d6e6ffeca34ad0756d4bfccd02bb3bb15a5e057afabf",
+    "scripts/predeploy.mjs": "16731cccc59c95efb74321074f13054a250a925c4f60fd7e0e93f9f86ad98c94",
+    ".gitignore": "6a064f0600a277bd6a932030926ce1baff7982cc7b6e09a8b763dc014f518222",
+    "README.md": "89f05324f0f1ddf0fa84f3222647755a17eb9d30e761786b973547c730f18a2b"
+  }
+}
