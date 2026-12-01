@@ -32,8 +32,8 @@ const claims = {
   version: SANITY_UPLOAD_PROTOCOL_VERSION,
 }
 const env: CloudflareUploadEnvironment = {
-  SANITY_TOKEN: 'sanity secret',
-  UPLOAD_TRANSPORT_SECRET: secret,
+  SANITY_API_TOKEN: 'sanity secret',
+  SANITY_UPLOAD_SECRET: secret,
 }
 
 function streamOf(chunks: Uint8Array[], onCancel?: () => void): ReadableStream<Uint8Array> {
@@ -107,6 +107,27 @@ function transport(fetcher: CloudflareFetch) {
 }
 
 describe('Cloudflare upload worker', () => {
+  test('reports missing bindings before contacting Payload or Sanity', async () => {
+    const spy = transport(async () => claimSuccess())
+    const response = await handleCloudflareUpload(await makeRequest(), {}, spy.fetcher)
+    expect(response.status).toBe(503)
+    expect((await response.json()) as object).toEqual({
+      error: 'Worker requires SANITY_API_TOKEN and SANITY_UPLOAD_SECRET.',
+    })
+  })
+
+  test('accepts existing Worker binding names during upgrades', async () => {
+    const response = await handleCloudflareUpload(
+      await makeRequest(),
+      { SANITY_TOKEN: 'sanity secret', UPLOAD_TRANSPORT_SECRET: secret },
+      async (input, init) =>
+        String(input) === claims.claimEndpoint
+          ? claimSuccess()
+          : afterConsuming(init, sanityAsset())
+    )
+    expect(response.status).toBe(200)
+  })
+
   test('allows loopback HTTP only when explicitly enabled for local development', async () => {
     const localEndpoint = 'http://127.0.0.1:8787/sanity-storage/upload'
     const localClaims = {

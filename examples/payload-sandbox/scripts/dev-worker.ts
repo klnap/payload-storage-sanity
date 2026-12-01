@@ -14,7 +14,7 @@ const directory = fileURLToPath(new URL('../workers/payload-sanity-storage/', im
 const envFile = resolve(directory, '.dev.vars')
 await writeFile(
   envFile,
-  `SANITY_TOKEN=${JSON.stringify(token)}\nUPLOAD_TRANSPORT_SECRET=${JSON.stringify(transport.secret)}\n`,
+  `SANITY_API_TOKEN=${JSON.stringify(token)}\nSANITY_UPLOAD_SECRET=${JSON.stringify(transport.secret)}\n`,
   { mode: 0o600 }
 )
 await chmod(envFile, 0o600)

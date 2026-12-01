@@ -55,8 +55,8 @@ bun run dev:worker
 ```
 
 The command builds the workspace plugin and writes the Worker's ignored `.dev.vars` from the
-sandbox environment. It maps `SANITY_API_TOKEN` to `SANITY_TOKEN` and `SANITY_UPLOAD_SECRET` to
-`UPLOAD_TRANSPORT_SECRET`. Edit the token once in the sandbox env file. Restart both processes
+sandbox environment. It uses `SANITY_API_TOKEN` and `SANITY_UPLOAD_SECRET` on both sides.
+Edit the token once in the sandbox env file. Restart both processes
 if you change the token, project, dataset, or transport settings. See the [Worker environment guide](https://developers.cloudflare.com/workers/configuration/secrets/#local-development-with-secrets).
 
 Open <http://127.0.0.1:4700/admin> and use **Media → Create New** to upload a small JPEG or MP4.

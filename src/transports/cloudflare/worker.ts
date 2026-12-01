@@ -34,8 +34,12 @@ type CloudflareUploadTicketClaims = SanityUploadTicketClaims & {
 }
 
 export type CloudflareUploadEnvironment = {
-  SANITY_TOKEN: string
-  UPLOAD_TRANSPORT_SECRET: string
+  SANITY_API_TOKEN?: string
+  SANITY_UPLOAD_SECRET?: string
+  /** @deprecated Use SANITY_API_TOKEN for new Worker deployments. */
+  SANITY_TOKEN?: string
+  /** @deprecated Use SANITY_UPLOAD_SECRET for new Worker deployments. */
+  UPLOAD_TRANSPORT_SECRET?: string
   SANITY_API_VERSION?: string
   ALLOW_LOCAL_HTTP?: string
 }
@@ -233,7 +237,13 @@ export async function handleCloudflareUpload(
   const ticket = authorization?.startsWith('Bearer ')
     ? authorization.slice('Bearer '.length).trim()
     : ''
-  if (!ticket || !env.UPLOAD_TRANSPORT_SECRET || !env.SANITY_TOKEN) {
+  const secret = env.SANITY_UPLOAD_SECRET ?? env.UPLOAD_TRANSPORT_SECRET
+  const sanityToken = env.SANITY_API_TOKEN ?? env.SANITY_TOKEN
+  if (!secret?.trim() || !sanityToken?.trim()) {
+    await cancelRequest()
+    return jsonError('Worker requires SANITY_API_TOKEN and SANITY_UPLOAD_SECRET.', 503)
+  }
+  if (!ticket) {
     await cancelRequest()
     return jsonError('Invalid upload ticket.', 401)
   }
@@ -243,7 +253,7 @@ export async function handleCloudflareUpload(
   let target: URL
   try {
     const allowLocalHTTP = env.ALLOW_LOCAL_HTTP === 'true'
-    claims = (await verifySanityUploadTicket(ticket, env.UPLOAD_TRANSPORT_SECRET, {
+    claims = (await verifySanityUploadTicket(ticket, secret, {
       audience: request.url,
     })) as CloudflareUploadTicketClaims
     if (
@@ -351,7 +361,7 @@ export async function handleCloudflareUpload(
     upstream = await fetcher(target, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${env.SANITY_TOKEN}`,
+        Authorization: `Bearer ${sanityToken}`,
         'Content-Type': claims.mimeType,
       },
       body: uploadBody,
@@ -430,6 +440,6 @@ export async function handleCloudflareUpload(
     size: bytesRead,
     version: claims.version,
   }
-  const receipt = await signSanityUploadReceipt(receiptClaims, env.UPLOAD_TRANSPORT_SECRET)
+  const receipt = await signSanityUploadReceipt(receiptClaims, secret)
   return Response.json({ receipt: receipt.token }, { headers: CORS_HEADERS })
 }

@@ -25,4 +25,24 @@ describe('cloudflareTransport', () => {
       }).maxSizeBytes
     ).toBe(8_000)
   })
+
+  test('allows loopback HTTP but rejects unsafe or missing URLs without echoing them', () => {
+    const secret = 'a test secret with at least thirty-two bytes'
+    expect(cloudflareTransport({ workerUrl: 'http://127.0.0.1:8787', secret }).endpoint).toBe(
+      'http://127.0.0.1:8787/sanity-storage/upload'
+    )
+    for (const workerUrl of ['', 'http://remote.example', 'https://user:password@example.com']) {
+      expect(() => cloudflareTransport({ workerUrl, secret })).toThrow('SANITY_UPLOAD_WORKER_URL')
+    }
+    expect(() => cloudflareTransport({ workerUrl: 'https://example.com', secret: '' })).toThrow(
+      'SANITY_UPLOAD_SECRET'
+    )
+    expect(() =>
+      cloudflareTransport({
+        workerUrl: 'https://example.com',
+        secret,
+        maxSizeBytes: Infinity,
+      })
+    ).toThrow('maxSizeBytes')
+  })
 })
