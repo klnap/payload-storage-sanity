@@ -1,4 +1,5 @@
 import type { CollectionAfterChangeHook } from 'payload'
+import { isDraftUpdate } from '@/payload/document/draftStatus'
 
 export type SanityUploadAfterChangeChainArgs = {
   cloudHook: CollectionAfterChangeHook
@@ -27,7 +28,7 @@ export function createSanityUploadAfterChangeChain({
       const saved = await args.req.payload.findByID({
         collection: args.collection.slug,
         depth: 0,
-        draft: cloudDoc._status === 'draft',
+        draft: isDraftUpdate(cloudDoc._status, args.req),
         id: cloudDoc.id,
         overrideAccess: true,
         req: args.req,

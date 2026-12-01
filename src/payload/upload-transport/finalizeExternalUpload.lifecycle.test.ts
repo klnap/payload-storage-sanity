@@ -113,10 +113,11 @@ describe('external upload finalization lifecycle', () => {
       calls.push('update')
       return { ...doc, ...data }
     })
-    const doc = { id: 'media-1', filename: 'report.pdf' }
+    const doc = { id: 'media-1', filename: 'report.pdf', _status: { en: 'draft', pl: 'published' } }
     const req = {
       context: { payloadClientUploadContext: context },
       transactionID: 'transaction-1',
+      locale: 'en',
       user: { id: 'user-1', collection: 'users' },
       payload: {
         collections: {
@@ -172,6 +173,7 @@ describe('external upload finalization lifecycle', () => {
       })
     )
     expect(update).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ draft: true }))
     expect(calls).toEqual([`create:nonce-1${SANITY_UPLOAD_FINALIZATION_SUFFIX}`, 'update'])
   })
 

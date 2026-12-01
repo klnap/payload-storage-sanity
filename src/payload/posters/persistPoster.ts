@@ -1,6 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import type { SanityMediaDocument } from '@/assets/document'
 import { matchesPosterTarget } from '@/assets/poster'
+import { isDraftUpdate } from '@/payload/document/draftStatus'
 import { SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY } from '@/payload/fields'
 import { withTrustedUpstreamWrite } from '@/payload/internalRequestMarkers'
 import type { SanityImageAsset } from '@/sanity/assets'
@@ -60,7 +61,10 @@ export async function persistPoster({
           poster: { sanity: { asset }, timestamp },
         },
         depth: 0,
-        draft: (document as SanityMediaDocument & { _status?: string })._status === 'draft',
+        draft: isDraftUpdate(
+          (document as SanityMediaDocument & { _status?: unknown })._status,
+          req
+        ),
         id: documentId,
         overrideAccess: onCreate,
         req,

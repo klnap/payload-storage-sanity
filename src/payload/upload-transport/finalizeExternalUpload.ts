@@ -4,6 +4,7 @@ import type { SanityMediaDocument } from '@/assets/document'
 import type { SanityMediaFolderOption, SanityMediaFolders, UploadTransport } from '@/core/config'
 import { classifyMedia } from '@/core/config'
 import type { JsonObject } from '@/core/contracts'
+import { isDraftUpdate } from '@/payload/document/draftStatus'
 import { finalizeSanityUpload } from '@/payload/lifecycle/upload/finalizeSanityUpload'
 import type { SanityAsset } from '@/sanity/assets'
 import { verifySanityClientUploadContext } from '../../transports/protocol'
@@ -214,7 +215,7 @@ export function createSanityExternalUploadAfterChangeHook({
         collection: collectionSlug as never,
         data: patch,
         depth: 0,
-        draft: doc._status === 'draft',
+        draft: isDraftUpdate(doc._status, req),
         id: documentId,
         req,
       })
