@@ -1,9 +1,15 @@
+export type SendExternalAssetFile = (
+  endpoint: string,
+  request: { body: File; headers: Record<string, string> }
+) => Promise<Pick<Response, 'ok' | 'status' | 'json'>>
+
 type ExternalUploadOptions = {
   ticketURL: string
   endpoint: string
   protocolVersion: number
   collection: string
   documentId?: string | number | null
+  sendFile?: SendExternalAssetFile
 }
 
 type ExternalUploadContext = {
@@ -51,12 +57,13 @@ export function createExternalAssetUploadHandler(
     ) {
       throw new Error('Upload ticket response does not match the configured transport.')
     }
-    const uploadResponse = await fetcher(options.endpoint, {
-      method: 'POST',
+    const request = {
       headers: { Authorization: `Bearer ${ticket.ticket}`, 'Content-Type': mimeType },
       body: file,
-      redirect: 'error',
-    })
+    }
+    const uploadResponse = options.sendFile
+      ? await options.sendFile(options.endpoint, request)
+      : await fetcher(options.endpoint, { ...request, method: 'POST', redirect: 'error' })
     if (!uploadResponse.ok) {
       throw new Error(`External upload failed (${uploadResponse.status}).`)
     }

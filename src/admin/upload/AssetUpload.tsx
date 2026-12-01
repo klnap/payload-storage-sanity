@@ -68,6 +68,7 @@ import { createExternalAssetUploadHandler } from './save/externalAssetUpload'
 import { lockPageDuringMediaOperation } from './save/lockPageDuringMediaOperation'
 import { prepareCroppedVideo } from './save/prepareCroppedVideo'
 import { createPosterDraft, hashVideoFile } from './save/preparePosterDraft'
+import { createUploadProgressSender } from './save/uploadProgress'
 import { VideoSavePreparation } from './save/VideoSavePreparation'
 import { normalizeVideoCrop, type VideoCropRect } from './videoCrop'
 import { captureFirstVideoFrame, readLocalVideoMetadata } from './videoFrame'
@@ -269,6 +270,7 @@ export function AssetUpload({
         documentId: id,
         endpoint: transportEndpoint,
         protocolVersion: transportProtocol,
+        sendFile: createUploadProgressSender(t as SanityStorageTranslateFn),
         ticketURL: `${serverURL.replace(/\/+$/, '')}${payloadApiPath(apiRoute, transportTicketPath)}`,
       }),
     })
@@ -278,6 +280,7 @@ export function AssetUpload({
     id,
     serverURL,
     setUploadHandler,
+    t,
     transportEndpoint,
     transportProtocol,
     transportTicketPath,
@@ -737,7 +740,7 @@ export function AssetUpload({
             item.title === submitting ||
             item.title === uploading)
       )
-    const cropToast = toast.loading('Cropping video… 0%', {
+    const cropToast = toast.loading('Cropping video (0%)', {
       id: existingToast?.id,
       closeButton: false,
       dismissible: false,
@@ -763,7 +766,7 @@ export function AssetUpload({
           const percent = Math.round(progress * 100)
           if (percent === lastPercent) return
           lastPercent = percent
-          toast.loading(`Cropping video… ${percent}%`, { id: cropToast })
+          toast.loading(`Cropping video (${percent}%)`, { id: cropToast })
         },
       })
       if (activeVideoSourceRef.current !== crop.frame.source) {

@@ -93,6 +93,10 @@ account owner before retrying.
 - Payload authorizes the upload and owns metadata, folder assignment, and
   document finalization. The Worker transfers bytes to the Sanity target bound
   by the signed ticket.
+- The admin toast shows the percentage of bytes sent to the Worker. It shows
+  `Saving asset…` while Payload finalizes the document. Use the direct upload
+  endpoint for external transports. Browsers can follow redirects during the
+  transfer, and the admin rejects receipts served from a different URL.
 - REST, Local API, crop processing, and other server-side uploads remain on the
   internal path.
 - Failed or interrupted transfers consume the claimed ticket. Request a new
