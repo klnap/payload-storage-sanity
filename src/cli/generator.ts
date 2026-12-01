@@ -42,6 +42,7 @@ export type GenerateCloudflareProjectOptions = {
   applicationRoot?: string
   name?: string
   directory?: string
+  localSecrets?: boolean
 }
 
 export type GenerateCloudflareProjectResult = {
@@ -529,8 +530,14 @@ export const generateCloudflareProject = async (
         hashes[path] = sha256(content)
         written.push(file)
       }
-      const secrets = await writeLocalSecrets(directory, created)
-      if (secrets) written.push(secrets)
+      if (
+        options.localSecrets !== false &&
+        process.env.SANITY_API_TOKEN === undefined &&
+        process.env.SANITY_UPLOAD_SECRET === undefined
+      ) {
+        const secrets = await writeLocalSecrets(directory, created)
+        if (secrets) written.push(secrets)
+      }
       const manifest: Manifest = {
         schemaVersion: 1,
         name,
@@ -613,19 +620,6 @@ export const generateCloudflareProject = async (
       await writeNew(file, files[path]!, created)
     }
     const written = changed.map((path) => join(directory, path))
-    if (!legacy && (await readFile(join(directory, '.gitignore'), 'utf8')) === GITIGNORE) {
-      // Wrangler ignores .env files when .dev.vars exists.
-      const existingEnv = (await readdir(directory)).some(
-        (name) =>
-          /^\.env(?:\.|$)/.test(name) &&
-          name !== '.env.example' &&
-          !/^\.env\.deploy(?:\.|$)/.test(name)
-      )
-      if (!existingEnv) {
-        const secrets = await writeLocalSecrets(directory, created)
-        if (secrets) written.push(secrets)
-      }
-    }
     if (changed.length) {
       const hashes = { ...previous.files }
       for (const path of changed) hashes[path] = sha256(files[path]!)

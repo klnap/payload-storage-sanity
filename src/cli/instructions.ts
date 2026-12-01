@@ -12,8 +12,8 @@ export function workerReadme(name: string): string {
     'bun install',
     '```',
     '',
-    'Set `SANITY_API_TOKEN` in the ignored `.dev.vars` file to the Worker’s Sanity write token.',
-    'Copy the generated `SANITY_UPLOAD_SECRET` from that file into the private Payload environment.',
+    'If init created `.dev.vars`, fill in the Worker’s `SANITY_API_TOKEN`. Otherwise supply both secrets through Wrangler’s dotenv or process environment.',
+    'Use the same `SANITY_UPLOAD_SECRET` in the private Payload environment.',
     'Run `bun run dev` and set `SANITY_UPLOAD_WORKER_URL=http://127.0.0.1:8787` in Payload.',
     '',
     '## First deployment',
@@ -48,12 +48,14 @@ export function workerReadme(name: string): string {
   ].join('\n')
 }
 
-export function initInstructions(directory: string): string {
+export function initInstructions(directory: string, createdLocalSecrets: boolean): string {
   return [
     '',
     `  cd ${quoteShellArgument(directory)}`,
     '  bun install',
-    '  # Set SANITY_API_TOKEN in the Worker’s local secrets file (.dev.vars on a new scaffold).',
+    createdLocalSecrets
+      ? '  # Set SANITY_API_TOKEN in the generated .dev.vars.'
+      : '  # Supply Worker secrets using .dev.vars, dotenv, or the process environment.',
     '  # Copy SANITY_UPLOAD_SECRET to Payload’s private environment.',
     '  bun run dev',
     '',

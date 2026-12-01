@@ -28,7 +28,7 @@ afterEach(async () => {
   await rm(outside, { recursive: true, force: true })
 })
 
-const run = (options: { name?: string; directory?: string } = {}) =>
+const run = (options: { name?: string; directory?: string; localSecrets?: boolean } = {}) =>
   generateCloudflareProject({ applicationRoot: root, ...options })
 
 const failure = async (promise: Promise<unknown>): Promise<ScaffoldError> => {
@@ -111,6 +111,28 @@ const guardFixture = async () => {
 }
 
 describe('Cloudflare init CLI', () => {
+  test('allows initialization without local secret files', async () => {
+    expect(parseInitArgs(['init', 'cloudflare-worker', '--no-local-secrets'])).toEqual({
+      localSecrets: false,
+    })
+    const { directory } = await run({ localSecrets: false })
+    expect(await lstat(join(directory, '.dev.vars.example'))).toBeDefined()
+    expect(await lstat(join(directory, '.dev.vars')).catch(() => null)).toBeNull()
+    expect((await run()).unchanged).toBe(true)
+  })
+
+  test('respects injected secret settings on a fresh scaffold', async () => {
+    const entry = resolve(import.meta.dir, '../src/cli/index.ts')
+    const result = spawnSync(process.execPath, [entry, 'init', 'cloudflare-worker'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, SANITY_API_TOKEN: 'synthetic-injected-token' },
+    })
+    expect(result.status).toBe(0)
+    expect(result.stdout + result.stderr).not.toContain('synthetic-injected-token')
+    expect(await lstat(join(root, DEFAULT_DIRECTORY, '.dev.vars')).catch(() => null)).toBeNull()
+  })
+
   test('parses the required command and both supported overrides', () => {
     expect(parseInitArgs(['init', 'cloudflare-worker'])).toEqual({})
     expect(
@@ -394,12 +416,12 @@ describe('Cloudflare project initialization', () => {
     expect(await lstat(secretsFile).catch(() => null)).toBeNull()
   })
 
-  test('provisions local secrets for a previous default scaffold without them', async () => {
+  test('does not provision replacement local secrets on repeat initialization', async () => {
     const { directory } = await run()
     const secretsFile = join(directory, '.dev.vars')
     await rm(secretsFile)
-    expect((await run()).written).toEqual([secretsFile])
-    expect(await lstat(secretsFile)).toBeDefined()
+    expect((await run()).unchanged).toBe(true)
+    expect(await lstat(secretsFile).catch(() => null)).toBeNull()
   })
 
   test('reuses a legacy scaffold without replacing its files or deployment scripts', async () => {

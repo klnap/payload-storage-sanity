@@ -26,8 +26,10 @@ name and files, including customized and older scaffolds.
 
 Init creates a gitignored `.dev.vars` in the Worker directory with a random
 `SANITY_UPLOAD_SECRET` and an empty `SANITY_API_TOKEN`. It never overwrites
-existing secrets. For an existing Worker using a custom ignore file or a
-different local secrets file, keep using that setup.
+existing secrets or regenerates them on repeat init. Use
+`init cloudflare-worker --no-local-secrets` for dotenv or an external secret
+source. Init also skips generation when either required Worker secret is
+already present in the process environment.
 
 Set `SANITY_API_TOKEN` to the Worker's Sanity write token. Copy only the
 `SANITY_UPLOAD_SECRET` value to the app's private environment. Both sides

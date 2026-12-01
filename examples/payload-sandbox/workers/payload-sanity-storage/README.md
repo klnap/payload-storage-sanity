@@ -8,8 +8,8 @@ This Worker imports the upload runtime from the published Payload Storage Sanity
 bun install
 ```
 
-Set `SANITY_API_TOKEN` in the ignored `.dev.vars` file to the Worker’s Sanity write token.
-Copy the generated `SANITY_UPLOAD_SECRET` from that file into the private Payload environment.
+If init created `.dev.vars`, fill in the Worker’s `SANITY_API_TOKEN`. Otherwise supply both secrets through Wrangler’s dotenv or process environment.
+Use the same `SANITY_UPLOAD_SECRET` in the private Payload environment.
 Run `bun run dev` and set `SANITY_UPLOAD_WORKER_URL=http://127.0.0.1:8787` in Payload.
 
 ## First deployment
