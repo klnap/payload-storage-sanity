@@ -99,11 +99,14 @@ async function main() {
       cwd: root,
       encoding: 'utf8',
     })
-    if (
-      status.status !== 0 ||
-      !`${status.stdout}\n${status.stderr}`.includes(exception.releaseVersion)
-    )
-      throw new Error('Changesets no longer proposes the authorized release')
+    const statusOutput = `${status.stdout ?? ''}\n${status.stderr ?? ''}`
+    if (status.error) throw status.error
+    if (status.status !== 0)
+      throw new Error(`Changesets status failed (${status.status}): ${statusOutput.slice(0, 2000)}`)
+    if (!statusOutput.includes(exception.releaseVersion))
+      throw new Error(
+        `Changesets no longer proposes the authorized release: ${statusOutput.slice(0, 2000)}`
+      )
   } else if (
     !readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8').includes(`## ${exception.releaseVersion}`)
   ) {
