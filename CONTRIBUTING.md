@@ -14,7 +14,7 @@ bun run check:release
 
 `bun run check` runs formatting, lint, typechecking, Knip, dependency-boundary checks, unit tests, PostgreSQL integration tests, the package build, and distribution checks. `bun run check:release` additionally installs and tests the packed package in every consumer fixture. PostgreSQL integration tests use `PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL`, or start a disposable container when Docker is available. The consumer matrix requires Docker to test its PostgreSQL fixture. Changes in behavior should include regression tests.
 
-UI behavior remains product scope, but UI testing is intentionally excluded by project policy. Do not add or run browser/E2E, visual, snapshot, or component-interaction tests, and do not start an admin fixture solely for UI verification. Test business invariants through unit, integration, security, and public-contract checks instead. UI testing is not a required CI check or release-readiness gate.
+Admin UI testing remains excluded: do not add or run Admin browser/E2E, visual, snapshot, or component-interaction tests, and do not start an Admin fixture solely for UI verification. Explicitly requested frontend-consumer media-delivery and performance acceptance may use the checked-in browser harness after validating its media fixtures. Such laboratory acceptance is separate from Admin UI testing and is not field Web Vitals. Test business invariants through unit, integration, security, and public-contract checks. Browser acceptance is not a required CI check unless a task specifically requests it.
 
 The `happy-dom` and `esbuild` overrides fix security advisories in development dependencies. Both override their parents' version ranges. Remove them when Payload's dependencies use fixed versions.
 

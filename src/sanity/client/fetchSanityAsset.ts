@@ -1,7 +1,7 @@
 import type { SanityClient } from '@sanity/client'
 import type { JsonValue } from '@/core/contracts'
 import type { SanityAsset } from '@/sanity/assets'
-import { parseSanityAsset } from '@/sanity/client'
+import { parseSanityAsset } from './parseSanityImageAsset'
 
 /** Load the canonical image or file asset document, including available metadata. */
 export async function fetchSanityAsset(

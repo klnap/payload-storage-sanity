@@ -1,0 +1,21 @@
+name: payload-storage-sanity
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+    environment:
+      POSTGRES_DB: payload_storage_sanity
+      POSTGRES_USER: payload_storage_sanity
+      POSTGRES_PASSWORD: payload_storage_sanity
+    ports:
+      - "127.0.0.1:${PAYLOAD_SANITY_POSTGRES_PORT:-55440}:5432"
+    volumes:
+      - payload-storage-sanity-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payload_storage_sanity -d payload_storage_sanity"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  payload-storage-sanity-postgres:

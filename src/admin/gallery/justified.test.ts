@@ -27,6 +27,10 @@ test('returns explicit justified row groups without changing tile order', () => 
   expect(rows.flat()).toEqual(justify([1, 1, 1, 0.5], 549.9))
 })
 
+test('keeps the aspect ratio provided for a video wider than the image tile limit', () => {
+  expect(justify([4], 800)).toEqual([{ width: 520, height: 130, marginInlineEnd: 280 }])
+})
+
 test('handles invalid metadata, extreme images, and containers narrower than the gap', () => {
   const ratios = [0, -1, Number.NaN, Infinity, 1e30, 1e-30, 0.5, 2, 7]
 

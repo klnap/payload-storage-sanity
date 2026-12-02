@@ -4,8 +4,8 @@ import { APIError } from 'payload'
 import {
   createMediaReferenceIntegrityBeforeDeleteHook,
   MEDIA_REFERENCED_ERROR_CODE,
-} from '@/features/media/lifecycle/delete'
-import { SANITY_STORAGE_CONTEXT_KEY } from '@/features/media/populate'
+} from '@/payload/lifecycle/delete'
+import { SANITY_STORAGE_CONTEXT_KEY } from '@/payload/populate'
 import { enTestT } from '../../../helpers/enTestT'
 
 function sanitizedConfig(
@@ -134,7 +134,7 @@ describe('createMediaReferenceIntegrityBeforeDeleteHook', () => {
     }
 
     expect(caught?.status).toBe(503)
-    expect(caught?.message).toBe('Could not verify whether this media asset is still referenced.')
+    expect(caught?.message).toBe('Could not verify whether this asset is still referenced.')
     expect(caught?.message).not.toContain('database connection details')
   })
 
@@ -152,7 +152,7 @@ describe('createMediaReferenceIntegrityBeforeDeleteHook', () => {
 
     await expect(hook({ id: 1, req } as Parameters<typeof hook>[0])).rejects.toMatchObject({
       status: 503,
-      message: 'Could not verify whether this media asset is still referenced.',
+      message: 'Could not verify whether this asset is still referenced.',
     })
     expect(findCalls).toBe(0)
   })
@@ -173,7 +173,7 @@ describe('createMediaReferenceIntegrityBeforeDeleteHook', () => {
 
     await expect(hook({ id: 1, req } as Parameters<typeof hook>[0])).rejects.toMatchObject({
       status: 503,
-      message: 'Could not verify whether this media asset is still referenced.',
+      message: 'Could not verify whether this asset is still referenced.',
     })
   })
 

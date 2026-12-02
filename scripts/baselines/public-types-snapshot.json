@@ -1,14 +1,44 @@
 {
   ".": [
     {
+      "name": "Asset",
+      "kind": "type",
+      "declaration": "Asset"
+    },
+    {
+      "name": "AssetOptimizationOptions",
+      "kind": "type",
+      "declaration": "AssetOptimizationOptions"
+    },
+    {
+      "name": "AudioAsset",
+      "kind": "type",
+      "declaration": "AudioAsset"
+    },
+    {
       "name": "createPopulate",
       "kind": "value",
       "declaration": "createPopulate"
     },
     {
+      "name": "FileAsset",
+      "kind": "type",
+      "declaration": "FileAsset"
+    },
+    {
       "name": "fullPopulate",
       "kind": "value",
       "declaration": "fullPopulate"
+    },
+    {
+      "name": "ImageAsset",
+      "kind": "type",
+      "declaration": "ImageAsset"
+    },
+    {
+      "name": "ImageOptimizationOptions",
+      "kind": "type",
+      "declaration": "ImageOptimizationOptions"
     },
     {
       "name": "PopulateFn",
@@ -26,6 +56,11 @@
       "declaration": "PopulateSelect"
     },
     {
+      "name": "PreviewSize",
+      "kind": "type",
+      "declaration": "PreviewSize"
+    },
+    {
       "name": "sanityStorage",
       "kind": "value",
       "declaration": "sanityStorage"
@@ -34,6 +69,11 @@
       "name": "SanityStorageCollectionOptions",
       "kind": "type",
       "declaration": "SanityStorageCollectionOptions"
+    },
+    {
+      "name": "SanityStorageLocalizedField",
+      "kind": "type",
+      "declaration": "SanityStorageLocalizedField"
     },
     {
       "name": "SanityStorageMode",
@@ -54,23 +94,33 @@
       "name": "UploadTransport",
       "kind": "type",
       "declaration": "UploadTransport"
+    },
+    {
+      "name": "VideoAsset",
+      "kind": "type",
+      "declaration": "VideoAsset"
+    },
+    {
+      "name": "VideoOptimizationOptions",
+      "kind": "type",
+      "declaration": "VideoOptimizationOptions"
     }
   ],
   "./admin": [
     {
+      "name": "AssetPreviewFrame",
+      "kind": "value",
+      "declaration": "AssetPreviewFrame"
+    },
+    {
+      "name": "AssetUpload",
+      "kind": "value",
+      "declaration": "AssetUpload"
+    },
+    {
       "name": "GalleryList",
       "kind": "value",
       "declaration": "GalleryList"
-    },
-    {
-      "name": "MediaAssetUpload",
-      "kind": "value",
-      "declaration": "MediaAssetUpload"
-    },
-    {
-      "name": "MediaMetadataInspector",
-      "kind": "value",
-      "declaration": "MediaMetadataInspector"
     },
     {
       "name": "MediaReferences",
@@ -83,14 +133,19 @@
       "declaration": "MediaUploadBusyShield"
     },
     {
-      "name": "MediaUsageInspector",
-      "kind": "value",
-      "declaration": "MediaUsageInspector"
-    },
-    {
       "name": "SanityStorageStyles",
       "kind": "value",
       "declaration": "SanityStorageStyles"
+    },
+    {
+      "name": "SanityUsageAction",
+      "kind": "value",
+      "declaration": "SanityUsageAction"
+    },
+    {
+      "name": "UploadFieldPreview",
+      "kind": "value",
+      "declaration": "UploadFieldPreview"
     }
   ],
   "./client": [
@@ -230,6 +285,31 @@
   ],
   "./consumers": [
     {
+      "name": "Asset",
+      "kind": "type",
+      "declaration": "Asset"
+    },
+    {
+      "name": "AssetImagePresentation",
+      "kind": "type",
+      "declaration": "AssetImagePresentation"
+    },
+    {
+      "name": "AssetPoster",
+      "kind": "type",
+      "declaration": "AssetPoster"
+    },
+    {
+      "name": "AssetText",
+      "kind": "type",
+      "declaration": "AssetText"
+    },
+    {
+      "name": "AudioAsset",
+      "kind": "type",
+      "declaration": "AudioAsset"
+    },
+    {
       "name": "buildSanityImageUrl",
       "kind": "value",
       "declaration": "buildSanityImageUrl"
@@ -245,19 +325,14 @@
       "declaration": "buildSanityVideoUrl"
     },
     {
-      "name": "MediaAsset",
+      "name": "FileAsset",
       "kind": "type",
-      "declaration": "MediaAsset"
+      "declaration": "FileAsset"
     },
     {
-      "name": "MediaPoster",
+      "name": "ImageAsset",
       "kind": "type",
-      "declaration": "MediaPoster"
-    },
-    {
-      "name": "MediaType",
-      "kind": "type",
-      "declaration": "MediaType"
+      "declaration": "ImageAsset"
     },
     {
       "name": "SanityAssetReference",
@@ -275,12 +350,47 @@
       "declaration": "SanityImageAssetPath"
     },
     {
+      "name": "SanityImagePalette",
+      "kind": "type",
+      "declaration": "SanityImagePalette"
+    },
+    {
       "name": "SanityImageSource",
       "kind": "type",
       "declaration": "type SanityImageSource"
+    },
+    {
+      "name": "VideoAsset",
+      "kind": "type",
+      "declaration": "VideoAsset"
     }
   ],
   "./consumers/next": [
+    {
+      "name": "Asset",
+      "kind": "type",
+      "declaration": "Asset"
+    },
+    {
+      "name": "AssetImagePresentation",
+      "kind": "type",
+      "declaration": "AssetImagePresentation"
+    },
+    {
+      "name": "AssetPoster",
+      "kind": "type",
+      "declaration": "AssetPoster"
+    },
+    {
+      "name": "AssetText",
+      "kind": "type",
+      "declaration": "AssetText"
+    },
+    {
+      "name": "AudioAsset",
+      "kind": "type",
+      "declaration": "AudioAsset"
+    },
     {
       "name": "createSanityImage",
       "kind": "value",
@@ -302,19 +412,14 @@
       "declaration": "type CreateSanityImageOptions"
     },
     {
-      "name": "MediaAsset",
+      "name": "FileAsset",
       "kind": "type",
-      "declaration": "MediaAsset"
+      "declaration": "FileAsset"
     },
     {
-      "name": "MediaPoster",
+      "name": "ImageAsset",
       "kind": "type",
-      "declaration": "MediaPoster"
-    },
-    {
-      "name": "MediaType",
-      "kind": "type",
-      "declaration": "MediaType"
+      "declaration": "ImageAsset"
     },
     {
       "name": "SanityImage",
@@ -337,6 +442,21 @@
       "declaration": "sanityImageLoader"
     },
     {
+      "name": "SanityImageOrVideo",
+      "kind": "value",
+      "declaration": "SanityImageOrVideo"
+    },
+    {
+      "name": "SanityImageOrVideoProps",
+      "kind": "type",
+      "declaration": "type SanityImageOrVideoProps"
+    },
+    {
+      "name": "SanityImagePalette",
+      "kind": "type",
+      "declaration": "SanityImagePalette"
+    },
+    {
       "name": "SanityImageProps",
       "kind": "type",
       "declaration": "type SanityImageProps"
@@ -350,6 +470,11 @@
       "name": "SanityVideoProps",
       "kind": "type",
       "declaration": "type SanityVideoProps"
+    },
+    {
+      "name": "VideoAsset",
+      "kind": "type",
+      "declaration": "VideoAsset"
     }
   ],
   "./consumers/next/loader": [

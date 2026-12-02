@@ -3,10 +3,10 @@ import { createServer } from 'node:http'
 import type { SanityClient } from '@sanity/client'
 import { createClient } from '@sanity/client'
 import type { CollectionConfig } from 'payload'
-import { collectTopLevelFieldNames } from '@/features/media/fields'
-import { createSanityAdapter } from '@/features/media/storage-adapter'
+import { collectTopLevelFieldNames } from '@/payload/fields'
+import { createSanityAdapter } from '@/payload/storage'
 import { fakeTransaction } from '../../../helpers/fakeTransaction'
-import { mockPayloadReq } from '../../../helpers/mockPayloadReq'
+import { mockUploadReq } from '../../../helpers/mockPayloadReq'
 
 const collection = { slug: 'media', fields: [] } as CollectionConfig
 
@@ -95,6 +95,7 @@ describe('createSanityAdapter', () => {
       })({ collection })
 
       const result = await adapter.handleUpload({
+        collection,
         data: {},
         file: {
           buffer: Buffer.from('local-test-image'),
@@ -102,7 +103,7 @@ describe('createSanityAdapter', () => {
           mimeType: 'image/jpeg',
           filesize: 16,
         },
-        req: mockPayloadReq(),
+        req: mockUploadReq(),
       } as never)
 
       expect(result.sanity).toMatchObject({ asset: { _id: sampleUpload._id } })
@@ -165,6 +166,7 @@ describe('createSanityAdapter', () => {
 
         await expect(
           adapter.handleUpload({
+            collection,
             data: {},
             file: {
               buffer: Buffer.from('local-test-file'),
@@ -172,7 +174,7 @@ describe('createSanityAdapter', () => {
               mimeType: 'application/pdf',
               filesize: 15,
             },
-            req: mockPayloadReq(),
+            req: mockUploadReq(),
           } as never)
         ).rejects.toBeDefined()
 
@@ -220,6 +222,7 @@ describe('createSanityAdapter', () => {
 
       await expect(
         adapter.handleUpload({
+          collection,
           data: {},
           file: {
             buffer: Buffer.from('local-test-file'),
@@ -227,7 +230,7 @@ describe('createSanityAdapter', () => {
             mimeType: 'application/pdf',
             filesize: 15,
           },
-          req: mockPayloadReq(),
+          req: mockUploadReq(),
         } as never)
       ).rejects.toBeDefined()
 
@@ -259,6 +262,7 @@ describe('createSanityAdapter', () => {
 
     const adapter = createSanityAdapter({ client, ...sanityCreds })({ collection })
     const result = await adapter.handleUpload({
+      collection,
       data: { title: 'keep' },
       file: {
         buffer: Buffer.from('img'),
@@ -266,7 +270,7 @@ describe('createSanityAdapter', () => {
         mimeType: 'image/jpeg',
         filesize: 3,
       },
-      req: mockPayloadReq(),
+      req: mockUploadReq(),
     } as never)
 
     expect(upload).toHaveBeenCalled()
@@ -320,7 +324,7 @@ describe('createSanityAdapter', () => {
     const client = mockClient({ assets: { upload }, fetch: mock(async () => sampleUpload) })
     const adapter = createSanityAdapter({ client, ...sanityCreds })({ collection })
 
-    const req = mockPayloadReq({
+    const req = mockUploadReq({
       transactionID: undefined,
       payload: {
         db: { packageName: '@payloadcms/db-postgres' },
@@ -329,6 +333,7 @@ describe('createSanityAdapter', () => {
     })
     await expect(
       adapter.handleUpload({
+        collection,
         data: {},
         file: {
           buffer: Buffer.from('abc'),
@@ -357,6 +362,7 @@ describe('createSanityAdapter', () => {
       serializeAssetDeletion: true,
     })({ collection })
     await adapter.handleUpload({
+      collection,
       data: {},
       file: {
         buffer: Buffer.from('abc'),
@@ -364,7 +370,7 @@ describe('createSanityAdapter', () => {
         mimeType: 'image/jpeg',
         filesize: 3,
       },
-      req: mockPayloadReq({ transactionID: tx.transactionID, payload: { db: tx.db } as never }),
+      req: mockUploadReq({ transactionID: tx.transactionID, payload: { db: tx.db } as never }),
     } as never)
 
     expect(upload).toHaveBeenCalledTimes(1)
@@ -405,6 +411,7 @@ describe('createSanityAdapter', () => {
 
     const adapter = createSanityAdapter({ client, ...sanityCreds })({ collection })
     const result = await adapter.handleUpload({
+      collection,
       data: { name: 'annual-report' },
       file: {
         buffer: Buffer.from('pdf-binary'),
@@ -412,7 +419,7 @@ describe('createSanityAdapter', () => {
         mimeType: 'application/pdf',
         filesize: 10,
       },
-      req: mockPayloadReq(),
+      req: mockUploadReq(),
     } as never)
 
     expect(upload).toHaveBeenCalled()
@@ -466,6 +473,7 @@ describe('createSanityAdapter', () => {
     })({ collection })
 
     const result = await adapter.handleUpload({
+      collection,
       data: { id: 'existing-media', sanity: { asset: { _id: 'image-old' } } },
       file: {
         buffer: Buffer.from('img'),
@@ -473,7 +481,7 @@ describe('createSanityAdapter', () => {
         mimeType: 'image/jpeg',
         filesize: 3,
       },
-      req: mockPayloadReq(),
+      req: mockUploadReq(),
     } as never)
 
     expect(result.filename).toBe('existing-media')
@@ -485,7 +493,7 @@ describe('createSanityAdapter', () => {
   })
 
   test('registers an uploaded asset before fallible folder assignment', async () => {
-    const req = mockPayloadReq()
+    const req = mockUploadReq()
     const client = mockClient({
       assets: { upload: mock(async () => sampleUpload) },
       mutate: mock(async () => {
@@ -496,7 +504,7 @@ describe('createSanityAdapter', () => {
 
     await expect(
       adapter.handleUpload({
-        collection: undefined,
+        collection,
         data: {},
         file: {
           buffer: Buffer.from('img'),

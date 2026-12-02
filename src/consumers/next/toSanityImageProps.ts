@@ -4,7 +4,7 @@ import {
   resolvePlaceholderBlurDataUrl,
 } from '@/consumers/image'
 import { focalObjectPosition } from '@/consumers/image/focalObjectPosition'
-import { resolveRenderableMediaAsset } from '@/consumers/image/resolveRenderableMediaAsset'
+import { resolveRenderableAsset } from '@/consumers/image/resolveRenderableAsset'
 import { rewriteToCdnOrigin } from '@/sanity/cdn'
 
 export type ToSanityImagePropsOptions = ResolveAssetAltOptions & {
@@ -19,7 +19,7 @@ export type ToSanityImagePropsOptions = ResolveAssetAltOptions & {
 export type ToSanityImagePropsResult = NonNullable<ReturnType<typeof toSanityImageProps>>
 
 export function toSanityImageProps(value: unknown, opts: ToSanityImagePropsOptions = {}) {
-  const asset = resolveRenderableMediaAsset(value, opts.cdnBaseUrl)
+  const asset = resolveRenderableAsset(value, opts.cdnBaseUrl)
   if (!asset) return null
 
   const alt = resolveAssetAlt(asset, opts)

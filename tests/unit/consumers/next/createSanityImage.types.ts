@@ -1,4 +1,4 @@
-import type { MediaAsset } from '@/consumers/assets'
+import type { Asset } from '@/consumers/assets'
 import { createSanityImage, type SanityImageProps } from '@/consumers/next'
 
 type HeroAsset = {
@@ -21,7 +21,7 @@ const hero: HeroAsset = {
   metadata: { width: 1200, height: 800 },
 }
 
-// Custom asset accepted without casting to MediaAsset.
+// Custom asset accepted without casting to Asset.
 const _heroProps: SanityImageProps<HeroAsset> = {
   asset: hero,
   assetMapping: {
@@ -36,7 +36,14 @@ const _DefaultSanityImage = createSanityImage({
   fallback: null,
 })
 
-const defaultAsset: MediaAsset = {
+const defaultAsset: Asset = {
+  caption: null,
+  credit: null,
+  filename: null,
+  filesize: null,
+  mimeType: null,
+  title: null,
+  poster: null,
   id: 1,
   url: 'https://cdn.sanity.io/images/demo/production/default.jpg',
   focalX: 50,

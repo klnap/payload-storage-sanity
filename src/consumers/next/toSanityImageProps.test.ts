@@ -2,9 +2,20 @@ import { describe, expect, test } from 'bun:test'
 
 import { toSanityImageProps } from '@/consumers/next/toSanityImageProps'
 
+const assetFields = {
+  caption: null,
+  credit: null,
+  filename: null,
+  filesize: null,
+  mimeType: 'image/jpeg',
+  poster: null,
+  title: null,
+}
+
 describe('toSanityImageProps', () => {
-  test('maps alt from MediaAsset without locale opts', () => {
+  test('maps alt from Asset without locale opts', () => {
     const props = toSanityImageProps({
+      ...assetFields,
       id: 1,
       url: 'https://cdn.sanity.io/images/demo/production/img.jpg',
       alt: 'Hero',
@@ -22,6 +33,7 @@ describe('toSanityImageProps', () => {
   test('explicit alt="" override marks the image decorative and beats the asset description', () => {
     const props = toSanityImageProps(
       {
+        ...assetFields,
         id: 1,
         url: 'https://cdn.sanity.io/images/demo/production/img.jpg',
         alt: 'Hero',
@@ -39,6 +51,7 @@ describe('toSanityImageProps', () => {
   test('explicitly empty asset alt stays empty and is not replaced by fallbackAlt', () => {
     const props = toSanityImageProps(
       {
+        ...assetFields,
         id: 1,
         url: 'https://cdn.sanity.io/images/demo/production/img.jpg',
         alt: '',
@@ -56,6 +69,7 @@ describe('toSanityImageProps', () => {
   test('missing alt uses fallbackAlt', () => {
     const props = toSanityImageProps(
       {
+        ...assetFields,
         id: 1,
         url: 'https://cdn.sanity.io/images/demo/production/img.jpg',
         alt: null,
@@ -72,6 +86,7 @@ describe('toSanityImageProps', () => {
 
   test('uses blur placeholder fallback when lqip is missing but url is present', () => {
     const props = toSanityImageProps({
+      ...assetFields,
       id: 1,
       url: 'https://cdn.sanity.io/images/demo/production/hero.jpg',
       alt: null,
@@ -88,6 +103,7 @@ describe('toSanityImageProps', () => {
   test('keeps empty placeholder when fallback disabled', () => {
     const props = toSanityImageProps(
       {
+        ...assetFields,
         id: 1,
         url: 'https://cdn.sanity.io/images/demo/production/hero.jpg',
         alt: null,
@@ -110,6 +126,7 @@ describe('toSanityImageProps', () => {
     ]) {
       expect(
         toSanityImageProps({
+          ...assetFields,
           id: 1,
           url,
           alt: 'File',
@@ -127,6 +144,7 @@ describe('toSanityImageProps', () => {
     ).toBeNull()
     expect(
       toSanityImageProps({
+        ...assetFields,
         id: 1,
         url: 'https://cdn.sanity.io/images/demo/photo.jpg',
         alt: null,
@@ -139,6 +157,7 @@ describe('toSanityImageProps', () => {
   test('uses the configured CDN origin as the rendered src', () => {
     const props = toSanityImageProps(
       {
+        ...assetFields,
         id: 1,
         url: 'https://cdn.sanity.io/images/demo/production/img.jpg',
         alt: 'Hero',

@@ -118,7 +118,7 @@ try {
 
     await assert.rejects(
       payload.delete({ collection: 'media', id: firstMedia.id }),
-      /Could not verify whether this media asset is still referenced/
+      /Could not verify whether this asset is still referenced/
     )
     const retainedMedia = (await payload.findByID({
       collection: 'media',

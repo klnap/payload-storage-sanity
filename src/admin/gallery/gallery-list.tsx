@@ -15,21 +15,14 @@ import {
 import type { ListViewClientProps } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { tv } from 'tailwind-variants/lite'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { SanityUsageToolbarSlot } from '../usage/SanityUsageToolbarSlot'
+import { useMediaTranslation } from '../useMediaTranslation'
+import { presentMedia } from './asset'
+import { type GalleryLayout, MediaCard } from './asset-card'
 import { GalleryControls, type GalleryView, isGalleryView } from './gallery-controls'
-import { justifyRows, type TileSize } from './justified'
-import { presentMedia } from './media'
-import { type GalleryLayout, MediaCard } from './media-card'
-
-const results = tv({
-  base: 'kmg:m-0 kmg:w-full kmg:list-none kmg:p-0',
-  variants: {
-    layout: {
-      justified: 'kmg:flex kmg:flex-col kmg:gap-[4px]',
-      grid: 'kmg:grid kmg:grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] kmg:gap-[4px]',
-    },
-  },
-})
+import { justifiedRatio, justifyRows, type TileSize } from './justified'
+import { MediaTypeFilter } from './media-type-filter'
 
 // Payload 3.93 hides the list's beforeActions slot at its small breakpoint.
 const smallToolbar = () => window.matchMedia('(max-width: 768px)')
@@ -37,6 +30,24 @@ function subscribeToToolbarSize(update: () => void) {
   const query = smallToolbar()
   query.addEventListener('change', update)
   return () => query.removeEventListener('change', update)
+}
+
+function hoverPreviewAvailable() {
+  return (
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+function subscribeToHoverPreview(update: () => void) {
+  const pointer = window.matchMedia('(hover: hover) and (pointer: fine)')
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  pointer.addEventListener('change', update)
+  motion.addEventListener('change', update)
+  return () => {
+    pointer.removeEventListener('change', update)
+    motion.removeEventListener('change', update)
+  }
 }
 
 export function isGalleryQueryReady(
@@ -53,6 +64,7 @@ function useGalleryView(collectionSlug: string, enabled: boolean) {
   const scope = user ? `${user.collection}:${user.id}:${key}` : key
   const [choice, setChoice] = useState<{ scope: string; view: GalleryView }>()
   const local = useRef<typeof choice>(undefined)
+  const mt = useMediaTranslation()
   const saving = useRef(Promise.resolve())
   const authenticated = Boolean(user)
 
@@ -85,12 +97,15 @@ function useGalleryView(collectionSlug: string, enabled: boolean) {
       saving.current = saving.current
         .then(() => setPreference(key, view))
         .catch(() => {
-          toast.error('Could not save the media layout preference.')
+          toast.error(mt(K.gallerySaveLayoutFailed))
         })
     }
   }
 
-  return { view: choice?.scope === scope ? choice.view : 'justified', changeView } as const
+  return {
+    view: choice?.scope === scope ? choice.view : 'justified',
+    changeView,
+  } as const
 }
 
 function GalleryResults({
@@ -102,6 +117,7 @@ function GalleryResults({
   layout: GalleryLayout
   cdnBaseUrl?: string
 }) {
+  const mt = useMediaTranslation()
   const { data, collectionSlug: querySlug } = useListQuery()
   const { config } = useConfig()
   const { code } = useLocale()
@@ -110,15 +126,21 @@ function GalleryResults({
   const { selected, setSelection } = useSelection()
   const canSelectMany = enableRowSelections && (!isInDrawer || Boolean(onBulkSelect))
   const docs = data?.docs
+  // Use dimensions from already loaded previews when stored dimensions are missing or inaccurate.
+  const [previewRatios, setPreviewRatios] = useState<ReadonlyMap<string, number>>(() => new Map())
   const items = useMemo(
     () =>
       (docs ?? []).flatMap((doc) => {
         const { id } = doc
-        return typeof id === 'string' || typeof id === 'number'
-          ? [{ id, doc, media: presentMedia(doc, code, cdnBaseUrl) }]
-          : []
+        if (typeof id !== 'string' && typeof id !== 'number') return []
+        const media = presentMedia(doc, code, cdnBaseUrl, mt)
+        const ratio =
+          (media.videoUrl ? previewRatios.get(media.videoUrl) : undefined) ??
+          (media.poster ? previewRatios.get(media.poster) : undefined) ??
+          media.ratio
+        return [{ id, doc, media: { ...media, ratio } }]
       }),
-    [docs, code, cdnBaseUrl]
+    [docs, code, cdnBaseUrl, mt, previewRatios]
   )
 
   const resultsRef = useRef<HTMLUListElement>(null)
@@ -152,7 +174,9 @@ function GalleryResults({
     () =>
       layout === 'justified'
         ? justifyRows(
-            items.map(({ media }) => media.ratio),
+            items.map(({ media }) =>
+              media.kind === 'video' ? media.ratio : justifiedRatio(media.ratio)
+            ),
             width
           )
         : [],
@@ -162,6 +186,11 @@ function GalleryResults({
     let next = 0
     return rows.map((row) => row.map((size) => ({ item: items[next++], size })))
   }, [items, rows])
+  const hoverPreviewAllowed = useSyncExternalStore(
+    subscribeToHoverPreview,
+    hoverPreviewAvailable,
+    () => false
+  )
   const [activePreviewId, setActivePreviewId] = useState<string>()
   const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const previousLayout = useRef(layout)
@@ -177,7 +206,7 @@ function GalleryResults({
 
   if (!data || !isGalleryQueryReady(querySlug, collectionSlug))
     return (
-      <div aria-label='Loading media' role='status'>
+      <div aria-label={mt(K.galleryLoading)} role='status'>
         <Spinner loadingText={null} size='lg' />
       </div>
     )
@@ -210,7 +239,7 @@ function GalleryResults({
             : undefined
         }
         onPreviewEnter={
-          media.kind === 'video' && media.videoUrl
+          hoverPreviewAllowed && media.kind === 'video' && media.videoUrl
             ? () => {
                 clearTimeout(previewTimer.current)
                 previewTimer.current = setTimeout(() => setActivePreviewId(String(id)), 350)
@@ -222,7 +251,17 @@ function GalleryResults({
           previewTimer.current = undefined
           setActivePreviewId(undefined)
         }}
-        previewing={activePreviewId === String(id)}
+        onVideoRatio={
+          media.kind === 'video'
+            ? (source, ratio) => {
+                if (!Number.isFinite(ratio) || ratio <= 0 || ratio === media.ratio) return
+                setPreviewRatios((previous) =>
+                  previous.get(source) === ratio ? previous : new Map(previous).set(source, ratio)
+                )
+              }
+            : undefined
+        }
+        previewing={hoverPreviewAllowed && activePreviewId === String(id)}
         selection={
           canSelectMany
             ? {
@@ -238,14 +277,15 @@ function GalleryResults({
   }
 
   return (
-    <ul aria-label='Media results' className={results({ layout })} ref={resultsRef}>
+    <ul
+      aria-label={mt(K.galleryResults)}
+      className={`pss-gallery-results${layout === 'grid' ? ' pss-gallery-results--grid' : ' pss-gallery-results--justified'}`}
+      ref={resultsRef}
+    >
       {layout === 'justified'
         ? rowItems.map((row, index) => (
-            <li className='kmg:m-0 kmg:list-none kmg:p-0' key={index} role='none'>
-              <ul
-                className='kmg:m-0 kmg:flex kmg:w-full kmg:min-w-0 kmg:flex-nowrap kmg:items-start kmg:gap-[4px] kmg:list-none kmg:p-0'
-                role='none'
-              >
+            <li className='pss-gallery-results__row' key={index} role='none'>
+              <ul className='pss-gallery-results__row-items' role='none'>
                 {row.map(({ item, size }) => renderCard(item, size))}
               </ul>
             </li>
@@ -256,14 +296,21 @@ function GalleryResults({
 }
 
 export function GalleryList({
+  gallery = true,
   hasCustomDocumentLinks,
   cdnBaseUrl,
+  mongo,
   ...props
-}: ListViewClientProps & { hasCustomDocumentLinks?: boolean; cdnBaseUrl?: string }) {
+}: ListViewClientProps & {
+  gallery?: boolean
+  hasCustomDocumentLinks?: boolean
+  cdnBaseUrl?: string
+  mongo?: boolean
+}) {
   const { isGroupingBy } = useListQuery()
   const { isInDrawer } = useListDrawerContext()
   const enabled =
-    props.viewType === 'list' && !isGroupingBy && (!hasCustomDocumentLinks || isInDrawer)
+    gallery && props.viewType === 'list' && !isGroupingBy && (!hasCustomDocumentLinks || isInDrawer)
   const { view, changeView } = useGalleryView(props.collectionSlug, enabled)
   const mobile = useSyncExternalStore(
     subscribeToToolbarSize,
@@ -271,8 +318,13 @@ export function GalleryList({
     () => false
   )
 
+  const beforeActions =
+    props.viewType === 'list' && !isInDrawer
+      ? [...(props.beforeActions ?? []), <SanityUsageToolbarSlot key='sanity-usage' />]
+      : props.beforeActions
+
   if (!enabled) {
-    return <DefaultListView {...props} />
+    return <DefaultListView {...props} beforeActions={beforeActions} />
   }
 
   return (
@@ -280,21 +332,23 @@ export function GalleryList({
       {...props}
       beforeActions={
         mobile
-          ? props.beforeActions
+          ? beforeActions
           : [
-              ...(props.beforeActions ?? []),
+              ...(beforeActions ?? []),
               <GalleryControls
                 key='media-views'
                 mobile={false}
                 onChange={changeView}
                 view={view}
               />,
+              <MediaTypeFilter key='media-type' mongo={mongo} />,
             ]
       }
       listMenuItems={
         mobile
           ? [
               ...(props.listMenuItems ?? []),
+              <MediaTypeFilter key='media-type' mongo={mongo} />,
               <GalleryControls key='media-views' mobile onChange={changeView} view={view} />,
             ]
           : props.listMenuItems

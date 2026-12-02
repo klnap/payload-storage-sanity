@@ -1,7 +1,8 @@
 # Media platform architecture
 
-Status: implementation specification for the media-platform initiative. The
-implementation tracker records shipped, verified, blocked, and pending work.
+Historical design specification for the media-platform initiative. For current
+integration behavior, see [storage operations](../operations.md)
+and [frontend media](../frontend.md).
 
 ## Implementation order
 
@@ -51,24 +52,61 @@ These UI items remain in scope for phase 10, not removed from the initiative.
 - Automatically reorganizing existing assets or changing their project,
   dataset, URL, or identity.
 
-## Current architecture baseline
+## Asset module layout
 
-Verified on `main` at `65f1ca6` (`v0.3.4`, after PR #46 and PRs #22, #25–#44; release PR #45 proposes `0.4.0` and remains unmerged):
+- `src/assets` contains the asset document shape, delivery and projection rules,
+  sync status, and the decision about whether an edit requires new bytes.
+  These modules can run without Payload. Collection slugs supply routing and
+  storage context independently of the `Asset` type.
+- `src/payload` selects and configures upload collections. It owns fields, hooks,
+  access, endpoints, storage integration, transactions, and the orchestration of
+  upload, reference protection, and reconciliation.
+- `src/sanity` handles the provider client, asset metadata, folders, and CDN access.
+  `src/transports` contains the external upload protocol and Cloudflare Worker.
+- `src/admin` and `src/consumers` own their respective public interfaces. Panel
+  code uses the same edit and projection rules as the Payload integration.
+
+The dependency matrix checks cross-module imports, including re-exports. Asset
+rules and transport implementations cannot import Payload runtime packages.
+
+Poster endpoints parse requests and delegate writes to `src/payload/posters`.
+The document save and direct upload paths reuse the same Sanity image upload
+and validation. All paths share poster persistence and source validation.
+External finalization commits the update and the replay record together.
+
+Local video poster drafts carry the full content checksum and byte count.
+The browser hashes the video in chunks. The Payload adapter verifies its
+actual input and reuses a matching Sanity file after a failed save when the
+provider confirms its checksum, size, MIME type and name. While the editor
+stays open, a crop keeps its prepared file for retry and the external
+transport can resend an unexpired receipt for that same file.
+
+The admin upload entry delegates to `upload/preview` for preview and metadata,
+`upload/editor` for interactive editing, and `upload/save` for preparing files
+and the native Payload form submission.
+
+## Architecture baseline
+
+The behavior below was verified on `main` at `65f1ca6` (`v0.3.4`, after PR #46
+and PRs #22–#44). Source links point to the current module layout.
 
 - `sanityStorage()` selects Payload upload collections, composes Payload's
   cloud-storage plugin, constructs the Sanity adapter, and installs media
-  lifecycle hooks (`src/plugin.ts`, `src/apply-sanity-media-collection.ts`).
+  lifecycle hooks (`src/payload/plugin.ts`, `src/payload/collection/index.ts`).
 - The adapter uploads images through Sanity's image pipeline and all other
   uploads through its file pipeline. It hydrates asset metadata, assigns an
   optional collection folder, maps the asset to the Payload document, and
-  reports sync state (`src/features/media/storage-adapter/createAdapter.ts`).
+  reports sync state (`src/payload/storage/createAdapter.ts`).
 - The default logical hierarchy is rooted at `Payload/`. Folder paths use
   `media.folder` records and weak asset references. `createIfNotExists` and
   `setIfMissing` preserve existing folder identity and do not move shared,
   deduplicated assets (`src/sanity/folders/assignSanityAssetFolder.ts`).
-- Payload owns the media document. Replacing or deleting it does not delete
-  the Sanity asset. Payload crop processing uploads cropped bytes as a new
-  asset; focal-only edits update Payload metadata without re-uploading.
+- Payload owns the upload document. Replacement, crop, deletion, and poster
+  changes queue safe Sanity cleanup in the Payload transaction; the asset
+  mutation runs only after commit and only after Payload/Sanity reference
+  checks. Enhanced-editor image cropping prepares a physically cropped browser
+  File for the normal Payload upload lifecycle; focal-only edits update Payload
+  metadata without re-uploading.
 - The package provides justified, grid, and native list views, image/file
   previews, access-filtered references, deletion protection, normalization,
   and Next.js image and native video consumers.
@@ -95,6 +133,53 @@ paths remain unchanged.
 
 ## Target architecture
 
+### Browser media processing
+
+Physical image and video crops are prepared in the browser before the normal
+Payload upload lifecycle. Image processing uses `createImageBitmap` and Canvas
+for JPEG, PNG, and WebP within bounded file and decoded-pixel limits. Video
+processing is dynamically isolated in a dedicated Mediabunny/WebCodecs worker.
+Apply Changes prepares physical crops. Save prepares new and replacement video uploads using the
+default 1920 × 1080 bounds and adaptive bitrate in full mode, or the policy configured by the developer. Explicit opt-out
+keeps ordinary upload bytes. Preparation leaves existing documents alone during poster, focal-point
+and metadata edits. See [storage operations](../operations.md).
+
+Save also prepares newly selected JPEG, PNG and WebP images within the default 4096-pixel long edge
+when their dimensions require it. The image worker shares the browser crop renderer, validates the
+metadata before decoding, and combines a newly selected image's crop and resize in one encode.
+Playground and production use the same defaults from the plugin configuration resolver. The admin
+passes the resulting file through the normal upload and finalization lifecycle for every transport.
+[Image metadata and resource limits](../operations.md)
+
+The worker supports local files and trusted Sanity CDN URLs through range reads, subject
+to CORS, browser codec support, and the documented source/duration/output
+limits. Video crop stages the transformed video and a poster cropped from the
+same confirmed frame, and remaps the shared root focal point before normal
+Payload save/finalization.
+
+This removes the plugin's Sharp deployment dependency, but does not remove
+Sharp from a host application that uses it for its own processing. Native
+Payload API crop/resize requests remain supported when the host configures Sharp. Without Sharp,
+API crop of an existing image uses the Sanity CDN and the existing upload adapter in a Payload
+PostgreSQL transaction. Bounded retrieval and re-upload let Payload validate the resulting bytes and
+reuse its upload hooks. The documented Sanity Assets `/from-url` endpoint is not required. Unsupported
+byte transformations are rejected. Sharp-specific collection upload options
+also fail early when Sharp is not configured. Poster selection and focal edits on existing media
+use their existing paths, as do source uploads when automatic preparation is disabled.
+
+The worker writes Fast Start MP4 into bounded pages up to 100 MB in browser memory,
+limits source frames to approximately 4K resolution, and refuses local source
+files above 1 GiB or duration above 30 minutes. This is not a promise that every
+browser can process those maxima; device and host limits can be lower. Existing
+remote video processing requires successful cross-origin range requests.
+
+The packed plugin was exercised without host Sharp in Next.js 16.4.5, OpenNext Cloudflare
+1.20.19, and Wrangler 4.168.0. The local Worker used Payload 3.94.1 with PostgreSQL via a local
+Hyperdrive binding and a simulated Sanity API and CDN. The fixture covers initialization,
+authenticated upload and finalization, crop, replacement, metadata updates, poster association,
+and reference protection. Hosted Cloudflare behavior, Hyperdrive pooling, and live Sanity
+behavior were not exercised.
+
 Keep one package and preserve the existing ownership boundary:
 
 ```text
@@ -113,12 +198,11 @@ the internal server-side path unless separately verified. No transport error
 falls back silently.
 
 The optional Sanity deletion webhook can remove Payload rows after confirming an
-asset is absent under a content-hash advisory lock. Internal uploads share that
-lock when this policy is active. Direct HTTP transports finish the remote upload
-before Payload finalization and therefore cannot be fenced by that transaction;
-configuration rejects `upload.transport` together with an active webhook and
-`sync.onDeleted: 'delete'`. External transports remain compatible with the
-default `mark` policy.
+asset is absent under a content-hash advisory lock. This Sanity-to-Payload sync
+policy is distinct from default Payload-to-Sanity cleanup. Internal and external
+transport finalization share asset hash locks; external transfers are rechecked
+after acquiring their Payload transaction lock. Configuration still rejects
+`upload.transport` together with an active webhook and `sync.onDeleted: 'delete'`.
 
 Payload 3.94.1 exposes adapter `clientUploads` and signed receipts. Its cloud
 storage `afterChange` hook deliberately skips `handleUpload` when a file has
@@ -176,15 +260,16 @@ focal point, editorial metadata, and normal Payload references. The poster is
 not a second media document. Missing or unsupported metadata is represented as
 unavailable, not fabricated.
 
-The plugin persists category and available dimensions/duration in its hidden
-Payload `mediaMetadata` group. Sanity file assets may omit technical metadata;
-their MIME type does not establish browser playback support.
+Payload's native MIME type and dimensions remain the source of truth. Sanity file assets
+may omit technical metadata, and the MIME type alone does not establish browser playback
+support. Asset classification and duration are not stored in a second Payload group.
 
-The same group stores the active poster's Sanity image asset and source-video
-timestamp in seconds. Existing root `focalX` and `focalY` remain the shared
-normalized focal point for the video and poster.
+The active poster has its own Sanity image snapshot and frame timestamp under `poster`.
+Existing root `focalX` and `focalY` remain the shared normalized focal point for the
+video and poster. The timestamp is for the editor and is omitted from the normalized
+frontend representation.
 
-`MediaAsset` is the one normalized consumer representation. It supports all
+`Asset` is the one normalized consumer representation. It supports all
 categories and optional video poster data. Image consumers validate image
 capability internally before applying transformations. Native video consumers
 use Sanity delivery and the same focal point as the poster.
@@ -213,9 +298,9 @@ import { cloudflareTransport } from '@klnap/payload-storage-sanity/cloudflare-tr
 import { sanityStorage } from '@klnap/payload-storage-sanity'
 
 sanityStorage({
-  projectId,
-  dataset,
-  token,
+  projectId: process.env.SANITY_PROJECT_ID!,
+  dataset: process.env.SANITY_DATASET!,
+  token: process.env.SANITY_API_TOKEN!,
   upload: {
     transport: cloudflareTransport({
       workerUrl: process.env.SANITY_UPLOAD_WORKER_URL!,
@@ -360,11 +445,13 @@ verified in `sanity-plugin-media@6.6.6`'s
 Never tag or hide an ordinary or shared asset merely because it is reused as a
 poster.
 
-Only obsolete plugin-generated posters are candidates for cleanup. Ordinary
-assets are retained. Delete only when exclusive technical ownership, absence
-of Payload draft/version/external references, and race safety are established.
-If cross-system fencing cannot establish those facts, retain the poster and
-report cleanup as unverified; never trade data integrity for cleanup.
+Obsolete posters follow the same cleanup checks as other Sanity assets. The
+configured dataset must be dedicated to assets managed by the plugin because
+Sanity deduplicates content and an upload response is not proof of exclusive
+ownership. Payload current rows, drafts, versions, and Sanity document
+references are checked. External URLs are not discoverable; set
+`deleteSanityAssets: false` for shared datasets or uncertain ownership. Cleanup
+requires PostgreSQL transactions and retains assets whenever its checks fail.
 
 ### Drafts, versions, references, and crop
 
@@ -375,7 +462,7 @@ operation. Existing reference-scan coverage remains explicitly bounded to
 documented Payload structures.
 
 Physical crop remains distinct from Sanity crop metadata: the active Payload
-record points to a new asset containing cropped pixels. The original asset and
+record points to a new asset containing cropped pixels. The previously stored asset and
 old URL remain; this is not secure redaction or URL revocation. Focal-only
 changes remain metadata-only.
 
@@ -400,7 +487,7 @@ Payload and Sanity do not share a transaction. Distinguish:
 1. transfer not started;
 2. transfer failed or outcome unknown;
 3. Sanity asset uploaded but Payload document not persisted;
-4. Payload document persisted but optional poster cleanup failed.
+4. Payload document persisted but queued Sanity cleanup failed.
 
 Retries must be idempotent for the same authorized operation. A failed
 finalization must not silently initiate a second transfer. A cleanup failure
@@ -417,7 +504,7 @@ Ordinary Sanity assets are never generic rollback targets.
 - Export the transport contract for third-party implementations. Keep the
   Worker runtime on `./cloudflare`, its Payload-side factory on
   `./cloudflare-transport`, and the frontend consumer boundary framework-safe.
-- Keep `MediaAsset` canonical. Add native video consumption without requiring
+- Keep `Asset` canonical. Add native video consumption without requiring
   a paid player or processing service.
 - Do not add public guards or configuration switches that duplicate internal
   validation and invariants.
@@ -463,8 +550,9 @@ The tracker is authoritative for status and evidence. Completion requires:
 - Video posters are captured from the confirmed frame, stay within the video
   document, share focal coordinates, and are not independently selectable.
 - Technical posters stay out of Payload selection surfaces; optional Sanity
-  tag exclusion filters only proven-exclusive posters. Cleanup deletes only
-  proven-exclusive obsolete posters; uncertain cases retain assets.
+  tag exclusion filters only proven-exclusive posters. Obsolete owned assets
+  now use the transactional cleanup outbox and are deleted only after current,
+  historical, Payload-content, and Sanity references are checked.
 - Admin UI features are implemented in source. UI rendering, visual behavior,
   layout, themes, and interactions are intentionally not tested by project
   policy and are not release-readiness blockers.
@@ -482,7 +570,7 @@ The tracker is authoritative for status and evidence. Completion requires:
 | Keep Payload as the only media-document authority. | Create plugin-owned video/poster documents. | Avoids duplicate editorial/access/version models; verify one Payload document per video and native relationship behavior. |
 | Keep Sanity as byte storage and CDN; Cloudflare only transfers bytes. | Store in R2/Stream or serve through Worker. | Meets product boundary without a second mandatory storage/CDN; verify resulting asset ID and URL remain Sanity-owned. |
 | Use one category classifier and separate capabilities/roles. | Infer category independently in each UI and transport. | Prevents inconsistent file behavior; table-driven tests must cover supported, ambiguous, and unknown formats. |
-| Keep poster inside video media representation and retain uncertain assets. | Ordinary image document or eager cleanup after replacement. | Avoids selectable orphan posters and unsafe deletion; test drafts, versions, deduplication, shared references, and concurrent replacement. |
+| Keep poster inside video media representation and clean up only verified, unreferenced assets after commit. | Ordinary image document or eager cleanup during the Payload transaction. | Avoids selectable orphan posters and unsafe deletion; verify drafts, versions, deduplication, shared references, retries, and concurrent replacement. |
 | Reuse Payload's supported `clientUploads` hook, a private Payload session/claim collection, and a shared finalization transaction. | Proxy large browser bodies through Payload/Vercel, assume `handleUpload` runs for client uploads, or use an in-memory replay cache. | The installed Payload 3.94.1 hook skips `handleUpload` for `clientUploadContext`; its DB API exposes transactions and unique fields. Verify atomic claims, rollback, idempotent retries, Worker streaming, and packed clients. |
 | Keep the package single and split only runtime entry points. | Separate packages or broad root exports. | Preserves product coherence and Worker/framework boundaries; verify package export map and packed runtime dependency graphs. |
 | Preserve existing assets and exact explicit string folders. | Backfill or move assets when defaults change. | Prevents silent data mutation; verify no existing asset patch occurs during configuration changes. |

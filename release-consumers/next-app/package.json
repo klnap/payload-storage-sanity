@@ -5,18 +5,22 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "next build",
+    "start": "next start",
     "smoke": "bun run smoke.ts"
   },
   "dependencies": {
     "@klnap/payload-storage-sanity": "file:__PSS_TARBALL__",
     "@sanity/client": "^7.12.0",
     "next": "16.4.5",
+    "next-video": "2.8.3",
+    "player.style": "0.3.5",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "playwright": "1.65.2",
     "typescript": "5.7.3"
   }
 }

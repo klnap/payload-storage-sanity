@@ -1,21 +1,18 @@
-export {
-  imageMimeFromExtension,
-  isImageFileType,
-} from './imageMime'
-export { classifyMedia } from './mediaClassification'
-export type { MediaClassification, MediaRole, MediaType } from './mediaClassification'
+export { isSanitySyncEnabled } from './isSanitySyncEnabled'
+export type { MediaClassification, MediaRole, MediaType } from './uploadClassification'
+export { classifyMedia } from './uploadClassification'
 export {
   resolveSanityMediaFolder,
-  validateSanityMediaFolderOption,
   type SanityMediaFolderKey,
   type SanityMediaFolderOption,
   type SanityMediaFolders,
-} from './mediaFolders'
-export { isSanitySyncEnabled } from './isSanitySyncEnabled'
+  validateSanityMediaFolderOption,
+} from './assetFolders'
 export type {
   SanityStorageAdminOptions,
   SanityStorageAltOptions,
   SanityStorageCollectionOptions,
+  SanityStorageLocalizedField,
   SanityStoragePluginOptions,
   SanityStoragePopulateConfig,
   SanityStorageSyncConfig,

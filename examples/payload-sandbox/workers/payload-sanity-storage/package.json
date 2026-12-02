@@ -1,0 +1,17 @@
+{
+  "name": "payload-sanity-storage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --var ALLOW_LOCAL_HTTP:true",
+    "deploy": "payload-storage-sanity deploy cloudflare",
+    "deploy:staging": "payload-storage-sanity deploy cloudflare --env staging",
+    "deploy:production": "payload-storage-sanity deploy cloudflare --env production"
+  },
+  "dependencies": {
+    "@klnap/payload-storage-sanity": "workspace:*"
+  },
+  "devDependencies": {
+    "wrangler": "4.168.0"
+  }
+}

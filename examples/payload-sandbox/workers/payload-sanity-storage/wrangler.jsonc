@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "payload-sanity-storage",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "secrets": {
+    "required": ["SANITY_API_TOKEN", "SANITY_UPLOAD_SECRET"]
+  },
+  "env": {
+    "staging": {
+      "secrets": {
+        "required": ["SANITY_API_TOKEN", "SANITY_UPLOAD_SECRET"]
+      }
+    },
+    "production": {
+      "secrets": {
+        "required": ["SANITY_API_TOKEN", "SANITY_UPLOAD_SECRET"]
+      }
+    }
+  }
+}

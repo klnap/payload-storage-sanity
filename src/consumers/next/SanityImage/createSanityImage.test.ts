@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { MediaAsset } from '@/consumers/assets'
+import type { Asset } from '@/consumers/assets'
 import { resolveSanityImagePopulatedAsset } from '@/consumers/image'
 import type { SanityImageAssetMapping } from '@/consumers/image/resolveMappedPopulateAsset'
 import { toSanityImageProps } from '@/consumers/next/toSanityImageProps'
@@ -26,7 +26,14 @@ function resolveWithFactoryDefaults<TAsset extends object>(
 }
 
 describe('createSanityImage assetMapping defaults', () => {
-  const target: MediaAsset = {
+  const target: Asset = {
+    caption: null,
+    credit: null,
+    filename: null,
+    filesize: null,
+    mimeType: null,
+    title: null,
+    poster: null,
     id: '1',
     url: 'https://cdn.sanity.io/images/demo/production/hero.jpg',
     alt: 'Caption',
@@ -44,7 +51,7 @@ describe('createSanityImage assetMapping defaults', () => {
   }
 
   test('no factory mapping preserves pass-through behavior', () => {
-    const asset: MediaAsset = { ...target }
+    const asset: Asset = { ...target }
     const populated = resolveWithFactoryDefaults(asset)
     expect(populated).toBe(asset)
     expect(toSanityImageProps(populated)).toEqual(toSanityImageProps(target))

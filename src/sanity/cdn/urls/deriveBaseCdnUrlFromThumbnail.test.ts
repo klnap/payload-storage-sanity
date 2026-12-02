@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { resolveHydratedMediaUrls } from '@/features/media/cdn'
+import { resolveHydratedMediaUrls } from '@/assets/delivery'
 import { deriveBaseCdnUrlFromThumbnail } from '@/sanity/cdn'
 
 describe('deriveBaseCdnUrlFromThumbnail', () => {

@@ -13,3 +13,13 @@ export function mockPayloadReq(overrides: Partial<PayloadRequest> = {}): Payload
     ...overrides,
   } as PayloadRequest
 }
+
+/** Supply the Local API lookup used by adapter upload deduplication. */
+export function mockUploadReq(overrides: Partial<PayloadRequest> = {}): PayloadRequest {
+  const req = mockPayloadReq(overrides)
+  req.payload = {
+    ...req.payload,
+    find: req.payload.find ?? (async () => ({ docs: [] })),
+  } as PayloadRequest['payload']
+  return req
+}

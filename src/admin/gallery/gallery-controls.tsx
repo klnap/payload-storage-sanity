@@ -1,16 +1,23 @@
-import { Toggle } from '@base-ui/react/toggle'
-import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { Tooltip } from '@base-ui/react/tooltip'
-import { tv } from 'tailwind-variants/lite'
+import { Button } from '@payloadcms/ui'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { useMediaTranslation } from '../useMediaTranslation'
 
 const views = [
   {
     value: 'justified',
-    label: 'Justified',
+    label: K.galleryJustified,
     path: 'M1 2h9v5H1z M12 2h3v5h-3z M1 9h5v5H1z M8 9h7v5H8z',
   },
-  { value: 'grid', label: 'Grid', path: 'M1 1h6v6H1z M9 1h6v6H9z M1 9h6v6H1z M9 9h6v6H9z' },
-  { value: 'list', label: 'List', path: 'M1 2h14v2H1z M1 7h14v2H1z M1 12h14v2H1z' },
+  {
+    value: 'grid',
+    label: K.galleryGrid,
+    path: 'M1 1h6v6H1z M9 1h6v6H9z M1 9h6v6H1z M9 9h6v6H9z',
+  },
+  {
+    value: 'list',
+    label: K.galleryList,
+    path: 'M1 2h14v2H1z M1 7h14v2H1z M1 12h14v2H1z',
+  },
 ] as const
 
 export type GalleryView = (typeof views)[number]['value']
@@ -18,22 +25,6 @@ export type GalleryView = (typeof views)[number]['value']
 export function isGalleryView(value: unknown): value is GalleryView {
   return views.some((view) => view.value === value)
 }
-
-const controls = tv({
-  slots: {
-    trigger:
-      'kmg:inline-flex kmg:h-7 kmg:shrink-0 kmg:cursor-pointer kmg:items-center kmg:justify-center kmg:rounded-sm kmg:border-0 kmg:text-xs kmg:hover:bg-(--theme-elevation-100) kmg:focus-visible:outline-2',
-    group: 'kmg:inline-flex kmg:items-center kmg:gap-1',
-    tooltip:
-      'kmg:rounded-sm kmg:bg-(--theme-elevation-900) kmg:px-2 kmg:py-1 kmg:text-xs kmg:text-(--theme-elevation-0)',
-  },
-  variants: {
-    active: {
-      true: { trigger: 'kmg:bg-(--theme-elevation-150) kmg:text-(--theme-elevation-1000)' },
-      false: { trigger: 'kmg:bg-transparent kmg:text-(--theme-elevation-800)' },
-    },
-  },
-})
 
 export function GalleryControls({
   mobile,
@@ -44,56 +35,45 @@ export function GalleryControls({
   onChange: (view: GalleryView) => void
   view: GalleryView
 }) {
-  const styles = controls()
-  const layoutButtons = (
-    <div className='kmg:flex kmg:items-center kmg:gap-4'>
-      <Tooltip.Provider delay={350}>
-        <ToggleGroup
-          aria-label='Media layout'
-          className={styles.group()}
-          onValueChange={([next]) => {
-            if (next) onChange(next)
-          }}
-          value={[view]}
-        >
-          {views.map(({ value, label, path }) => (
-            <Tooltip.Root key={value}>
-              <Tooltip.Trigger
-                render={
-                  <Toggle
-                    aria-label={label}
-                    className={controls({ active: value === view }).trigger({
-                      class: 'kmg:w-7 kmg:px-0',
-                    })}
-                    value={value}
-                  />
-                }
-              >
-                <svg
-                  aria-hidden='true'
-                  fill='currentColor'
-                  height='16'
-                  viewBox='0 0 16 16'
-                  width='16'
-                >
-                  <path d={path} />
-                </svg>
-              </Tooltip.Trigger>
-              <Tooltip.Portal>
-                <Tooltip.Positioner className='kmg:z-(--z-popup)' sideOffset={4}>
-                  <Tooltip.Popup className={styles.tooltip()}>{label}</Tooltip.Popup>
-                </Tooltip.Positioner>
-              </Tooltip.Portal>
-            </Tooltip.Root>
-          ))}
-        </ToggleGroup>
-      </Tooltip.Provider>
+  const mt = useMediaTranslation()
+  return (
+    <div
+      className={
+        mobile ? 'pss-gallery-controls pss-gallery-controls--mobile' : 'pss-gallery-controls'
+      }
+    >
+      <div
+        aria-label={mt(K.galleryLayout)}
+        className='pss-gallery-controls__group'
+        role='group'
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          if (!(event.target instanceof HTMLButtonElement)) return
+          const buttons = Array.from(event.currentTarget.querySelectorAll('button'))
+          const index = buttons.indexOf(event.target)
+          if (index < 0) return
+          event.preventDefault()
+          const step = event.key === 'ArrowRight' ? 1 : -1
+          buttons[(index + step + buttons.length) % buttons.length]?.focus()
+        }}
+      >
+        {views.map(({ value, label, path }) => (
+          <Button
+            key={value}
+            aria-label={mt(label)}
+            buttonStyle='none'
+            className='pss-gallery-controls__trigger'
+            extraButtonProps={{ 'aria-pressed': value === view, title: mt(label) }}
+            margin={false}
+            onClick={() => onChange(value)}
+            type='button'
+          >
+            <svg aria-hidden='true' fill='currentColor' height='16' viewBox='0 0 16 16' width='16'>
+              <path d={path} />
+            </svg>
+          </Button>
+        ))}
+      </div>
     </div>
   )
-
-  if (mobile) {
-    return <div className='kmg:p-2'>{layoutButtons}</div>
-  }
-
-  return <div className='kmg:flex kmg:shrink-0 kmg:items-center'>{layoutButtons}</div>
 }

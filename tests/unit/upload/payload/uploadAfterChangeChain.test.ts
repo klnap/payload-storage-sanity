@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createSanityUploadAfterChangeChain } from '@/features/media/lifecycle/upload'
+import { createSanityUploadAfterChangeChain } from '@/payload/lifecycle/upload'
 
 const baseArgs = {
   collection: { slug: 'media' },

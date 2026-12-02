@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import type { SanityClient } from '@sanity/client'
 import type { CollectionConfig } from 'payload'
 
-import { createSanityAdapter } from '@/features/media/storage-adapter'
-import { mockPayloadReq } from '../../../helpers/mockPayloadReq'
+import { createSanityAdapter } from '@/payload/storage'
+import { mockUploadReq } from '../../../helpers/mockPayloadReq'
 
 const collection = { slug: 'media', fields: [] } as CollectionConfig
 
@@ -29,7 +29,7 @@ const hydratedAsset = {
 }
 
 describe('upload lifecycle integration', () => {
-  test('streams from disk when buffer is empty and persists metadata on media patch', async () => {
+  test('streams from disk when buffer is empty and persists native dimensions on media patch', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'sanity-upload-'))
     const filePath = join(dir, 'photo.png')
     writeFileSync(filePath, 'png-bytes')
@@ -56,6 +56,7 @@ describe('upload lifecycle integration', () => {
       token: 'token',
     })({ collection })
     const result = await adapter.handleUpload({
+      collection,
       data: { title: 'Disk upload' },
       file: {
         buffer: Buffer.alloc(0),
@@ -64,7 +65,7 @@ describe('upload lifecycle integration', () => {
         mimeType: 'application/octet-stream',
         filesize: 9,
       },
-      req: mockPayloadReq(),
+      req: mockUploadReq(),
     } as never)
 
     expect(upload).toHaveBeenCalled()
@@ -80,12 +81,11 @@ describe('upload lifecycle integration', () => {
         },
       },
       sync: { status: 'available' },
-      mediaMetadata: {
-        mediaType: 'image',
-        width: 800,
-        height: 600,
-      },
+      width: 800,
+      height: 600,
+      mimeType: 'image/png',
     })
+    expect(result).not.toHaveProperty('metadata')
   })
 
   test('skips hydration fetch when upload response already includes revision and metadata', async () => {
@@ -104,6 +104,7 @@ describe('upload lifecycle integration', () => {
       token: 'token',
     })({ collection })
     await adapter.handleUpload({
+      collection,
       data: {},
       file: {
         buffer: Buffer.from('jpg'),
@@ -111,7 +112,7 @@ describe('upload lifecycle integration', () => {
         mimeType: 'image/jpeg',
         filesize: 3,
       },
-      req: mockPayloadReq(),
+      req: mockUploadReq(),
     } as never)
 
     expect(fetchMock).not.toHaveBeenCalled()
@@ -142,6 +143,7 @@ describe('upload lifecycle integration', () => {
       token: 'token',
     })({ collection })
     const result = await adapter.handleUpload({
+      collection,
       data: {},
       file: {
         buffer: Buffer.from('jpg'),
@@ -149,7 +151,7 @@ describe('upload lifecycle integration', () => {
         mimeType: 'image/jpeg',
         filesize: 3,
       },
-      req: mockPayloadReq(),
+      req: mockUploadReq(),
     } as never)
 
     expect(fetchMock).toHaveBeenCalled()
@@ -198,6 +200,7 @@ describe('upload lifecycle integration', () => {
       token: 'token',
     })({ collection })
     const result = await adapter.handleUpload({
+      collection,
       data: {},
       file: {
         buffer: Buffer.from('video'),
@@ -205,19 +208,17 @@ describe('upload lifecycle integration', () => {
         mimeType: 'video/mp4',
         filesize: 5,
       },
-      req: mockPayloadReq(),
+      req: mockUploadReq(),
     } as never)
 
     expect(fetchMock).toHaveBeenCalled()
     expect(result).toMatchObject({
-      mediaMetadata: {
-        mediaType: 'video',
-        width: 1920,
-        height: 1080,
-        duration: 12.5,
-      },
+      width: 1920,
+      height: 1080,
+      mimeType: 'video/mp4',
       sanity: { asset: { _type: 'sanity.fileAsset', metadata: hydratedVideo.metadata } },
     })
+    expect(result).not.toHaveProperty('metadata')
   })
 
   test('generateURL returns empty string for unavailable sync status', () => {

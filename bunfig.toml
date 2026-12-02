@@ -1,2 +1,4 @@
 [install]
+# The playground and the workspace plugin must share the Payload UI context.
+linker = "hoisted"
 minimumReleaseAge = "3 days"

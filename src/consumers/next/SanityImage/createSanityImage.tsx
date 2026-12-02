@@ -1,9 +1,9 @@
 import type { ComponentType, ReactNode } from 'react'
-import type { MediaAsset } from '@/consumers/assets'
+import type { Asset } from '@/consumers/assets'
 import type { SanityImageAssetMapping } from '@/consumers/image/resolveMappedPopulateAsset'
 import { SanityImage, type SanityImageProps } from './SanityImage'
 
-export type CreateSanityImageOptions<TAsset extends object = MediaAsset> = {
+export type CreateSanityImageOptions<TAsset extends object = Asset> = {
   /** Default visual fallback when `asset`/`url` is missing or CDN load fails. `null` disables. */
   fallback?: ReactNode | null
   /** Default field mapping for every instance (overridable per render via `assetMapping`). */
@@ -11,7 +11,7 @@ export type CreateSanityImageOptions<TAsset extends object = MediaAsset> = {
 }
 
 /** Factory for app-wide default fallback and optional asset field mapping. */
-export function createSanityImage<TAsset extends object = MediaAsset>(
+export function createSanityImage<TAsset extends object = Asset>(
   options: CreateSanityImageOptions<TAsset> = {}
 ): ComponentType<SanityImageProps<TAsset>> {
   const defaultFallback = options.fallback

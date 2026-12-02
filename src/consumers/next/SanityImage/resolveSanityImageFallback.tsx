@@ -1,18 +1,18 @@
 import type { ReactNode } from 'react'
 
-import type { MediaAsset } from '@/consumers/assets'
+import type { Asset } from '@/consumers/assets'
 
 export type SanityImageFallbackReason = 'missing' | 'error'
 
 export type SanityImageFallbackProps = {
   reason: SanityImageFallbackReason
-  asset?: MediaAsset | null
+  asset?: Asset | null
 }
 
 export type ResolveSanityImageFallbackArgs = {
   fallback?: ReactNode | null
   renderFallback?: (props: SanityImageFallbackProps) => ReactNode
-  asset?: MediaAsset | null
+  asset?: Asset | null
 }
 
 /** `fallback={null}` disables fallback; `undefined` means no fallback UI. */

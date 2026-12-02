@@ -76,7 +76,7 @@ export function justify(ratios: readonly number[], containerWidth: number): Tile
   }
 
   for (const value of ratios) {
-    const ratio = justifiedRatio(value)
+    const ratio = tileRatio(value)
     const available = width - gap * row.length
 
     if (

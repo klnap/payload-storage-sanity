@@ -10,7 +10,7 @@ import {
   resolveUploadMaxSizeBytes,
   uploadMaxSizeConfigHasLimits,
 } from '@/core/config'
-import { createSanityMediaUploadMaxSizeBeforeChangeHook } from '@/features/media/lifecycle/upload'
+import { createSanityMediaUploadMaxSizeBeforeChangeHook } from '@/payload/lifecycle/upload'
 import { enTestT } from '../../../tests/helpers/enTestT.ts'
 
 describe('uploadMaxSize utils', () => {

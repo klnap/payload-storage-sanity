@@ -5,6 +5,7 @@ export type {
   SanityFileAsset,
   SanityImageAsset,
   SanityImageDimensions,
+  SanityImagePalette,
 } from './asset'
 export { SANITY_IMAGE_METADATA_EXTRACT } from './asset'
 export {
@@ -15,5 +16,5 @@ export {
   getSanityAssetSha1,
   getSanityAssetUrl,
   toPersistedSanityAssetDocument,
-} from './mediaAsset'
-export type { SanityAssetMediaRow, SanityPersistedAssetGroup } from './mediaRow'
+} from './persistedAsset'
+export type { SanityAssetMediaRow, SanityPersistedAssetGroup } from './assetRow'

@@ -1,4 +1,4 @@
-import type { MediaAsset } from '../assets'
+import type { Asset } from '../assets'
 
 /**
  * Tiny neutral JPEG (10×10 gray) for `next/image` blur when Sanity metadata LQIP is missing.
@@ -15,7 +15,7 @@ export type ResolvePlaceholderBlurDataUrlOptions = {
 
 /** @internal @advanced */
 export function resolvePlaceholderBlurDataUrl(
-  asset: Pick<MediaAsset, 'lqip' | 'url'> | null | undefined,
+  asset: Pick<Asset, 'lqip' | 'url'> | null | undefined,
   opts: ResolvePlaceholderBlurDataUrlOptions = {}
 ): string | undefined {
   const fallback = opts.fallback ?? true

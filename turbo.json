@@ -1,0 +1,45 @@
+{
+  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
+  "futureFlags": {
+    "watchUsingTaskInputs": true
+  },
+  "tasks": {
+    "//#build:dist": {
+      "cache": false,
+      "inputs": [
+        "src/**",
+        "scripts/build-dist.mjs",
+        "tsconfig.json",
+        "tsconfig.build.json",
+        "package.json",
+        "bunfig.toml"
+      ],
+      "outputs": ["dist/**"]
+    },
+    "setup": {
+      "cache": false,
+      "dependsOn": ["//#build:dist"],
+      "passThroughEnv": ["DATABASE_URL", "PAYLOAD_SECRET", "PAYLOAD_SERVER_URL", "SANITY_*"]
+    },
+    "dev:local": {
+      "cache": false,
+      "persistent": true,
+      "interactive": true,
+      "dependsOn": ["setup"],
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "PAYLOAD_SECRET",
+        "PAYLOAD_SERVER_URL",
+        "PAYLOAD_SANITY_PORT",
+        "SANITY_*"
+      ]
+    },
+    "dev:consumer": {
+      "cache": false,
+      "persistent": true,
+      "interactive": false,
+      "dependsOn": ["//#build:dist"],
+      "passThroughEnv": ["NEXT_CONSUMER_PORT", "PAYLOAD_SERVER_URL"]
+    }
+  }
+}

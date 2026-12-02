@@ -1,1 +1,1 @@
-import '@klnap/payload-storage-sanity/styles/admin-tailwind.css'
+import '@klnap/payload-storage-sanity/styles/admin.css'

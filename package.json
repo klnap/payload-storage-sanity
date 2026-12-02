@@ -29,6 +29,10 @@
       "types": "./dist/admin/public.d.ts",
       "import": "./dist/admin/public.js"
     },
+    "./admin/video": {
+      "types": "./dist/admin/video.d.ts",
+      "import": "./dist/admin/video.js"
+    },
     "./client": {
       "types": "./dist/sanity/client/public.d.ts",
       "import": "./dist/sanity/client/public.js"
@@ -61,7 +65,7 @@
       "types": "./dist/consumers/next/loader.d.ts",
       "import": "./dist/consumers/next/loader.js"
     },
-    "./styles/admin-tailwind.css": "./dist/admin/tailwind/admin-tailwind.css"
+    "./styles/admin.css": "./dist/admin/styles/admin.css"
   },
   "bin": {
     "payload-storage-sanity": "./dist/cli/index.js"
@@ -69,11 +73,21 @@
   "peerDependenciesMeta": {
     "next": {
       "optional": true
+    },
+    "next-video": {
+      "optional": true
+    },
+    "player.style": {
+      "optional": true
     }
   },
   "files": [
     "dist",
-    "docs",
+    "docs/frontend.md",
+    "docs/operations.md",
+    "docs/performance.md",
+    "docs/migrations/postgres-upgrade.md",
+    "docs/migrations/native-asset-fields.postgres.sql",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -91,6 +105,10 @@
     "localization"
   ],
   "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "dev:next": "bun run turbo watch dev:consumer --filter=payload-storage-sanity-next-consumer --ui=tui",
+    "db:up": "PAYLOAD_SANITY_POSTGRES_PORT=${PAYLOAD_SANITY_POSTGRES_PORT:-55440} docker compose -f examples/payload-sandbox/docker-compose.yml up -d --wait",
+    "db:down": "docker compose -f examples/payload-sandbox/docker-compose.yml down",
     "clean": "rm -rf dist *.tsbuildinfo",
     "build": "bun run build:dist && bun run check:public-api",
     "build:dist": "bun scripts/build-dist.mjs",
@@ -100,6 +118,7 @@
     "check:dist": "bun run build:dist && bun run check:dist-alias && bun run check:dist-imports",
     "check:exports": "bun scripts/check-exports.mjs",
     "check:release": "bun run check && bun run check:release-matrix -- --use-dist",
+    "check:security-release": "bun scripts/check-release-security.mjs",
     "check:public-api": "bun scripts/check-public-api.mjs",
     "check:consumer-tree-shaking": "bun scripts/check-consumer-tree-shaking.mjs",
     "check:release-matrix": "bun scripts/run-release-matrix.mjs",
@@ -127,11 +146,13 @@
     "format:write": "biome format --write ."
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@mediabunny/aac-encoder": "1.66.5",
+    "@noble/hashes": "1.8.0",
     "@payloadcms/plugin-cloud-storage": ">=3.94.1 <4",
     "@sanity/image-url": "^2.1.1",
+    "mediabunny": "1.66.5",
+    "react-image-crop": "10.1.8",
     "slugify": "^1.6.9",
-    "tailwind-variants": "^4.0.2",
     "valibot": "^1.5.0"
   },
   "peerDependencies": {
@@ -139,6 +160,8 @@
     "@payloadcms/ui": ">=3.94.1 <4",
     "@sanity/client": ">=6 <9",
     "next": ">=16.4.5 <17",
+    "next-video": ">=2.8.0 <3",
+    "player.style": ">=0.3.0 <1",
     "payload": ">=3.94.1 <4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -148,30 +171,32 @@
     "@biomejs/biome": "2.6.8",
     "@changesets/cli": "3.0.3",
     "@payloadcms/db-postgres": "3.94.1",
-    "@payloadcms/plugin-cloud-storage": "3.94.1",
     "@payloadcms/richtext-lexical": "3.94.1",
     "@payloadcms/translations": "3.94.1",
     "@payloadcms/ui": "3.94.1",
     "@sanity/client": "8.17.0",
     "@swc/core": "1.16.22",
-    "@tailwindcss/cli": "4.3.5",
     "@types/bun": "1.4.5",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "css-loader": "7.1.5",
     "dependency-cruiser": "18.8.0",
+    "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
     "knip": "6.48.0",
+    "next": "16.4.6",
+    "next-video": "2.8.3",
     "npm": "12.2.3",
     "payload": "3.94.1",
     "pg": "8.23.1",
+    "player.style": "0.3.5",
     "publint": "0.3.25",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "0.35.5",
-    "tailwindcss": "4.3.5",
     "tsc-alias": "^1.9.10",
+    "turbo": "2.11.13",
     "typescript": "7.0.2",
     "webpack": "5.112.2",
     "webpack-cli": "7.3.1",
@@ -181,6 +206,12 @@
     "esbuild@<=0.24.2": "0.25.12",
     "happy-dom": "21.0.4"
   },
+  "workspaces": [
+    ".",
+    "examples/payload-sandbox",
+    "examples/next-consumer",
+    "examples/payload-sandbox/workers/payload-sanity-storage"
+  ],
   "engines": {
     "node": "^22.23.5 || ^24.22.3 || >=26.13.1"
   },

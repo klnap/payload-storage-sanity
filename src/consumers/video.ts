@@ -1,8 +1,9 @@
-import { buildSanityImageUrl } from './buildSanityImageUrl'
-import { isImagePath } from './imageParams'
+import { mediaTypeFromMimeType } from '@/core/asset-kind'
 import { isSanityCompatibleHost } from '@/sanity/cdn'
 import { rewriteToCdnOrigin } from '@/sanity/cdn/urls/rewriteToCdnOrigin'
-import type { MediaAsset } from './assets'
+import type { Asset } from './assets'
+import { buildSanityImageUrl } from './buildSanityImageUrl'
+import { isImagePath } from './imageParams'
 
 function isLoopbackHostname(hostname: string): boolean {
   const host = hostname
@@ -37,10 +38,12 @@ function isSafeCdnUrl(input: string, cdnBaseUrl?: string): boolean {
 
 /** Returns a direct Sanity file CDN URL for native browser playback. */
 export function buildSanityVideoUrl(
-  asset: Pick<MediaAsset, 'focalX' | 'focalY' | 'mediaType' | 'url'> | null | undefined,
+  asset: Pick<Asset, 'focalX' | 'focalY' | 'mimeType' | 'url'> | null | undefined,
   cdnBaseUrl?: string
 ): string | null {
-  if (asset?.mediaType !== 'video') return null
+  if (!asset || mediaTypeFromMimeType(asset.mimeType) !== 'video') {
+    return null
+  }
   if (
     !Number.isFinite(asset.focalX) ||
     asset.focalX < 0 ||
@@ -72,13 +75,13 @@ export function buildSanityVideoUrl(
 
 /** Returns a trusted Sanity image URL for a video poster, or null when unsafe. */
 export function buildSanityVideoPosterUrl(
-  asset: NonNullable<MediaAsset['poster']>['asset'] | undefined,
+  asset: { url: string } | null | undefined,
   cdnBaseUrl?: string
 ): string | null {
   const inputUrl = asset?.url
   if (!inputUrl || !isSafeCdnUrl(inputUrl, cdnBaseUrl) || !isImagePath(inputUrl)) return null
 
-  const posterUrl = buildSanityImageUrl(asset, { cdnBaseUrl })
+  const posterUrl = buildSanityImageUrl(inputUrl, { cdnBaseUrl })
   return posterUrl && isSafeCdnUrl(posterUrl, cdnBaseUrl) && isImagePath(posterUrl)
     ? posterUrl
     : null

@@ -4,7 +4,7 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { BasePayload, buildConfig } from 'payload'
 import { Client } from 'pg'
 import sharp from 'sharp'
-import { sanityStorage } from '../../src/plugin'
+import { sanityStorage } from '../../src/payload/plugin'
 import { createSanityFixture, png, uploadFile } from '../helpers/sanityFixture'
 
 /** 4x2 PNG, so a crop changes the stored dimensions. */
@@ -36,7 +36,7 @@ describe.skipIf(!baseUrl)('frontend populate with PostgreSQL and Local API', () 
     await admin.end()
   })
 
-  async function startPayload(): Promise<{
+  async function startPayload(useSharp = true): Promise<{
     p: BasePayload
     fixture: ReturnType<typeof createSanityFixture>
   }> {
@@ -62,8 +62,7 @@ describe.skipIf(!baseUrl)('frontend populate with PostgreSQL and Local API', () 
     const config = plugin({
       secret: `frontend-${randomBytes(8).toString('hex')}`,
       serverURL: 'http://frontend-populate.test',
-      // Payload crops only when the config provides sharp.
-      sharp,
+      ...(useSharp ? { sharp } : {}),
       localization: {
         locales: [
           { code: 'pl', label: 'Polski' },
@@ -218,124 +217,158 @@ describe.skipIf(!baseUrl)('frontend populate with PostgreSQL and Local API', () 
     expect(populated.hero).toMatchObject({ focalX: 20, focalY: 80 })
   })
 
-  it('persists a crop as new Sanity dimensions and returns them on the flat asset', async () => {
-    const { p, fixture } = await startPayload()
+  it.each([true, false])(
+    'persists cropped pixels and keeps references (host Sharp: %s)',
+    async (useSharp) => {
+      const { p, fixture } = await startPayload(useSharp)
 
-    const photo = await p.create({
-      collection: 'media',
-      data: { alt: { en: 'Wide' }, focalX: 20, focalY: 80 },
-      file: uploadFile(wideSample, 'wide.png'),
-    } as never)
-    const originalAssetId = (photo as unknown as { sanity: { asset: { _id: string } } }).sanity
-      .asset._id
-    const article = await p.create({
-      collection: 'articles',
-      data: { title: 'Crop', hero: photo.id },
-    } as never)
-
-    // Payload downloads the stored file from its URL before cropping; serve it from the fixture.
-    const realFetch = globalThis.fetch
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : String(input))
-      if (url.hostname === 'cdn.sanity.io') {
-        const hash = /([a-f0-9]{40})/.exec(url.pathname)?.[1]
-        const stored = hash ? fixture.bytes.get(hash) : undefined
-        return stored
-          ? new Response(new Uint8Array(stored), { headers: { 'content-type': 'image/png' } })
-          : new Response(null, { status: 404 })
-      }
-      return realFetch(input, init)
-    }) as typeof fetch
-    let cropped: unknown
-    try {
-      cropped = await p.update({
+      const photo = await p.create({
         collection: 'media',
-        id: photo.id,
-        data: {},
-        overrideAccess: true,
-        // Payload reads crop edits from the query string, as the admin sends them.
-        req: {
-          query: {
-            uploadEdits: {
-              crop: { x: 0, y: 0, width: 2, height: 2 },
-              widthInPixels: 2,
-              heightInPixels: 2,
-            },
-          },
-        } as never,
+        data: { alt: { en: 'Wide' }, focalX: 20, focalY: 80 },
+        file: uploadFile(wideSample, 'wide.png'),
       } as never)
-    } finally {
-      globalThis.fetch = realFetch
-    }
+      const originalAssetId = (photo as unknown as { sanity: { asset: { _id: string } } }).sanity
+        .asset._id
+      const article = await p.create({
+        collection: 'articles',
+        data: { title: 'Crop', hero: photo.id },
+      } as never)
 
-    const stored = (
-      cropped as unknown as {
-        sanity: { asset: { metadata: { dimensions: { width: number; height: number } } } }
+      let cdnReads = 0
+      let wrongDimensions = false
+      // Payload downloads the stored file from its URL before cropping; serve it from the fixture.
+      const realFetch = globalThis.fetch
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : String(input))
+        if (url.hostname === 'cdn.sanity.io') {
+          cdnReads++
+          const hash = /([a-f0-9]{40})/.exec(url.pathname)?.[1]
+          let stored = hash ? fixture.bytes.get(hash) : undefined
+          if (!useSharp && stored) {
+            expect(url.pathname).toMatch(/^\/images\/demo\/production\//)
+            expect(url.searchParams.get('rect')).toBe('0,0,2,2')
+            expect(url.searchParams.get('fm')).toBe('png')
+            expect(init?.redirect).toBe('error')
+            // Emulate the CDN transform, using Sharp only in the test fixture.
+            if (!wrongDimensions)
+              stored = await sharp(stored)
+                .extract({ left: 0, top: 0, width: 2, height: 2 })
+                .png()
+                .toBuffer()
+          }
+          return stored
+            ? new Response(new Uint8Array(stored), { headers: { 'content-type': 'image/png' } })
+            : new Response(null, { status: 404 })
+        }
+        return realFetch(input, init)
+      }) as typeof fetch
+      const submitCrop = (overrideAccess: boolean, sourceAssetId = originalAssetId) =>
+        p.update({
+          collection: 'media',
+          id: photo.id,
+          data: {},
+          overrideAccess,
+          req: {
+            query: {
+              uploadEdits: {
+                crop: { x: 0, y: 0, width: 2, height: 2, ...(useSharp ? {} : { unit: 'px' }) },
+                widthInPixels: 2,
+                heightInPixels: 2,
+                sourceAssetId,
+              },
+            },
+          } as never,
+        } as never)
+      let cropped: unknown
+      try {
+        if (!useSharp) {
+          await expect(submitCrop(false)).rejects.toMatchObject({ status: 403 })
+          await expect(submitCrop(true, `image-${'f'.repeat(40)}-4x2-png`)).rejects.toMatchObject({
+            status: 409,
+          })
+          expect(cdnReads).toBe(0)
+
+          wrongDimensions = true
+          await expect(submitCrop(true)).rejects.toMatchObject({ status: 502 })
+          expect(fixture.assets.size).toBe(1)
+          const beforeRetry = await p.findByID({ collection: 'media', id: photo.id })
+          expect(beforeRetry).toMatchObject({ sanity: { asset: { _id: originalAssetId } } })
+          wrongDimensions = false
+        }
+        cropped = await submitCrop(true)
+      } finally {
+        globalThis.fetch = realFetch
       }
-    ).sanity.asset.metadata.dimensions
-    expect(stored).toMatchObject({ width: 2, height: 2 })
 
-    // Byte-level: the cropped asset is a new content-addressed asset whose pixels are the left half of the source.
-    const croppedAssetId = (cropped as unknown as { sanity: { asset: { _id: string } } }).sanity
-      .asset._id
-    expect(croppedAssetId).not.toBe(originalAssetId)
-    expect(croppedAssetId).toMatch(/^image-[a-f0-9]{40}-2x2-png$/)
-    const originalHash = /image-([a-f0-9]{40})-/.exec(originalAssetId)?.[1]
-    const croppedHash = /image-([a-f0-9]{40})-/.exec(croppedAssetId)?.[1]
-    const originalBytes = fixture.bytes.get(originalHash ?? '')
-    const croppedBytes = fixture.bytes.get(croppedHash ?? '')
-    expect(originalBytes).toBeDefined()
-    expect(croppedBytes).toBeDefined()
-    // The uncropped source stays in the fixture store (retention, not deletion).
-    expect(fixture.deleteAttempts).toHaveLength(0)
+      const stored = (
+        cropped as unknown as {
+          sanity: { asset: { metadata: { dimensions: { width: number; height: number } } } }
+        }
+      ).sanity.asset.metadata.dimensions
+      expect(stored).toMatchObject({ width: 2, height: 2 })
 
-    const source = await sharp(wideSample).raw().toBuffer({ resolveWithObject: true })
-    const result = await sharp(croppedBytes as Buffer)
-      .raw()
-      .toBuffer({ resolveWithObject: true })
-    expect(source.info).toMatchObject({ width: 4, height: 2, channels: result.info.channels })
-    expect(result.info).toMatchObject({ width: 2, height: 2 })
-    const channels = result.info.channels
-    const expectedLeftHalf = Buffer.alloc(2 * 2 * channels)
-    for (let row = 0; row < 2; row++) {
-      source.data.copy(
-        expectedLeftHalf,
-        row * 2 * channels,
-        row * 4 * channels,
-        row * 4 * channels + 2 * channels
-      )
-    }
-    expect(result.data.equals(expectedLeftHalf)).toBe(true)
+      // Byte-level: the cropped asset is a new content-addressed asset whose pixels are the left half of the source.
+      const croppedAssetId = (cropped as unknown as { sanity: { asset: { _id: string } } }).sanity
+        .asset._id
+      expect(croppedAssetId).not.toBe(originalAssetId)
+      expect(croppedAssetId).toMatch(/^image-[a-f0-9]{40}-2x2-png$/)
+      const originalHash = /image-([a-f0-9]{40})-/.exec(originalAssetId)?.[1]
+      const croppedHash = /image-([a-f0-9]{40})-/.exec(croppedAssetId)?.[1]
+      const originalBytes = fixture.bytes.get(originalHash ?? '')
+      const croppedBytes = fixture.bytes.get(croppedHash ?? '')
+      expect(originalBytes).toBeDefined()
+      expect(croppedBytes).toBeDefined()
+      // The source's bytes remain in this test fixture for pixel diagnostics; its Sanity asset was cleaned up.
+      expect(fixture.deleteAttempts).toContain(originalAssetId)
 
-    const populated = (await p.findByID({
-      collection: 'articles',
-      id: article.id,
-      locale: 'en',
-      depth: 1,
-      overrideAccess: true,
-    })) as unknown as {
-      hero: {
-        id: string | number
-        url: string
-        width: number
-        height: number
-        aspectRatio: number
-        focalX: number
-        focalY: number
-        alt: string | null
+      const source = await sharp(wideSample).raw().toBuffer({ resolveWithObject: true })
+      const result = await sharp(croppedBytes as Buffer)
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      expect(source.info).toMatchObject({ width: 4, height: 2, channels: result.info.channels })
+      expect(result.info).toMatchObject({ width: 2, height: 2 })
+      const channels = result.info.channels
+      const expectedLeftHalf = Buffer.alloc(2 * 2 * channels)
+      for (let row = 0; row < 2; row++) {
+        source.data.copy(
+          expectedLeftHalf,
+          row * 2 * channels,
+          row * 4 * channels,
+          row * 4 * channels + 2 * channels
+        )
       }
+      expect(result.data.equals(expectedLeftHalf)).toBe(true)
+
+      const populated = (await p.findByID({
+        collection: 'articles',
+        id: article.id,
+        locale: 'en',
+        depth: 1,
+        overrideAccess: true,
+      })) as unknown as {
+        hero: {
+          id: string | number
+          url: string
+          width: number
+          height: number
+          aspectRatio: number
+          focalX: number
+          focalY: number
+          alt: string | null
+        }
+      }
+      expect(populated.hero).toMatchObject({
+        id: photo.id,
+        url: expect.stringContaining(`/${croppedHash}-2x2.png`),
+        width: 2,
+        height: 2,
+        aspectRatio: 1,
+        focalX: 20,
+        focalY: 80,
+        alt: 'Wide',
+      })
     }
-    expect(populated.hero).toMatchObject({
-      id: photo.id,
-      url: expect.stringContaining(`/${croppedHash}-2x2.png`),
-      width: 2,
-      height: 2,
-      aspectRatio: 1,
-      focalX: 20,
-      focalY: 80,
-      alt: 'Wide',
-    })
-  })
+  )
 
   it('populates a global relation with select at depth 1', async () => {
     const { p } = await startPayload()

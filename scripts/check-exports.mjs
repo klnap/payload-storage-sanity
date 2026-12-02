@@ -14,7 +14,7 @@ const subpaths = [
   './consumers/next',
   './consumers/next/loader',
 ]
-const cssSubpath = './styles/admin-tailwind.css'
+const cssSubpath = './styles/admin.css'
 
 function resolveJsExportTarget(subpath) {
   const entry = pkg.exports[subpath]
