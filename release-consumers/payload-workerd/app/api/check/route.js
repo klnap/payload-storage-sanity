@@ -39,7 +39,9 @@ export async function POST(request) {
       file: imageFile(wide),
     })
     assert.match(image.sanity.asset._id, /^image-.*-4x2-png$/)
-    assert.ok(image.url.includes('cdn.sanity.io'))
+    const imageURL = new URL(image.url)
+    assert.equal(imageURL.protocol, 'https:')
+    assert.equal(imageURL.hostname, 'cdn.sanity.io')
     steps.push('Authenticated image creation and Sanity metadata finalization')
     const oldFetch = globalThis.fetch
     let cropped

@@ -312,7 +312,7 @@ try {
             if (message.type() === 'error') errors.push(message.text())
           })
           page.on('response', async (response) => {
-            if (!response.url().includes('cdn.sanity.io/')) return
+            if (new URL(response.url()).hostname !== 'cdn.sanity.io') return
             const headers = response.headers()
             mediaResponses.push({
               status: response.status(),
@@ -342,8 +342,8 @@ try {
             const styles = entries.filter(
               (entry) => entry.name.includes('/_next/static/') && entry.name.endsWith('.css')
             )
-            const image = [...document.images].find((item) =>
-              item.currentSrc.includes('cdn.sanity.io')
+            const image = [...document.images].find(
+              (item) => new URL(item.currentSrc).hostname === 'cdn.sanity.io'
             )
             const video = document.querySelector('video')
             return {
@@ -414,7 +414,7 @@ try {
                 .filter((response) => response.resourceType === 'Script')
                 .reduce((sum, response) => sum + (response.encodedDataLength ?? 0), 0),
               sanityCdnEncodedResponseBytes: networkTransfers
-                .filter((response) => response.url.includes('cdn.sanity.io'))
+                .filter((response) => new URL(response.url).hostname === 'cdn.sanity.io')
                 .reduce((sum, response) => sum + (response.encodedDataLength ?? 0), 0),
               failedResponses: networkTransfers.filter((response) => response.errorText).length,
             },
