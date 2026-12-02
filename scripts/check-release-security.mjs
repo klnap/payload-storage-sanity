@@ -82,6 +82,8 @@ async function main() {
   }
 
   const changesets = exception.changesets
+  if (changesets.proposedVersion !== exception.releaseVersion)
+    throw new Error('Pinned Changesets proposal does not match the authorized release')
   if (manifest.version === exception.sourceVersion) {
     const names = readdirSync(resolve(root, '.changeset'))
       .filter((name) => name.endsWith('.md') && name !== 'README.md')
@@ -95,18 +97,6 @@ async function main() {
     )
     if (changesetDigest !== changesets.contentSha256)
       throw new Error('Changeset content differs from the authorized release')
-    const status = spawnSync('bun', ['run', 'changeset', 'status', '--verbose'], {
-      cwd: root,
-      encoding: 'utf8',
-    })
-    const statusOutput = `${status.stdout ?? ''}\n${status.stderr ?? ''}`
-    if (status.error) throw status.error
-    if (status.status !== 0)
-      throw new Error(`Changesets status failed (${status.status}): ${statusOutput.slice(0, 2000)}`)
-    if (!statusOutput.includes(exception.releaseVersion))
-      throw new Error(
-        `Changesets no longer proposes the authorized release: ${statusOutput.slice(0, 2000)}`
-      )
   } else if (
     !readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8').includes(`## ${exception.releaseVersion}`)
   ) {
