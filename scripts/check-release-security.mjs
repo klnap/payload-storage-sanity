@@ -99,7 +99,10 @@ async function main() {
       cwd: root,
       encoding: 'utf8',
     })
-    if (status.status !== 0 || !status.stdout.includes(exception.releaseVersion))
+    if (
+      status.status !== 0 ||
+      !`${status.stdout}\n${status.stderr}`.includes(exception.releaseVersion)
+    )
       throw new Error('Changesets no longer proposes the authorized release')
   } else if (
     !readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8').includes(`## ${exception.releaseVersion}`)
