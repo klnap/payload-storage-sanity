@@ -3,26 +3,43 @@
     "default": false,
     "runtime": ["createPopulate", "fullPopulate", "sanityStorage"],
     "types": [
+      "Asset",
+      "AssetOptimizationOptions",
+      "AudioAsset",
+      "FileAsset",
+      "ImageAsset",
+      "ImageOptimizationOptions",
       "PopulateFn",
       "PopulateOptions",
       "PopulateSelect",
+      "PreviewSize",
       "SanityStorageCollectionOptions",
+      "SanityStorageLocalizedField",
       "SanityStorageMode",
       "SanityStorageOptions",
-      "SanityStorageUploadMaxSizeInput"
+      "SanityStorageUploadMaxSizeInput",
+      "UploadTransport",
+      "VideoAsset",
+      "VideoOptimizationOptions"
     ]
   },
   "./admin": {
     "default": false,
     "runtime": [
+      "AssetPreviewFrame",
+      "AssetUpload",
       "GalleryList",
-      "MediaAssetUpload",
-      "MediaMetadataInspector",
       "MediaReferences",
       "MediaUploadBusyShield",
-      "MediaUsageInspector",
-      "SanityStorageStyles"
+      "SanityStorageStyles",
+      "SanityUsageAction",
+      "UploadFieldPreview"
     ],
+    "types": []
+  },
+  "./admin/video": {
+    "default": false,
+    "runtime": ["AssetUploadNextVideo"],
     "types": []
   },
   "./client": {
@@ -72,35 +89,49 @@
     "default": false,
     "runtime": ["buildSanityImageUrl", "buildSanityVideoUrl"],
     "types": [
+      "Asset",
+      "AssetImagePresentation",
+      "AssetPoster",
+      "AssetText",
+      "AudioAsset",
       "BuildSanityImageUrlOptions",
-      "MediaAsset",
-      "MediaPoster",
-      "MediaType",
+      "FileAsset",
+      "ImageAsset",
       "SanityAssetReference",
       "SanityImageAssetMapping",
       "SanityImageAssetPath",
-      "SanityImageSource"
+      "SanityImagePalette",
+      "SanityImageSource",
+      "VideoAsset"
     ]
   },
   "./consumers/next": {
     "default": false,
     "runtime": [
       "SanityImage",
+      "SanityImageOrVideo",
       "SanityVideo",
       "createSanityImage",
       "createSanityImageLoader",
       "sanityImageLoader"
     ],
     "types": [
+      "Asset",
+      "AssetImagePresentation",
+      "AssetPoster",
+      "AssetText",
+      "AudioAsset",
       "CreateSanityImageLoaderOptions",
       "CreateSanityImageOptions",
-      "MediaAsset",
-      "MediaPoster",
-      "MediaType",
+      "FileAsset",
+      "ImageAsset",
       "SanityImageAssetMapping",
       "SanityImageAssetPath",
+      "SanityImagePalette",
+      "SanityImageOrVideoProps",
       "SanityImageProps",
-      "SanityVideoProps"
+      "SanityVideoProps",
+      "VideoAsset"
     ]
   },
   "./consumers/next/loader": {

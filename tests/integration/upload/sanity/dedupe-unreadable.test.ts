@@ -1,8 +1,8 @@
 import { describe, expect, mock, test } from 'bun:test'
 import type { SanityClient } from '@sanity/client'
 import type { CollectionConfig } from 'payload'
-import { findMediaByContentHash } from '@/features/media/lifecycle/dedupe'
-import { createSanityAdapter } from '@/features/media/storage-adapter'
+import { findMediaByContentHash } from '@/payload/lifecycle/dedupe'
+import { createSanityAdapter } from '@/payload/storage'
 import { mockPayloadReq } from '../../../helpers/mockPayloadReq'
 
 const collection = { slug: 'media', fields: [] } as CollectionConfig
@@ -25,19 +25,18 @@ const uploaded = {
 }
 
 describe('requester-scoped duplicate detection', () => {
-  test('content-hash lookup applies the requester access even without a user', async () => {
-    const flags: Array<boolean | undefined> = []
-    const req = {
-      payload: {
-        find: mock(async (args: { overrideAccess?: boolean }) => {
-          flags.push(args.overrideAccess)
-          return { docs: [] }
-        }),
-      },
-    } as never
-    await findMediaByContentHash(req, 'media', 'f91b77612953a5e5b5bf9de08c016b9c6844ee0e')
-    expect(flags.length).toBeGreaterThan(0)
-    expect(flags.every((flag) => flag === false)).toBe(true)
+  test('content-hash lookup never reveals an unreadable match to an anonymous request', async () => {
+    const find = mock(async (args: { overrideAccess?: boolean }) =>
+      args.overrideAccess === true ? { docs: [{ id: 'hidden-row' }] } : { docs: [] }
+    )
+    const req = { payload: { find } } as never
+    const hash = 'f91b77612953a5e5b5bf9de08c016b9c6844ee0e'
+
+    expect(await findMediaByContentHash(req, 'media', hash)).toBeNull()
+    expect(find.mock.calls[1]?.[0]).toMatchObject({
+      overrideAccess: false,
+      where: { id: { in: ['hidden-row'] } },
+    })
   })
 
   test('an unreadable match with dedupe on is treated as no match: no conflict, the upload completes', async () => {

@@ -1,0 +1,39 @@
+{
+  "name": "payload-storage-sanity-manual-sandbox",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "dev": "bun ../../scripts/dev.ts",
+    "dev:cloudflare": "bun ../../scripts/dev.ts --cloudflare-test",
+    "dev:local": "next dev --hostname 127.0.0.1 --port ${PAYLOAD_SANITY_PORT:-4700}",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "generate:importmap": "payload generate:importmap",
+    "generate:types": "payload generate:types",
+    "setup": "bun run generate:importmap && bun run generate:types",
+    "dev:worker": "bun --cwd=../.. run build:dist && bun --env-file=.env.local scripts/dev-worker.ts"
+  },
+  "dependencies": {
+    "@klnap/payload-storage-sanity": "workspace:*",
+    "@payloadcms/db-postgres": "3.94.1",
+    "@payloadcms/next": "3.94.1",
+    "@payloadcms/richtext-lexical": "3.94.1",
+    "@payloadcms/translations": "3.94.1",
+    "@payloadcms/ui": "3.94.1",
+    "@sanity/client": "8.17.0",
+    "next": "16.4.6",
+    "next-video": "2.8.3",
+    "payload": "3.94.1",
+    "player.style": "0.3.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.7.3"
+  }
+}

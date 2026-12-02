@@ -1,7 +1,7 @@
-import type { SanityStoragePluginOptions } from '@/core/config'
+import { validateSanityMediaFolderOption } from './assetFolders'
 import { isSanitySyncEnabled } from './isSanitySyncEnabled'
+import type { SanityStoragePluginOptions } from './pluginOptions'
 import { resolveSanityStorageMode } from './resolveSanityStorageMode'
-import { validateSanityMediaFolderOption } from './mediaFolders'
 
 function assertValidWebhookMaxBodySizeBytes(value: unknown): void {
   if (value === undefined) return
@@ -27,6 +27,37 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
   if (!dataset?.trim()) {
     throw new Error('[@klnap/payload-storage-sanity] `dataset` is required on sanityStorage().')
   }
+
+  if (options.deleteSanityAssets !== undefined && typeof options.deleteSanityAssets !== 'boolean') {
+    throw new Error(
+      '[@klnap/payload-storage-sanity] `deleteSanityAssets` must be a boolean when provided.'
+    )
+  }
+
+  const validateAdmin = (
+    admin: { videoPlayer?: string; titleInput?: boolean } | undefined,
+    path: string
+  ) => {
+    if (admin && Object.hasOwn(admin, 'videoOptimization')) {
+      throw new Error(
+        `[@klnap/payload-storage-sanity] \`${path}.videoOptimization\` was replaced by the plugin option \`optimization.video\`.`
+      )
+    }
+    if (admin?.titleInput !== undefined && typeof admin.titleInput !== 'boolean') {
+      throw new Error(`[@klnap/payload-storage-sanity] \`${path}.titleInput\` must be a boolean.`)
+    }
+    if (
+      admin?.videoPlayer !== undefined &&
+      admin.videoPlayer !== 'native' &&
+      admin.videoPlayer !== 'next-video'
+    ) {
+      throw new Error(
+        `[@klnap/payload-storage-sanity] \`${path}.videoPlayer\` must be "native" or "next-video".`
+      )
+    }
+  }
+
+  validateAdmin(options.admin, 'admin')
 
   if (options.collections !== undefined) {
     if (
@@ -55,6 +86,7 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
           `[@klnap/payload-storage-sanity] \`collections.${slug}\` must be a boolean or a collection options object.`
         )
       }
+      validateAdmin(collectionOptions.admin, `collections.${slug}.admin`)
       if (
         collectionOptions.enabled !== undefined &&
         typeof collectionOptions.enabled !== 'boolean'
@@ -62,6 +94,35 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
         throw new Error(
           `[@klnap/payload-storage-sanity] \`collections.${slug}.enabled\` must be a boolean.`
         )
+      }
+      if (collectionOptions.localizedFields !== undefined) {
+        if (!Array.isArray(collectionOptions.localizedFields)) {
+          throw new Error(
+            `[@klnap/payload-storage-sanity] \`collections.${slug}.localizedFields\` must be an array.`
+          )
+        }
+        const fieldNames = new Set<string>()
+        for (const [index, field] of collectionOptions.localizedFields.entries()) {
+          if (
+            field == null ||
+            typeof field !== 'object' ||
+            typeof field.name !== 'string' ||
+            !field.name.trim() ||
+            typeof field.label !== 'string' ||
+            !field.label.trim() ||
+            (field.required !== undefined && typeof field.required !== 'boolean')
+          ) {
+            throw new Error(
+              `[@klnap/payload-storage-sanity] \`collections.${slug}.localizedFields[${index}]\` must have a non-empty name and label, and an optional boolean required value.`
+            )
+          }
+          if (fieldNames.has(field.name)) {
+            throw new Error(
+              `[@klnap/payload-storage-sanity] \`collections.${slug}.localizedFields\` contains duplicate field name "${field.name}".`
+            )
+          }
+          fieldNames.add(field.name)
+        }
       }
       if (collectionOptions.folder !== undefined) {
         try {
@@ -93,6 +154,17 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
   if (storageMode.cloudStorageEnabled && !token?.trim()) {
     throw new Error(
       '[@klnap/payload-storage-sanity] `token` is required when mode is "full" (Sanity uploads).'
+    )
+  }
+
+  if (
+    sync &&
+    ('basePath' in sync ||
+      (sync.webhook && 'path' in sync.webhook) ||
+      (sync.reconcile && 'path' in sync.reconcile))
+  ) {
+    throw new Error(
+      '[@klnap/payload-storage-sanity] Remove sync.basePath, sync.webhook.path, and sync.reconcile.path. Sync endpoints use the fixed /sanity-storage/sync namespace under Payload routes.api.'
     )
   }
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import type { sanityStorage } from '../../src/plugin'
+import type { sanityStorage } from '../../src/payload/plugin'
 
 export const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
@@ -42,8 +42,11 @@ export type SanityFixture = {
   bytes: Map<string, Buffer>
   deleteAttempts: string[]
   failNextMutation: boolean
+  failNextDelete: boolean
   failNextUploadAfterStore: boolean
   failNextUploadBeforeStore: boolean
+  beforeDelete?: () => Promise<Response | undefined>
+  beforeReferenceQuery?: () => Promise<void>
 }
 
 async function requestBodyBuffer(body: BodyInit | null | undefined): Promise<Buffer> {
@@ -75,8 +78,10 @@ export function createSanityFixture(): SanityFixture & {
     bytes: new Map(),
     deleteAttempts: [],
     failNextMutation: false,
+    failNextDelete: false,
     failNextUploadAfterStore: false,
     failNextUploadBeforeStore: false,
+    beforeReferenceQuery: undefined,
   }
 
   const resolveFetch: NonNullable<Parameters<typeof sanityStorage>[0]['resolveFetch']> =
@@ -143,7 +148,19 @@ export function createSanityFixture(): SanityFixture & {
       }
 
       if (url.pathname.includes('/data/query/production')) {
+        if (url.searchParams.get('query')?.includes('references($assetId)')) {
+          const beforeReferenceQuery = fixture.beforeReferenceQuery
+          fixture.beforeReferenceQuery = undefined
+          await beforeReferenceQuery?.()
+          return Response.json({ result: 0 })
+        }
         return Response.json({ result: null })
+      }
+
+      if (url.pathname.includes('/data/doc/production/')) {
+        const id = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
+        const asset = [...fixture.assets.values()].find((candidate) => candidate._id === id)
+        return Response.json({ documents: asset ? [asset] : [] })
       }
 
       if (url.pathname.includes('/data/mutate/production')) {
@@ -155,19 +172,35 @@ export function createSanityFixture(): SanityFixture & {
         const body = init?.body ?? inputRequest?.body
         const text = (await requestBodyBuffer(body)).toString('utf8')
         const bodyValue = JSON.parse(text || '{}') as {
+          transactionId?: string
           mutations?: Array<{ delete?: string | { id?: string } }>
         }
         const mutations = bodyValue.mutations ?? []
+        if (fixture.failNextDelete && mutations.some((mutation) => mutation.delete != null)) {
+          fixture.failNextDelete = false
+          return Response.json({ message: 'fixture delete rejected' }, { status: 429 })
+        }
+        if (mutations.some((mutation) => mutation.delete != null)) {
+          const beforeDelete = fixture.beforeDelete
+          fixture.beforeDelete = undefined
+          const response = await beforeDelete?.()
+          if (response) return response
+        }
+        const results = []
         for (const mutation of mutations) {
           const id = typeof mutation.delete === 'string' ? mutation.delete : mutation.delete?.id
           if (id) {
             fixture.deleteAttempts.push(id)
+            results.push({ id, operation: 'delete' })
             for (const [hash, asset] of fixture.assets) {
               if (asset._id === id) fixture.assets.delete(hash)
             }
           }
         }
-        return Response.json({ transactionId: 'stateful-fixture-transaction', results: [] })
+        return Response.json({
+          transactionId: bodyValue.transactionId ?? 'stateful-fixture-transaction',
+          results,
+        })
       }
 
       return Response.json(

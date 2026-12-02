@@ -1,7 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import {
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   rm,
@@ -12,15 +13,20 @@ import {
 } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ScaffoldError } from './errors.js'
+import { workerReadme } from './instructions.js'
 import { assertWorkerName, effectiveEnvironmentName, effectiveWorkerNames } from './naming.js'
+import { stripJsonc } from './wranglerConfig.js'
 
 export const DEFAULT_WORKER_NAME = 'payload-sanity-storage'
 export const DEFAULT_DIRECTORY = 'workers/payload-sanity-storage'
 export const MANIFEST_FILE = 'payload-sanity-storage.manifest.json'
+const GITIGNORE =
+  'node_modules/\n.wrangler/\n.dev.vars*\n!.dev.vars.example\n.env*\n!.env.example\n'
 const PACKAGE_NAME = '@klnap/payload-storage-sanity'
 const LOCK_STALE_MS = 10 * 60 * 1000
 const PAYLOAD_CONFIG = /^payload\.config\.(ts|js|mts|mjs|cts|cjs)$/
 const PERMISSION_CODES = new Set(['EACCES', 'EPERM', 'EROFS'])
+const ignoredDirectories = new Set(['.git', '.next', '.turbo', '.wrangler', 'node_modules'])
 
 type Manifest = {
   schemaVersion: 1
@@ -36,13 +42,16 @@ export type GenerateCloudflareProjectOptions = {
   applicationRoot?: string
   name?: string
   directory?: string
+  localSecrets?: boolean
 }
 
 export type GenerateCloudflareProjectResult = {
   directory: string
+  name: string
   written: string[]
   customized: string[]
   unchanged: boolean
+  legacy: boolean
 }
 
 const sha256 = (content: string | Buffer): string =>
@@ -62,12 +71,13 @@ const templates = (name: string, version: string): Record<string, string> => ({
     {
       $schema: './node_modules/wrangler/config-schema.json',
       name,
-      account_id: 'YOUR_CLOUDFLARE_ACCOUNT_ID',
       main: 'src/index.ts',
       compatibility_date: '2026-01-01',
+      workers_dev: true,
+      secrets: { required: ['SANITY_API_TOKEN', 'SANITY_UPLOAD_SECRET'] },
       env: {
-        staging: {},
-        production: {},
+        staging: { secrets: { required: ['SANITY_API_TOKEN', 'SANITY_UPLOAD_SECRET'] } },
+        production: { secrets: { required: ['SANITY_API_TOKEN', 'SANITY_UPLOAD_SECRET'] } },
       },
     },
     null,
@@ -80,9 +90,9 @@ const templates = (name: string, version: string): Record<string, string> => ({
       type: 'module',
       scripts: {
         dev: 'wrangler dev --var ALLOW_LOCAL_HTTP:true',
-        deploy: 'node scripts/predeploy.mjs',
-        'deploy:staging': 'node scripts/predeploy.mjs --env staging',
-        'deploy:production': 'node scripts/predeploy.mjs --env production',
+        deploy: 'payload-storage-sanity deploy cloudflare',
+        'deploy:staging': 'payload-storage-sanity deploy cloudflare --env staging',
+        'deploy:production': 'payload-storage-sanity deploy cloudflare --env production',
       },
       dependencies: { [PACKAGE_NAME]: version },
       devDependencies: { wrangler: '4.168.0' },
@@ -90,123 +100,10 @@ const templates = (name: string, version: string): Record<string, string> => ({
     null,
     2
   )}\n`,
-  'scripts/predeploy.mjs': [
-    'import { spawnSync } from "node:child_process";',
-    'import { readFileSync } from "node:fs";',
-    'import { createInterface } from "node:readline/promises";',
-    'import { fileURLToPath } from "node:url";',
-    'import { dirname, resolve } from "node:path";',
-    '',
-    'const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");',
-    'const config = JSON.parse(readFileSync(resolve(root, "wrangler.jsonc"), "utf8"));',
-    'const environment = process.argv[2] === "--env" ? process.argv[3] : undefined;',
-    'if (process.argv.length > 2 && (!environment || !config.env?.[environment])) {',
-    '  console.error("Use no environment, --env staging, or --env production.");',
-    '  process.exit(2);',
-    '}',
-    'const workerName = environment ? (config.env?.[environment]?.name ?? config.name + "-" + environment) : config.name;',
-    'const accountId = config.account_id;',
-    'if (!accountId || accountId === "YOUR_CLOUDFLARE_ACCOUNT_ID") {',
-    '  console.error("Set account_id in wrangler.jsonc to the intended Cloudflare account ID before deploying.");',
-    '  process.exit(2);',
-    '}',
-    '',
-    'const run = (args, useWranglerLogin = false) => {',
-    '  const env = { ...process.env };',
-    '  if (useWranglerLogin) delete env.CLOUDFLARE_API_TOKEN;',
-    '  return spawnSync("bunx", ["wrangler", ...args], { cwd: root, encoding: "utf8", env });',
-    '};',
-    'const identity = run(["whoami"], true);',
-    'if (identity.error || identity.status !== 0) {',
-    '  console.error("Wrangler authentication failed. Run `bunx wrangler login`, confirm the intended account with `bunx wrangler whoami`, then retry.");',
-    '  process.exit(identity.status ?? 1);',
-    '}',
-    'const token = process.env.CLOUDFLARE_API_TOKEN;',
-    'if (!token) {',
-    '  console.error("Set CLOUDFLARE_API_TOKEN with read-only Workers Scripts permission for the configured account. Nothing was deployed.");',
-    '  process.exit(1);',
-    '}',
-    'const apiUrl = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/workers/scripts-search";',
-    'const scripts = [];',
-    'let page = 1;',
-    'let totalPages;',
-    'let totalCount;',
-    'let pageSize;',
-    'try {',
-    '  while (totalPages === undefined || page <= totalPages) {',
-    '    const response = await fetch(apiUrl + "?page=" + page + "&per_page=100", {',
-    '      headers: { Authorization: "Bearer " + token },',
-    '      redirect: "error",',
-    '    });',
-    '    if (!response.ok) throw new Error("HTTP error");',
-    '    const body = await response.json();',
-    '    const info = body?.result_info;',
-    '    if (body?.success !== true || !Array.isArray(body.result) || !Number.isInteger(info?.page) || info.page !== page || !Number.isInteger(info?.per_page) || info.per_page < 1 || info.per_page > 100 || !Number.isInteger(info?.count) || info.count !== body.result.length || !Number.isInteger(info?.total_count) || info.total_count < 0 || !Number.isInteger(info?.total_pages) || info.total_pages < 0 || info.total_pages !== Math.ceil(info.total_count / info.per_page)) throw new Error("Malformed response");',
-    '    if (totalPages === undefined) {',
-    '      totalPages = info.total_pages;',
-    '      totalCount = info.total_count;',
-    '      pageSize = info.per_page;',
-    '    } else if (info.total_count !== totalCount || info.per_page !== pageSize) throw new Error("Incomplete pagination");',
-    '    for (const item of body.result) {',
-    '      if (!item || typeof item.id !== "string" || item.id.length === 0 || typeof item.script_name !== "string" || item.script_name.length === 0) throw new Error("Malformed script");',
-    '      scripts.push(item.script_name);',
-    '    }',
-    '    page++;',
-    '  }',
-    '  if (scripts.length !== totalCount) throw new Error("Incomplete pagination");',
-    '} catch {',
-    '  console.error("Could not verify every Worker Script in the configured Cloudflare account. Check the account ID, API token permission, network, and API response. Nothing was deployed.");',
-    '  process.exit(1);',
-    '}',
-    'if (scripts.includes(workerName)) {',
-    '  console.error("Worker name " + JSON.stringify(workerName) + " already exists in account " + accountId + ". The guard will not adopt, overwrite, rename, or deploy it.");',
-    '  console.error("Choose a new Worker name or have the account owner resolve the conflict; then run this guard again.");',
-    '  process.exit(2);',
-    '}',
-    'if (process.stdin.isTTY !== true) {',
-    '  console.error("No Worker Script with this name was found. Rerun interactively and confirm the exact name before deploying.");',
-    '  process.exit(2);',
-    '}',
-    'const prompt = createInterface({ input: process.stdin, output: process.stderr });',
-    'const confirmation = await prompt.question("Confirm the Worker name is unused in this account by typing " + JSON.stringify(workerName) + ": ");',
-    'prompt.close();',
-    'if (confirmation !== workerName) {',
-    '  console.error("Name confirmation did not match. Nothing was deployed.");',
-    '  process.exit(2);',
-    '}',
-    'const deploy = run(environment ? ["deploy", "--env", environment] : ["deploy"], true);',
-    'if (deploy.stdout) process.stdout.write(deploy.stdout);',
-    'if (deploy.stderr) process.stderr.write(deploy.stderr);',
-    'process.exit(deploy.status ?? 1);',
-    '',
-  ].join('\n'),
-  '.gitignore': 'node_modules/\n.wrangler/\n.dev.vars*\n',
-  'README.md': [
-    `# ${name}`,
-    '',
-    'A small Cloudflare Worker entry project for Payload Storage Sanity. Runtime code comes from the published package.',
-    '',
-    '## Configure and deploy',
-    '',
-    '1. Install dependencies with `bun install`.',
-    '2. Run `bunx wrangler whoami` and choose the intended account.',
-    '3. Set its account ID in `wrangler.jsonc` as `account_id`.',
-    '4. For local development, put `SANITY_TOKEN` and `UPLOAD_TRANSPORT_SECRET` in `.dev.vars`.',
-    '5. Deploy through `bun run deploy`, which checks the configured account before deployment.',
-    '',
-    '`bun run dev` enables HTTP only for loopback Payload endpoints used by local development. This override is not included in deploy commands.',
-    'Set `SANITY_TOKEN` and `UPLOAD_TRANSPORT_SECRET` as Wrangler secrets for every deployed environment.',
-    "The pre-deploy guard uses Wrangler's native login to deploy and CLOUDFLARE_API_TOKEN with read-only Workers Scripts permission to check the configured account.",
-    'It checks every page of the account-scoped Workers Scripts API and requires interactive exact-name confirmation when no script exists.',
-    'A detected script is never adopted, overwritten, renamed, or deployed over. Resolve a conflict with the account owner,',
-    'or choose a new `--name` and initialize a separate project. If initialization stopped midway, inspect the manifest and files;',
-    'remove only the incomplete generated project after confirming it contains no user data, then rerun init.',
-    '',
-    'Wrangler environments use distinct names: the base Worker, `-staging`, and `-production`.',
-    'Use `bun run deploy:staging` or `bun run deploy:production` for environment deployments; these run the same name guard.',
-    'The check and deployment are not atomic. Another actor can create the name after the check and before deployment.',
-    '',
-  ].join('\n'),
+  '.dev.vars.example':
+    '# Local Worker secrets. Init creates a private .dev.vars with a generated signing secret.\nSANITY_API_TOKEN=\nSANITY_UPLOAD_SECRET=\n',
+  '.gitignore': GITIGNORE,
+  'README.md': workerReadme(name),
 })
 
 const lstatOrNull = async (path: string) => {
@@ -249,16 +146,53 @@ const assertRealPath = async (root: string, target: string): Promise<void> => {
 }
 
 const assertApplicationRoot = async (root: string): Promise<void> => {
-  const entries = await readdir(root).catch((error: unknown) => {
-    if (isCode(error, 'ENOENT') || isCode(error, 'ENOTDIR')) return []
-    throw error
-  })
-  if (!entries.some((entry) => PAYLOAD_CONFIG.test(entry))) {
-    throw new ScaffoldError(
-      'MISSING_CONFIGURATION',
-      `No payload.config file found in ${root}. Run init from the Payload application root.`
-    )
+  for (const source of [root, join(root, 'src')]) {
+    const entries = await readdir(source, { withFileTypes: true }).catch((error: unknown) => {
+      if (isCode(error, 'ENOENT') || isCode(error, 'ENOTDIR')) return []
+      throw error
+    })
+    if (entries.some((entry) => entry.isFile() && PAYLOAD_CONFIG.test(entry.name))) return
   }
+  throw new ScaffoldError(
+    'MISSING_CONFIGURATION',
+    `No payload.config file found in ${root} or its src directory. Run init from the Payload application root.`
+  )
+}
+
+async function applicationPackage(path: string): Promise<{ name?: string; workspaces?: unknown }> {
+  try {
+    return JSON.parse(await readFile(join(path, 'package.json'), 'utf8')) ?? {}
+  } catch (error) {
+    if (isCode(error, 'ENOENT')) return {}
+    throw new ScaffoldError('INVALID_PACKAGE', `Could not read package.json in ${path}.`)
+  }
+}
+
+async function workspaceRoot(root: string): Promise<string> {
+  for (let path = root; ; path = dirname(path)) {
+    if (
+      (await applicationPackage(path)).workspaces ||
+      (await lstatOrNull(join(path, 'pnpm-workspace.yaml')))
+    )
+      return path
+    if (await lstatOrNull(join(path, '.git'))) return path
+    if (dirname(path) === path) return root
+  }
+}
+
+function applicationWorkerName(packageName?: string): string {
+  if (typeof packageName !== 'string') return DEFAULT_WORKER_NAME
+  const suffix = packageName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  if (!suffix) return DEFAULT_WORKER_NAME
+  const name = `sanity-storage-${suffix}`
+  // Reserve space for the longest generated environment suffix.
+  const maxLength = 63 - '-production'.length
+  return name.length <= maxLength
+    ? name
+    : `${name.slice(0, maxLength - 9).replace(/-+$/g, '')}-${sha256(packageName).slice(0, 8)}`
 }
 
 const ensureDirectory = async (
@@ -307,63 +241,6 @@ const manifestFor = async (path: string): Promise<Manifest | null> => {
     'SCAFFOLD_INCOMPLETE',
     `The manifest ${path} is invalid. Inspect the project and recover it manually.`
   )
-}
-
-const stripJsonc = (source: string): string => {
-  let output = ''
-  let quote = false
-  let escaped = false
-  for (let index = 0; index < source.length; index++) {
-    const char = source[index]!
-    const next = source[index + 1]
-    if (quote) {
-      output += char
-      if (escaped) escaped = false
-      else if (char === '\\') escaped = true
-      else if (char === '"') quote = false
-      continue
-    }
-    if (char === '"') {
-      quote = true
-      output += char
-    } else if (char === '/' && next === '/') {
-      while (index < source.length && source[index] !== '\n') index++
-      output += '\n'
-    } else if (char === '/' && next === '*') {
-      index += 2
-      while (index < source.length && !(source[index] === '*' && source[index + 1] === '/')) {
-        if (source[index] === '\n') output += '\n'
-        index++
-      }
-      if (index >= source.length) throw new Error('Unterminated JSONC comment')
-      index++
-    } else {
-      output += char
-    }
-  }
-  if (quote) throw new Error('Unterminated JSONC string')
-  let result = ''
-  quote = false
-  escaped = false
-  for (let index = 0; index < output.length; index++) {
-    const char = output[index]!
-    if (quote) {
-      result += char
-      if (escaped) escaped = false
-      else if (char === '\\') escaped = true
-      else if (char === '"') quote = false
-    } else if (char === '"') {
-      quote = true
-      result += char
-    } else if (char === ',') {
-      let next = index + 1
-      while (/\s/.test(output[next] ?? '')) next++
-      if (output[next] !== '}' && output[next] !== ']') result += char
-    } else {
-      result += char
-    }
-  }
-  return result
 }
 
 const wranglerNames = (value: unknown): string[] => {
@@ -457,11 +334,12 @@ const assertNoNameConflict = async (
 ): Promise<void> => {
   const scan = async (current: string): Promise<void> => {
     if (current === directory) return
-    for (const entry of await readdir(current, { withFileTypes: true })) {
+    const entries = await readdir(current, { withFileTypes: true })
+    for (const entry of entries) {
       const path = join(current, entry.name)
       if (entry.isSymbolicLink()) continue
       if (entry.isDirectory()) {
-        if (entry.name !== 'node_modules' && entry.name !== '.git') await scan(path)
+        if (!ignoredDirectories.has(entry.name)) await scan(path)
         continue
       }
       if (!entry.isFile() || !entry.name.endsWith('.manifest.json')) continue
@@ -485,7 +363,7 @@ const assertNoNameConflict = async (
         )
       }
     }
-    for (const entry of await readdir(current, { withFileTypes: true })) {
+    for (const entry of entries) {
       if (!entry.isFile() || !/^wrangler\.(jsonc|json|toml)$/.test(entry.name)) continue
       const path = join(current, entry.name)
       try {
@@ -569,6 +447,24 @@ const writeNew = async (path: string, content: string, created: Created[]): Prom
   created.push({ path, directory: false })
 }
 
+async function writeLocalSecrets(directory: string, created: Created[]): Promise<string | null> {
+  const path = join(directory, '.dev.vars')
+  const file = await open(path, 'wx', 0o600).catch((error: unknown) => {
+    if (isCode(error, 'EEXIST')) return null
+    throw error
+  })
+  if (!file) return null
+  created.push({ path, directory: false })
+  try {
+    await file.writeFile(
+      `SANITY_API_TOKEN=\nSANITY_UPLOAD_SECRET=${randomBytes(32).toString('hex')}\n`
+    )
+  } finally {
+    await file.close()
+  }
+  return path
+}
+
 const rollback = async (created: Created[]): Promise<void> => {
   for (const item of [...created].reverse()) {
     if (item.directory) await rmdir(item.path).catch(() => undefined)
@@ -592,14 +488,23 @@ export const generateCloudflareProject = async (
   options: GenerateCloudflareProjectOptions = {}
 ): Promise<GenerateCloudflareProjectResult> => {
   const root = resolve(options.applicationRoot ?? process.cwd())
-  const name = options.name ?? DEFAULT_WORKER_NAME
-  assertWorkerName(name)
-  const names = effectiveWorkerNames(name)
   const directory = resolveTarget(root, options.directory ?? DEFAULT_DIRECTORY)
   await assertApplicationRoot(root)
   await assertRealPath(root, directory)
+  const targetInfo = await lstatOrNull(directory)
+  if (targetInfo && !targetInfo.isDirectory()) {
+    throw new ScaffoldError('DIRECTORY_CONFLICT', `${directory} exists and is not a directory.`)
+  }
+  const manifestPath = join(directory, MANIFEST_FILE)
+  const name =
+    options.name ??
+    (await manifestFor(manifestPath))?.name ??
+    applicationWorkerName((await applicationPackage(root)).name)
+  assertWorkerName(name)
+  const names = effectiveWorkerNames(name)
+  const workspace = await workspaceRoot(root)
   const lockPaths = names
-    .map((effective) => join(root, `.${effective}.payload-sanity-storage-init.lock`))
+    .map((effective) => join(workspace, `.${effective}.payload-sanity-storage-init.lock`))
     .sort()
   const lockedPaths: Array<{ path: string; token: string }> = []
   const created: Created[] = []
@@ -608,12 +513,11 @@ export const generateCloudflareProject = async (
       const token = await acquireLock(lockPath, name, directory)
       lockedPaths.push({ path: lockPath, token })
     }
-    await assertNoNameConflict(root, directory, names)
+    await assertNoNameConflict(workspace, directory, names)
     const version = await packageVersion()
     const info = await lstatOrNull(directory)
     if (info && !info.isDirectory())
       throw new ScaffoldError('DIRECTORY_CONFLICT', `${directory} exists and is not a directory.`)
-    const manifestPath = join(directory, MANIFEST_FILE)
     const previous = info ? await manifestFor(manifestPath) : null
     const files = templates(name, version)
     if (!info || (await readdir(directory)).length === 0) {
@@ -627,6 +531,14 @@ export const generateCloudflareProject = async (
         hashes[path] = sha256(content)
         written.push(file)
       }
+      if (
+        options.localSecrets !== false &&
+        process.env.SANITY_API_TOKEN === undefined &&
+        process.env.SANITY_UPLOAD_SECRET === undefined
+      ) {
+        const secrets = await writeLocalSecrets(directory, created)
+        if (secrets) written.push(secrets)
+      }
       const manifest: Manifest = {
         schemaVersion: 1,
         name,
@@ -636,7 +548,7 @@ export const generateCloudflareProject = async (
       }
       await writeNew(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, created)
       written.push(manifestPath)
-      return { directory, written, customized: [], unchanged: false }
+      return { directory, name, written, customized: [], unchanged: false, legacy: false }
     }
     if (
       !previous ||
@@ -645,11 +557,12 @@ export const generateCloudflareProject = async (
     ) {
       throw new ScaffoldError(
         'DIRECTORY_CONFLICT',
-        `${directory} is not an initialized project for "${name}". Existing files were left untouched.`
+        `${directory} is not an initialized project for "${name}". Choose another --dir, or rerun without --name to reuse the existing Worker.`
       )
     }
     const existingPaths = Object.keys(previous.files).sort()
-    if (existingPaths.join('\0') !== Object.keys(files).sort().join('\0')) {
+    const legacy = existingPaths.includes('scripts/predeploy.mjs')
+    if (!legacy && existingPaths.join('\0') !== Object.keys(files).sort().join('\0')) {
       throw new ScaffoldError(
         'SCAFFOLD_INCOMPLETE',
         `Manifest ${manifestPath} does not match this scaffold version. Inspect it before recovery.`
@@ -657,8 +570,9 @@ export const generateCloudflareProject = async (
     }
     const customized: string[] = []
     const missing: string[] = []
-    for (const [path, content] of Object.entries(files)) {
+    for (const path of existingPaths) {
       const file = join(directory, path)
+      resolveTarget(directory, path)
       await assertRealPath(directory, file)
       const fileInfo = await lstatOrNull(file)
       if (!fileInfo) {
@@ -671,11 +585,13 @@ export const generateCloudflareProject = async (
           `${file} is not a regular file. Inspect it before recovery.`
         )
       const current = sha256(await readFile(file))
-      if (current !== previous.files[path] || current !== sha256(content)) customized.push(file)
+      if (current !== previous.files[path]) customized.push(file)
     }
     const inspectExtras = async (path: string): Promise<string[]> => {
       const found: string[] = []
       for (const entry of await readdir(path, { withFileTypes: true })) {
+        if (ignoredDirectories.has(entry.name) || /^\.(?:dev\.vars|env)(?:\.|$)/.test(entry.name))
+          continue
         const fullPath = join(path, entry.name)
         if (entry.isSymbolicLink()) {
           throw new ScaffoldError(
@@ -686,27 +602,33 @@ export const generateCloudflareProject = async (
         if (entry.isDirectory()) found.push(...(await inspectExtras(fullPath)))
         else if (entry.isFile()) {
           const key = relative(directory, fullPath).split(sep).join('/')
-          if (key !== MANIFEST_FILE && !(key in files)) found.push(fullPath)
+          if (key !== MANIFEST_FILE && !(key in previous.files)) found.push(fullPath)
         }
       }
       return found
     }
     customized.push(...(await inspectExtras(directory)))
     const changed = [...missing]
+    if (legacy && changed.length) {
+      throw new ScaffoldError(
+        'SCAFFOLD_INCOMPLETE',
+        `The existing Worker is missing generated files: ${changed.join(', ')}. Restore them from version control before retrying.`
+      )
+    }
     for (const path of missing) {
       const file = join(directory, path)
       await ensureDirectory(directory, dirname(file), created)
       await writeNew(file, files[path]!, created)
     }
+    const written = changed.map((path) => join(directory, path))
     if (changed.length) {
       const hashes = { ...previous.files }
       for (const path of changed) hashes[path] = sha256(files[path]!)
       const updated = { ...previous, packageVersion: version, files: hashes }
       await writeFile(manifestPath, `${JSON.stringify(updated, null, 2)}\n`)
     }
-    const written = changed.map((path) => join(directory, path))
     if (changed.length) written.push(manifestPath)
-    return { directory, written, customized, unchanged: changed.length === 0 }
+    return { directory, name, written, customized, unchanged: written.length === 0, legacy }
   } catch (error) {
     await rollback(created)
     throw normalizeError(error)

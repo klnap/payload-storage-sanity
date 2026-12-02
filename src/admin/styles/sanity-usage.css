@@ -1,0 +1,138 @@
+/* Payload exposes beforeActions. Its search bar lays the actions out as flex items. */
+.pss-sanity-usage__toolbar-action.pill {
+  display: grid;
+  place-items: center;
+  order: 1;
+  inline-size: calc(var(--base) * 1.2);
+  block-size: calc(var(--base) * 1.2);
+  padding: 0;
+}
+
+.search-bar__actions:has(> .pss-sanity-usage__toolbar-action)
+  > :is(.list-controls__toggle-sort, .list-controls__toggle-group-by, .list-controls__popup) {
+  order: 2;
+}
+
+.pss-sanity-usage__toolbar-action svg {
+  display: block;
+  inline-size: calc(var(--base) * 0.9);
+}
+
+/* Match Payload's small breakpoint before its viewport state hydrates. */
+@media (max-width: 768px) {
+  .pss-sanity-usage__toolbar-action.pill {
+    display: none;
+  }
+}
+
+.pss-sanity-usage__metrics {
+  display: grid;
+  gap: calc(var(--base) * 1.5);
+  list-style: none;
+  margin-block: 0 calc(var(--base) * 1.5);
+  padding: var(--base) 0 0;
+  border-block-start: 1px solid var(--theme-elevation-150);
+}
+
+.pss-sanity-usage__metrics li {
+  display: grid;
+  gap: calc(var(--base) * 0.25);
+}
+
+.pss-sanity-usage__metric-heading,
+.pss-sanity-usage__footer {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--base) * 0.5);
+  justify-content: space-between;
+}
+
+.pss-sanity-usage__metric-heading {
+  font-size: 1.125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.pss-sanity-usage__period {
+  position: relative;
+}
+
+.pss-sanity-usage__period-label.btn {
+  padding: 0;
+  min-height: auto;
+  font: inherit;
+  color: inherit;
+}
+
+.pss-sanity-usage__metrics progress {
+  --pss-usage-fill: var(--theme-elevation-700);
+  appearance: none;
+  display: block;
+  inline-size: 100%;
+  block-size: calc(var(--base) * 0.35);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--style-radius-s);
+  background: var(--theme-elevation-150);
+}
+
+.pss-sanity-usage__metrics progress::-webkit-progress-bar {
+  background: var(--theme-elevation-150);
+}
+
+.pss-sanity-usage__metrics progress::-webkit-progress-value {
+  background: var(--pss-usage-fill);
+}
+
+.pss-sanity-usage__metrics progress::-moz-progress-bar {
+  background: var(--pss-usage-fill);
+}
+
+.pss-sanity-usage__metrics [data-level="warning"] progress {
+  --pss-usage-fill: var(--theme-warning-500);
+}
+
+.pss-sanity-usage__metrics [data-level="limit"] progress {
+  --pss-usage-fill: var(--theme-error-500);
+}
+
+.pss-sanity-usage__detail,
+.pss-sanity-usage__footer small {
+  color: var(--theme-elevation-650);
+}
+
+.pss-sanity-usage__warning {
+  color: var(--theme-warning-800);
+}
+
+.pss-sanity-usage__metrics [data-level="limit"] .pss-sanity-usage__warning {
+  color: var(--theme-error-650);
+}
+
+.pss-sanity-usage__amount {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: calc(var(--base) * 0.35);
+  font-variant-numeric: tabular-nums;
+}
+
+.pss-sanity-usage__amount strong {
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.pss-sanity-usage__footer {
+  align-items: center;
+  flex-wrap: wrap;
+  border-block-start: 1px solid var(--theme-elevation-150);
+  padding-block-start: calc(var(--base) * 0.75);
+}
+
+.pss-sanity-usage__footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--base) * 0.35);
+  margin-inline-start: auto;
+}

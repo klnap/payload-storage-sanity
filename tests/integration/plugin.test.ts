@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { cloudStoragePlugin } from '@payloadcms/plugin-cloud-storage'
 import type { CollectionConfig, Config, Field } from 'payload'
 
-import { sanityStorage } from '../../src/plugin'
+import { sanityStorage } from '../../src/payload/plugin'
 import { enTestT } from '../helpers/enTestT'
 
 function collectFields(fields: Field[] | undefined): Field[] {
@@ -40,7 +40,8 @@ function applyPlugin(collections: Config['collections']): Config {
 
 function applyPluginOptions(
   collections: Config['collections'],
-  options: Omit<Parameters<typeof sanityStorage>[0], 'projectId' | 'dataset' | 'token'> = {}
+  options: Omit<Parameters<typeof sanityStorage>[0], 'projectId' | 'dataset' | 'token'> = {},
+  hostConfig: Pick<Config, 'bodyParser' | 'upload'> = {}
 ): Config {
   const plugin = sanityStorage({
     projectId: 'demo',
@@ -54,6 +55,7 @@ function applyPluginOptions(
     secret: 'test',
     db: {} as Config['db'],
     collections,
+    ...hostConfig,
   } as Config
 
   const result = plugin(incoming)
@@ -93,15 +95,15 @@ describe('sanityStorage', () => {
     expect(sessionCollection?.fields.some((field) => 'name' in field && field.name === 'id')).toBe(
       true
     )
-    expect(config.endpoints?.map(({ path }) => path)).toContain('/sanity-upload/tickets')
-    expect(config.endpoints?.map(({ path }) => path)).toContain('/sanity-upload/claims')
-    expect(config.custom?.sanityStorageUpload).toEqual({
+    expect(config.endpoints?.map(({ path }) => path)).toContain('/sanity-storage/upload/tickets')
+    expect(config.endpoints?.map(({ path }) => path)).toContain('/sanity-storage/upload/claim')
+    expect(config.admin?.custom?.sanityStorageUpload).toEqual({
       endpoint: 'https://uploads.example.test/v1/upload',
       maxSizeBytes: 50 * 1024 * 1024,
       protocolVersion: 1,
-      ticketPath: '/sanity-upload/tickets',
+      ticketPath: '/sanity-storage/upload/tickets',
     })
-    expect(JSON.stringify(config.custom)).not.toContain(secret)
+    expect(JSON.stringify(config.admin?.custom)).not.toContain(secret)
   })
 
   test('rejects external upload without a trusted public serverURL or the transaction store', async () => {
@@ -240,6 +242,35 @@ describe('sanityStorage', () => {
       adapter: 'sanity',
     })
     expect(config.collections?.find(({ slug }) => slug === 'pages')?.upload).toBeUndefined()
+  })
+
+  test('does not require Sharp for default Sanity storage and rejects ignored Sharp-only options', () => {
+    const configured = sanityStorage({
+      projectId: 'demo',
+      dataset: 'production',
+      token: 'token',
+      collections: { media: true },
+    })({
+      secret: 'test',
+      db: {} as Config['db'],
+      collections: [{ slug: 'media', upload: true, fields: [] }],
+    } as Config)
+    expect(configured.collections?.find(({ slug }) => slug === 'media')?.upload).toMatchObject({
+      crop: true,
+    })
+
+    expect(() =>
+      sanityStorage({
+        projectId: 'demo',
+        dataset: 'production',
+        token: 'token',
+        collections: { media: true },
+      })({
+        secret: 'test',
+        db: {} as Config['db'],
+        collections: [{ slug: 'media', upload: { resizeOptions: { width: 400 } }, fields: [] }],
+      } as Config)
+    ).toThrow(/upload\.resizeOptions requires Payload Sharp processing/)
   })
 
   test('limits explicit collection selection and preserves mixed options', () => {
@@ -459,22 +490,23 @@ describe('sanityStorage', () => {
     )
   })
 
-  test('sets defaultPopulate and forceSelect on media collections for preset default', () => {
-    const config = applyPlugin([{ slug: 'media', upload: true, fields: [] }])
-    const media = config.collections?.find((c) => c.slug === 'media')
+  test('sets defaultPopulate and forceSelect on an upload collection with a custom slug', () => {
+    const config = applyPluginOptions([{ slug: 'library', upload: true, fields: [] }], {
+      collections: { library: true },
+    })
+    const library = config.collections?.find((collection) => collection.slug === 'library')
 
-    expect(media?.defaultPopulate).toMatchObject({
+    expect(library?.defaultPopulate).toMatchObject({
       id: true,
       url: true,
       focalX: true,
-      sanity: { asset: { metadata: { dimensions: true, lqip: true } } },
+      sanity: { asset: true },
     })
-    expect(media?.forceSelect).toMatchObject({
-      sanity: { asset: { metadata: { dimensions: true, lqip: true } } },
-      alt: true,
+    expect(library?.forceSelect).toMatchObject({
+      sanity: { asset: true },
       sync: true,
       url: true,
-      width: true,
+      thumbnailURL: true,
     })
   })
 
@@ -508,13 +540,13 @@ describe('sanityStorage', () => {
       hideRemoveFile: false,
     })
     const uploadConfig = media?.upload
-    expect((uploadConfig as { imageSizes?: unknown }).imageSizes).toEqual([])
+    expect((uploadConfig as { imageSizes?: unknown }).imageSizes).toBeUndefined()
 
     const pages = config.collections?.find((c) => c.slug === 'pages')
     expect(pages?.upload).toBeUndefined()
   })
 
-  test('forces imageSizes to [] even when the collection defines imageSizes', () => {
+  test('omits Payload image sizes when Sharp is unavailable', () => {
     const config = applyPlugin([
       {
         slug: 'media',
@@ -524,6 +556,23 @@ describe('sanityStorage', () => {
         fields: [],
       },
     ])
+    const media = config.collections?.find((c) => c.slug === 'media')
+    expect((media?.upload as { imageSizes?: unknown })?.imageSizes).toBeUndefined()
+  })
+
+  test('suppresses Payload image sizes when Sharp is configured', () => {
+    const plugin = sanityStorage({
+      projectId: 'demo',
+      dataset: 'production',
+      token: 'token',
+      collections: { media: true },
+    })
+    const config = plugin({
+      secret: 'test',
+      db: {} as Config['db'],
+      sharp: (() => ({})) as NonNullable<Config['sharp']>,
+      collections: [{ slug: 'media', upload: true, fields: [] }],
+    } as Config)
     const media = config.collections?.find((c) => c.slug === 'media')
     expect((media?.upload as { imageSizes?: unknown })?.imageSizes).toEqual([])
   })
@@ -749,8 +798,8 @@ describe('sanityStorage', () => {
     }
 
     const paths = (config.endpoints ?? []).map((endpoint) => endpoint.path)
-    expect(paths).toContain('/sanity-storage/webhook')
-    expect(paths).toContain('/sanity-storage/reconcile')
+    expect(paths).toContain('/sanity-storage/sync/webhook')
+    expect(paths).toContain('/sanity-storage/sync/reconcile')
   })
 
   test('rejects configured upload collections missing from earlier plugin config', () => {
@@ -786,13 +835,13 @@ describe('sanityStorage', () => {
         collections: [{ slug: 'media', upload: true, fields: [] }],
         endpoints: [
           {
-            path: '/sanity-storage/webhook',
+            path: '/sanity-storage/sync/webhook',
             method: 'post',
             handler: async () => Response.json({ host: true }),
           },
         ],
       } as Config)
-    ).toThrow('endpoint POST /sanity-storage/webhook conflicts with a host endpoint')
+    ).toThrow('endpoint POST /sanity-storage/sync/webhook conflicts with a host endpoint')
   })
 
   test('rejects host collisions with the media usage endpoint', () => {
@@ -812,17 +861,17 @@ describe('sanityStorage', () => {
             slug: 'media',
             upload: true,
             fields: [],
-            endpoints: [
-              {
-                path: '/:id/usage',
-                method: 'get',
-                handler: async () => Response.json({ host: true }),
-              },
-            ],
+          },
+        ],
+        endpoints: [
+          {
+            path: '/sanity-storage/usage/media/:id',
+            method: 'get',
+            handler: async () => Response.json({ host: true }),
           },
         ],
       } as Config)
-    ).toThrow('collection endpoint GET /:id/usage conflicts on "media"')
+    ).toThrow('endpoint GET /sanity-storage/usage/media/:id conflicts with a host endpoint')
   })
 
   test('does not register sync endpoints when sync is disabled', () => {
@@ -847,8 +896,8 @@ describe('sanityStorage', () => {
     }
 
     const paths = (config.endpoints ?? []).map((endpoint) => endpoint.path)
-    expect(paths).not.toContain('/sanity-storage/webhook')
-    expect(paths).not.toContain('/sanity-storage/reconcile')
+    expect(paths).not.toContain('/sanity-storage/sync/webhook')
+    expect(paths).not.toContain('/sanity-storage/sync/reconcile')
   })
 
   test('replaces cloud-storage afterChange tail with chained upload rollback hook in full mode', () => {
@@ -856,8 +905,28 @@ describe('sanityStorage', () => {
     const media = config.collections?.find((c) => c.slug === 'media')
     const afterChangeHooks = media?.hooks?.afterChange ?? []
 
-    // No user afterChange hooks: cloud-storage registers one hook; sanity replaces it with a single chain.
-    expect(afterChangeHooks.length).toBe(1)
+    // Upload persistence runs first; lifecycle cleanup is a separate afterChange hook.
+    expect(afterChangeHooks.length).toBe(2)
+  })
+
+  test('enables safe Sanity asset cleanup by default and supports an explicit opt-out', () => {
+    const enabled = applyPlugin([{ slug: 'media', upload: true, fields: [] }])
+    expect(enabled.collections?.some(({ slug }) => slug === 'sanity-storage-asset-cleanup')).toBe(
+      true
+    )
+    expect(enabled.endpoints?.some(({ path }) => path === '/sanity-storage/assets/reconcile')).toBe(
+      true
+    )
+
+    const disabled = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+      deleteSanityAssets: false,
+    })
+    expect(disabled.collections?.some(({ slug }) => slug === 'sanity-storage-asset-cleanup')).toBe(
+      false
+    )
+    expect(
+      disabled.endpoints?.some(({ path }) => path === '/sanity-storage/assets/reconcile')
+    ).toBe(false)
   })
 
   test('registers dedupe hooks only when dedupeUploads is true', () => {
@@ -908,7 +977,9 @@ describe('sanityStorage', () => {
   })
 
   test('registers delete afterOperation normalizer when reference guard is enabled', () => {
-    const config = applyPlugin([{ slug: 'media', upload: true, fields: [] }])
+    const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+      deleteSanityAssets: false,
+    })
     const media = config.collections?.find((c) => c.slug === 'media')
     const afterOperationHooks = media?.hooks?.afterOperation ?? []
 
@@ -916,7 +987,9 @@ describe('sanityStorage', () => {
   })
 
   test('reference-integrity hook rejects referenced media deletion', async () => {
-    const config = applyPlugin([{ slug: 'media', upload: true, fields: [] }])
+    const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+      deleteSanityAssets: false,
+    })
 
     const media = config.collections?.find((c) => c.slug === 'media')
     const beforeDeleteHooks = media?.hooks?.beforeDelete ?? []
@@ -992,6 +1065,7 @@ describe('sanityStorage', () => {
       token: 'token',
       collections: { media: true },
       preventDeleteWhenReferenced: false,
+      deleteSanityAssets: false,
     })
 
     const config = plugin({
@@ -1017,6 +1091,7 @@ describe('sanityStorage', () => {
       token: 'token',
       collections: { media: { preventDeleteWhenReferenced: false } },
       preventDeleteWhenReferenced: true,
+      deleteSanityAssets: false,
     })
 
     const config = plugin({
@@ -1088,7 +1163,9 @@ describe('sanityStorage', () => {
     const media = config.collections?.find((c) => c.slug === 'media')
     const tabs = media?.fields?.find((f) => f.type === 'tabs')
     expect(tabs).toBeDefined()
-    expect(tabs && 'tabs' in tabs && tabs.tabs?.map((t) => t.label)).toEqual([
+    const labels = tabs && 'tabs' in tabs ? tabs.tabs?.map((tab) => tab.label) : []
+    const t = ((key: string) => key) as never
+    expect(labels?.map((label) => (typeof label === 'function' ? label({ t }) : label))).toEqual([
       'Asset',
       'References',
     ])
@@ -1117,13 +1194,144 @@ describe('sanityStorage', () => {
     const sync = media?.fields?.find((f) => 'name' in f && f.name === 'sync')
     expect(sync).toBeDefined()
     expect(sync && 'hidden' in sync && sync.hidden === true).toBe(true)
-    expect(media?.admin?.components?.edit?.Upload).toEqual({
-      path: '@klnap/payload-storage-sanity/admin#MediaAssetUpload',
-      clientProps: { titleInput: true },
+    expect(media?.admin?.components?.edit?.Upload).toMatchObject({
+      path: '@klnap/payload-storage-sanity/admin#AssetUpload',
+      clientProps: {
+        deferLocalImageCrop: false,
+        filenameTitleFallback: true,
+        savePosterWithDocument: true,
+        titleInput: true,
+        serveVideoSource: true,
+        imageOptimization: { maxLongEdge: 4096 },
+        videoOptimization: { maxLongEdge: 1920, maxShortEdge: 1080, maxFrameRate: 60 },
+      },
     })
     expect(media?.fields?.some((f) => 'name' in f && f.name === '_objectKey')).toBe(false)
     const rootSanityCount =
       media?.fields?.filter((f) => 'name' in f && f.name === 'sanity').length ?? 0
     expect(rootSanityCount).toBe(1)
+  })
+  test('keeps the original upload path when optimization is explicitly disabled', () => {
+    for (const optimization of [false, { video: false }] as const) {
+      const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+        optimization,
+      })
+      expect(
+        config.collections?.find(({ slug }) => slug === 'media')?.admin?.components?.edit?.Upload
+      ).toMatchObject({ clientProps: { videoOptimization: false, savePosterWithDocument: true } })
+    }
+  })
+  test('scopes the default to full storage mode', () => {
+    for (const mode of ['fields-only', 'off'] as const) {
+      const collections = [
+        { slug: 'media', upload: true, fields: [] },
+      ] satisfies Config['collections']
+      expect(() => applyPluginOptions(collections, { mode, optimization: {} })).not.toThrow()
+      expect(() =>
+        applyPluginOptions(collections, { mode, optimization: { video: { maxFrameRate: 30 } } })
+      ).toThrow('optimization.video requires storage mode "full"')
+    }
+  })
+  test('passes resolved video policy and upload limits as serializable admin props', () => {
+    const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+      optimization: {
+        video: { maxFrameRate: 30, removeAudio: true, bitrate: 4_000_000 },
+      },
+      uploadMaxSize: { byType: { video: 25_000_000 } },
+    })
+    expect(
+      config.collections?.find(({ slug }) => slug === 'media')?.admin?.components?.edit?.Upload
+    ).toMatchObject({
+      clientProps: {
+        videoOptimization: {
+          maxLongEdge: 1920,
+          maxShortEdge: 1080,
+          maxFrameRate: 30,
+          removeAudio: true,
+          bitrate: 4_000_000,
+        },
+        videoMaxOutputBytes: 25_000_000,
+      },
+    })
+  })
+  test('serializes independent image policy and limits for the upload field', () => {
+    const config = applyPluginOptions([{ slug: 'media', upload: true, fields: [] }], {
+      optimization: { image: { maxLongEdge: 3000 }, video: false },
+      uploadMaxSize: { byType: { image: 8_000_000 } },
+    })
+    expect(
+      config.collections?.find(({ slug }) => slug === 'media')?.admin?.components?.edit?.Upload
+    ).toMatchObject({
+      clientProps: {
+        imageOptimization: { maxLongEdge: 3000 },
+        imageMaxOutputBytes: 8_000_000,
+        videoOptimization: false,
+      },
+    })
+  })
+  test('uses Payload multipart limits for internally uploaded prepared videos', () => {
+    const config = applyPluginOptions(
+      [{ slug: 'media', upload: true, fields: [] }],
+      { optimization: { video: { maxFrameRate: 30 } } },
+      { bodyParser: { limits: { fileSize: 10_000_000 } } }
+    )
+    expect(
+      config.collections?.find(({ slug }) => slug === 'media')?.admin?.components?.edit?.Upload
+    ).toMatchObject({ clientProps: { videoMaxOutputBytes: 10_000_000 } })
+  })
+  test('registers project usage for the built-in collection toolbar and preserves custom lists', () => {
+    const collections = [
+      { slug: 'library', upload: true, fields: [] },
+      {
+        slug: 'custom',
+        upload: true,
+        fields: [],
+        admin: {
+          components: { views: { list: { Component: 'custom-list', actions: ['custom-action'] } } },
+        },
+      },
+      { slug: 'other', upload: true, fields: [] },
+    ] satisfies Config['collections']
+    const selected = { library: true, custom: true, other: false }
+    const defaults = applyPluginOptions(collections, { collections: selected })
+    const list = (config: Config, slug: string) =>
+      config.collections?.find((collection) => collection.slug === slug)?.admin?.components?.views
+        ?.list
+    expect(defaults.endpoints?.filter(({ path }) => path === '/sanity-storage/usage')).toHaveLength(
+      1
+    )
+    expect(list(defaults, 'library')).toMatchObject({
+      Component: {
+        path: '@klnap/payload-storage-sanity/admin#GalleryList',
+        clientProps: { gallery: true },
+      },
+      actions: [{ path: '@klnap/payload-storage-sanity/admin#SanityUsageAction' }],
+    })
+    expect(list(defaults, 'custom')).toEqual({
+      Component: 'custom-list',
+      actions: ['custom-action'],
+    })
+    expect(list(defaults, 'other')).toBeUndefined()
+    const off = applyPluginOptions(collections, { collections: selected, admin: { usage: false } })
+    expect(off.endpoints?.some(({ path }) => path === '/sanity-storage/usage')).toBe(false)
+    expect(list(off, 'library')?.actions).toBeUndefined()
+
+    const access = () => true
+    const config = applyPluginOptions(collections, {
+      collections: selected,
+      admin: { gallery: false, usage: { access } },
+    })
+    expect(list(config, 'library')).toMatchObject({
+      Component: {
+        path: '@klnap/payload-storage-sanity/admin#GalleryList',
+        clientProps: { gallery: false },
+      },
+      actions: [
+        {
+          path: '@klnap/payload-storage-sanity/admin#SanityUsageAction',
+          serverProps: { access, projectId: 'demo' },
+        },
+      ],
+    })
   })
 })

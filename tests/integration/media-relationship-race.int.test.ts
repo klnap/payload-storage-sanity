@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { BasePayload, buildConfig } from 'payload'
 import { Client } from 'pg'
-import { sanityStorage } from '../../src/plugin'
+import { sanityStorage } from '../../src/payload/plugin'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
 process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = 'true'
@@ -87,6 +87,7 @@ describe.skipIf(!baseUrl)('media relationship/delete race (Postgres, real plugin
       dataset: 'production',
       token: 'token',
       collections: { media: true },
+      deleteSanityAssets: false,
       resolveFetch: () => async (input) => {
         if (String(input).includes('/assets/images/production')) {
           const hash = createHash('sha1').update(randomBytes(32)).digest('hex')

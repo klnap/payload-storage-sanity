@@ -3,6 +3,13 @@ import { resolveMappedPopulateAsset } from '@/consumers/image'
 import { toSanityImageProps } from '@/consumers/next/toSanityImageProps'
 
 const defaultAsset = {
+  caption: null,
+  credit: null,
+  filename: null,
+  filesize: null,
+  mimeType: null,
+  title: null,
+  poster: null,
   id: 'media-1',
   url: 'https://cdn.sanity.io/images/demo/production/hero.jpg',
   alt: 'Hero',
@@ -41,6 +48,13 @@ describe('resolveMappedPopulateAsset', () => {
     })
 
     expect(mapped).toEqual({
+      caption: null,
+      credit: null,
+      filename: null,
+      filesize: null,
+      mimeType: null,
+      title: null,
+      poster: null,
       focalX: 50,
       focalY: 50,
       id: 'https://cdn.example/custom.jpg',
@@ -69,6 +83,13 @@ describe('resolveMappedPopulateAsset', () => {
     })
 
     expect(mapped).toEqual({
+      caption: null,
+      credit: null,
+      filename: null,
+      filesize: null,
+      mimeType: null,
+      title: null,
+      poster: null,
       focalX: 50,
       focalY: 50,
       id: '',
@@ -80,7 +101,7 @@ describe('resolveMappedPopulateAsset', () => {
     })
   })
 
-  test('maps category, duration, poster, and focal coordinates without inferring playback support', () => {
+  test('maps MIME, poster URL and focal coordinates', () => {
     const posterAsset = {
       _id: 'image-poster',
       _type: 'sanity.imageAsset',
@@ -99,43 +120,18 @@ describe('resolveMappedPopulateAsset', () => {
 
     const mapped = resolveMappedPopulateAsset(custom, {
       url: 'video',
-      mediaType: 'metadata.mediaType',
-      duration: 'metadata.duration',
-      posterAsset: 'metadata.poster.asset',
-      posterTimestamp: 'metadata.poster.timestamp',
+      mimeType: 'mimeType',
+      posterUrl: 'metadata.poster.asset.url',
       focalX: 'focal.x',
       focalY: 'focal.y',
     })
 
     expect(mapped).toMatchObject({
-      mediaType: 'video',
-      duration: 12.5,
+      mimeType: 'video/mp4',
       focalX: 25,
       focalY: 75,
-      poster: { asset: posterAsset, timestamp: 4.25 },
+      poster: { url: posterAsset.url },
     })
-  })
-
-  test('preserves each supported category and does not infer one from MIME type', () => {
-    for (const mediaType of ['image', 'video', 'audio', 'file'] as const) {
-      expect(
-        resolveMappedPopulateAsset(
-          {
-            url: 'https://cdn.sanity.io/files/demo/production/asset',
-            mediaType,
-            mimeType: 'video/mp4',
-          },
-          { url: 'url', mediaType: 'mediaType' }
-        )?.mediaType
-      ).toBe(mediaType)
-    }
-
-    expect(
-      resolveMappedPopulateAsset(
-        { url: 'https://cdn.sanity.io/files/demo/production/asset', mimeType: 'video/mp4' },
-        { url: 'url', mediaType: 'mediaType' }
-      )?.mediaType
-    ).toBeUndefined()
   })
 
   test('does not mutate the source asset', () => {

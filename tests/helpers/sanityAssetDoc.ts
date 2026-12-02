@@ -1,5 +1,5 @@
 import type { JsonObject } from '@/core/contracts'
-import type { SanityMediaDocument } from '@/features/media/document'
+import type { SanityMediaDocument } from '@/payload/document'
 
 type AssetSeed = {
   _id: string

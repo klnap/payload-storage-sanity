@@ -31,6 +31,7 @@ export function mergeSanityStorageTranslations(i18n: Config['i18n']): Config['i1
 
   return {
     ...i18n,
+    fallbackLanguage: i18n?.fallbackLanguage ?? 'en',
     translations,
   }
 }

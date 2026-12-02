@@ -1,0 +1,33 @@
+{
+  "minimatch": [
+    {
+      "id": 1244623,
+      "url": "https://github.com/advisories/GHSA-g3hv-75wg-m249",
+      "title": "minimatch has potential denial of service via globparts amplification",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <11.0.1",
+      "cwe": ["CWE-405"],
+      "cvss": { "score": 0, "vectorString": null }
+    },
+    {
+      "id": 1251034,
+      "url": "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+      "title": "minimatch: minimatch.escape() output matches more or less than the literal input",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.4.0 <=11.0.7",
+      "cwe": ["CWE-116"],
+      "cvss": { "score": 5.4, "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:N" }
+    }
+  ],
+  "zod": [
+    {
+      "id": 1243066,
+      "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+      "title": "Zod can exhaust memory while validating oversized constrained collections",
+      "severity": "high",
+      "vulnerable_versions": "<4.6.6",
+      "cwe": ["CWE-770"],
+      "cvss": { "score": 7.5, "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H" }
+    }
+  ]
+}

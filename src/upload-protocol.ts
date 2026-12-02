@@ -8,7 +8,7 @@ export {
   signSanityUploadTicket,
   verifySanityUploadReceipt,
   verifySanityUploadTicket,
-} from '@/features/media/upload-transport/protocol'
+} from '@/transports/protocol'
 export type {
   SanityUploadOperation,
   SanityUploadProtocolVersion,
@@ -17,4 +17,4 @@ export type {
   SanityUploadReceiptClaims,
   SanityUploadTicket,
   SanityUploadTicketClaims,
-} from '@/features/media/upload-transport/protocol'
+} from '@/transports/protocol'

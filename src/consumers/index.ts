@@ -2,8 +2,17 @@ export type {
   SanityImageAssetMapping,
   SanityImageAssetPath,
 } from '@/consumers/image/resolveMappedPopulateAsset'
-export type { SanityAssetReference } from '@/sanity/assets/asset'
-export type { MediaAsset, MediaPoster, MediaType } from './assets'
+export type { SanityAssetReference, SanityImagePalette } from '@/sanity/assets/asset'
+export type {
+  Asset,
+  AssetImagePresentation,
+  AssetPoster,
+  AssetText,
+  AudioAsset,
+  FileAsset,
+  ImageAsset,
+  VideoAsset,
+} from './assets'
 export {
   type BuildSanityImageUrlOptions,
   buildSanityImageUrl,

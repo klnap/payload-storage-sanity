@@ -10,8 +10,8 @@
 // - Unchanged files are left untouched to keep their mtimes (no needless consumer rebuilds).
 import { spawn } from 'node:child_process'
 import {
-  appendFileSync,
   closeSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   openSync,
@@ -120,26 +120,16 @@ try {
   rmSync(stage, { recursive: true, force: true }) // leftovers of a killed build; the lock proves none is running
   await run('tsc', ['-p', 'tsconfig.build.json', '--outDir', 'dist.stage'])
   await run('tsc-alias', ['-p', 'tsconfig.build.json', '--outDir', 'dist.stage'])
-  mkdirSync(join(stage, 'admin/tailwind'), { recursive: true })
-  await run('tailwindcss', [
-    '-i',
-    './src/admin/tailwind/entry.css',
-    '-o',
-    './dist.stage/admin/tailwind/admin-tailwind.css',
-    '--minify',
-  ])
-  // The prefixed gallery utilities are built separately: a second `utilities` import in one
-  // entry would switch off source detection for the unprefixed admin utilities.
-  await run('tailwindcss', [
-    '-i',
-    './src/admin/tailwind/gallery.css',
-    '-o',
-    './dist.stage/admin/tailwind/gallery.css',
-    '--minify',
-  ])
-  const galleryCss = join(stage, 'admin/tailwind/gallery.css')
-  appendFileSync(join(stage, 'admin/tailwind/admin-tailwind.css'), readFileSync(galleryCss))
-  rmSync(galleryCss)
+  for (const directory of ['admin/styles', 'consumers/next']) {
+    const cssSource = join(root, 'src', directory)
+    const cssDestination = join(stage, directory)
+    mkdirSync(cssDestination, { recursive: true })
+    for (const filename of readdirSync(cssSource)) {
+      if (filename.endsWith('.css')) {
+        copyFileSync(join(cssSource, filename), join(cssDestination, filename))
+      }
+    }
+  }
   publish()
 } catch (error) {
   console.error(error instanceof Error ? error.message : error)

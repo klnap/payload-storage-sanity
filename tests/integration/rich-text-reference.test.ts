@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { SanitizedConfig } from 'payload'
 
-import { createMediaReferenceIntegrityBeforeDeleteHook } from '@/features/media/lifecycle/delete/referenceIntegrity'
+import { createMediaReferenceIntegrityBeforeDeleteHook } from '@/payload/lifecycle/delete/referenceIntegrity'
 import { enTestT } from '../helpers/enTestT'
 
 const config = {

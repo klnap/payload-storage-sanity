@@ -1,0 +1,25 @@
+{
+  "name": "payload-storage-sanity-next-consumer",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "dev": "bun run turbo watch dev:consumer --filter=payload-storage-sanity-next-consumer --ui=tui",
+    "dev:consumer": "bun scripts/dev.ts",
+    "build": "next build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@klnap/payload-storage-sanity": "workspace:*",
+    "next": "16.4.6",
+    "next-video": "2.8.3",
+    "player.style": "0.3.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.7.3"
+  }
+}

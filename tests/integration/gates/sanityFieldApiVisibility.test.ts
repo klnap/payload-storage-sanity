@@ -1,27 +1,22 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sanityMediaForceSelect } from '@/features/media/populate'
+import { sanityMediaDefaultPopulateSelect, sanityMediaForceSelect } from '@/payload/populate'
 
 describe('sanityFieldApiVisibility', () => {
-  test('forceSelect always includes hidden sanity group and focal fields for default', () => {
-    expect(sanityMediaForceSelect('default')).toMatchObject({
-      sanity: { asset: { metadata: { lqip: true, dimensions: true } } },
-      alt: true,
+  test('forceSelect keeps the hidden snapshot and URL fields selected', () => {
+    expect(sanityMediaForceSelect).toEqual({
+      sanity: { asset: true },
       sync: true,
-      focalX: true,
-      focalY: true,
-    })
-    expect(sanityMediaForceSelect('default', ['pl', 'en'])).toMatchObject({
-      alt: { pl: true, en: true },
+      url: true,
+      thumbnailURL: true,
     })
   })
 
-  test('forceSelect includes sanity group for full preset', () => {
-    expect(sanityMediaForceSelect('full')).toMatchObject({
-      sanity: { asset: { metadata: { lqip: true, dimensions: true } } },
-      alt: true,
-      sync: true,
+  test('the default populate selects the Sanity JSON snapshot atomically', () => {
+    expect(sanityMediaDefaultPopulateSelect()).toMatchObject({
+      sanity: { asset: true },
+      poster: { sanity: { asset: true } },
     })
-    expect(sanityMediaForceSelect('full')).not.toHaveProperty('focalX')
+    expect(sanityMediaDefaultPopulateSelect()).not.toHaveProperty('metadata')
   })
 })

@@ -7,7 +7,7 @@ import {
   createSanityMediaPersistUpstreamBeforeChangeHook,
   SANITY_MEDIA_REPROCESS_CONTEXT_KEY,
   sanitizeMediaDocument,
-} from '@/features/media/document'
+} from '@/payload/document'
 
 describe('sanitizeMediaDocument', () => {
   test('clears url when sync status is deleted', () => {

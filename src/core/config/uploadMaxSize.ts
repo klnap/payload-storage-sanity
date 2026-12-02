@@ -1,5 +1,5 @@
 import type { Config } from 'payload'
-import { classifyMedia } from './mediaClassification'
+import { classifyMedia } from './uploadClassification'
 import type {
   SanityStorageUploadMaxSizeByType,
   SanityStorageUploadMaxSizeConfig,

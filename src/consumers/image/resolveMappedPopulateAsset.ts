@@ -1,10 +1,9 @@
-import type { MediaAsset } from '@/consumers/assets'
-import type { SanityImageAsset } from '@/sanity/assets/asset'
+import type { Asset } from '@/consumers/assets'
 
-/** Dot-separated path on the consumer asset (e.g. `metadata.width`). */
+/** Dot-separated path on a populated asset (e.g. `width`). */
 export type SanityImageAssetPath = string
 
-/** Maps fields on a custom-populated asset to {@link MediaAsset}. */
+/** Maps fields on a custom-populated asset to {@link Asset}. */
 export type SanityImageAssetMapping<_TAsset extends object = object> = {
   /** Required when using a mapping; must resolve to a non-empty image URL string. */
   url: SanityImageAssetPath
@@ -15,11 +14,14 @@ export type SanityImageAssetMapping<_TAsset extends object = object> = {
   focalX?: SanityImageAssetPath
   focalY?: SanityImageAssetPath
   alt?: SanityImageAssetPath
+  title?: SanityImageAssetPath
+  caption?: SanityImageAssetPath
+  credit?: SanityImageAssetPath
+  mimeType?: SanityImageAssetPath
+  filename?: SanityImageAssetPath
+  filesize?: SanityImageAssetPath
   lqip?: SanityImageAssetPath
-  mediaType?: SanityImageAssetPath
-  duration?: SanityImageAssetPath
-  posterAsset?: SanityImageAssetPath
-  posterTimestamp?: SanityImageAssetPath
+  posterUrl?: SanityImageAssetPath
 }
 
 function readPathValue<TAsset extends object>(asset: TAsset, path: SanityImageAssetPath): unknown {
@@ -59,13 +61,13 @@ function pickId(value: unknown): string | number {
 }
 
 /**
- * Builds a {@link MediaAsset} from `asset` using `mapping` without mutating `asset`.
+ * Builds a {@link Asset} from `asset` using `mapping` without mutating `asset`.
  * Returns `null` when `asset` is missing or mapped `url` is absent/invalid (same contract as missing image data).
  */
 export function resolveMappedPopulateAsset<TAsset extends object>(
   asset: TAsset | null | undefined,
   mapping: SanityImageAssetMapping<TAsset>
-): MediaAsset | null {
+): Asset | null {
   if (asset == null) {
     return null
   }
@@ -75,12 +77,34 @@ export function resolveMappedPopulateAsset<TAsset extends object>(
     return null
   }
 
-  const mapped: MediaAsset = {
+  const mapped: Asset = {
     id: mapping.id != null ? pickId(readPathValue(asset, mapping.id)) : '',
     url,
+    filename:
+      mapping.filename != null
+        ? (pickString(readPathValue(asset, mapping.filename)) ?? null)
+        : null,
+    mimeType:
+      mapping.mimeType != null
+        ? (pickString(readPathValue(asset, mapping.mimeType)) ?? null)
+        : null,
+    filesize:
+      mapping.filesize != null
+        ? (pickNumber(readPathValue(asset, mapping.filesize)) ?? null)
+        : null,
+    title: mapping.title != null ? (pickString(readPathValue(asset, mapping.title)) ?? null) : null,
     alt: mapping.alt != null ? pickAlt(readPathValue(asset, mapping.alt)) : null,
+    caption: mapping.caption != null ? pickAlt(readPathValue(asset, mapping.caption)) : null,
+    credit: mapping.credit != null ? pickAlt(readPathValue(asset, mapping.credit)) : null,
     focalX: 50,
     focalY: 50,
+    poster:
+      mapping.posterUrl != null
+        ? (() => {
+            const posterUrl = pickString(readPathValue(asset, mapping.posterUrl))
+            return posterUrl ? { url: posterUrl } : null
+          })()
+        : null,
   }
 
   if (mapping.width != null) {
@@ -113,39 +137,6 @@ export function resolveMappedPopulateAsset<TAsset extends object>(
     if (lqip != null) mapped.lqip = lqip
   }
 
-  if (mapping.mediaType != null) {
-    const mediaType = readPathValue(asset, mapping.mediaType)
-    if (
-      mediaType === 'image' ||
-      mediaType === 'video' ||
-      mediaType === 'audio' ||
-      mediaType === 'file'
-    ) {
-      mapped.mediaType = mediaType
-    }
-  }
-
-  if (mapping.duration != null) {
-    const duration = pickNumber(readPathValue(asset, mapping.duration))
-    if (duration != null && duration >= 0) mapped.duration = duration
-  }
-
-  if (mapping.posterAsset != null || mapping.posterTimestamp != null) {
-    const posterAsset =
-      mapping.posterAsset != null ? readPathValue(asset, mapping.posterAsset) : null
-    const posterTimestamp =
-      mapping.posterTimestamp != null
-        ? pickNumber(readPathValue(asset, mapping.posterTimestamp))
-        : null
-    mapped.poster = {
-      asset:
-        posterAsset != null && typeof posterAsset === 'object'
-          ? (posterAsset as SanityImageAsset)
-          : null,
-      timestamp: posterTimestamp != null && posterTimestamp >= 0 ? posterTimestamp : null,
-    }
-  }
-
   return mapped
 }
 
@@ -153,7 +144,7 @@ export function resolveMappedPopulateAsset<TAsset extends object>(
 export function resolveSanityImagePopulatedAsset<TAsset>(
   asset: TAsset | null | undefined,
   assetMapping?: SanityImageAssetMapping<TAsset & object> | undefined
-): TAsset | MediaAsset | null | undefined {
+): TAsset | Asset | null | undefined {
   if (!assetMapping) {
     return asset
   }

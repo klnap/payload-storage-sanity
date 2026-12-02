@@ -5,8 +5,8 @@ import type {
 } from '../../src'
 import { sanityStorage } from '../../src'
 import type { SanityUploadTicketClaims } from '../../src/upload-protocol'
-import type { MediaAsset } from '../../src/consumers'
-import { type MediaAsset as NextMediaAsset, SanityImage } from '../../src/consumers/next'
+import type { Asset } from '../../src/consumers'
+import { type Asset as NextAsset, SanityImage } from '../../src/consumers/next'
 
 const credentials = {
   projectId: 'project',
@@ -41,12 +41,12 @@ void collectionOptions
 void pluginOptions
 void uploadTicket
 type GeneratedMedia = {
-  heroImage: MediaAsset
+  heroImage: Asset
 }
 declare const relationship: GeneratedMedia
 const directImage = SanityImage({ asset: relationship.heroImage, sizes: '100vw' })
-declare const nextMediaAsset: NextMediaAsset
-const sharedType: MediaAsset = nextMediaAsset
+declare const nextAsset: NextAsset
+const sharedType: Asset = nextAsset
 void directImage
 void sharedType
 

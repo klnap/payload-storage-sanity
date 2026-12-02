@@ -8,9 +8,9 @@
 import { describe, expect, test } from 'bun:test'
 import { APIError, type SanitizedConfig } from 'payload'
 
-import { createMediaReferenceIntegrityBeforeDeleteHook } from '@/features/media/lifecycle/delete/referenceIntegrity'
-import { SANITY_STORAGE_CONTEXT_KEY } from '@/features/media/populate/requestContext'
-import { createMediaUsageEndpoint } from '@/features/media/usage'
+import { createMediaReferenceIntegrityBeforeDeleteHook } from '@/payload/lifecycle/delete/referenceIntegrity'
+import { SANITY_STORAGE_CONTEXT_KEY } from '@/payload/populate/requestContext'
+import { createMediaUsageEndpoint } from '@/payload/usage'
 import { enTestT } from '../helpers/enTestT'
 
 const config = {
