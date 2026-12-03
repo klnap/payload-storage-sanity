@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.5.0
+
+### Minor Changes
+
+- a2c7001: Preview PDFs and bounded text documents in the native media detail frame, with direct CDN downloads and no document content requests from thumbnails.
+- a2c7001: Add an opt-in YouTube-themed next-video player for video detail previews and keep poster editing and shared focal controls together in the editor drawer.
+- a2c7001: Prepare new and replacement images and videos in the Payload admin by default in full storage mode. Supported photos fit a 4096 px long edge when resizing is needed. Video uses 1920 × 1080 bounds in either orientation, up to 60 FPS and adaptive bitrate.
+
+  Override individual values directly under `optimization.image` and `optimization.video`. Set either to `false` to keep originals of that type, or set `optimization: false` to disable both. Keep compliant files, combine crop and preparation in one encode, and send the resulting bytes through the configured transport.
+
+- a2c7001: Use `Asset` for normalized populated relationships, with MIME-specific `ImageAsset`, `VideoAsset`, `AudioAsset`, and `FileAsset` types. Replace the former `consumer` preset with `default`. The normalized contract uses Payload's native fields, persists known video dimensions, classifies assets from stored MIME types, and exposes poster presentation data without provider snapshots or frame timestamps.
+
+  Upgrade existing PostgreSQL databases with the [native asset fields migration](https://github.com/klnap/payload-storage-sanity/blob/main/docs/migrations/postgres-upgrade.md) before applying the new Payload schema. It backfills native dimensions and migrates posters across live documents and versions.
+
+- a2c7001: Allow media collections to declare additional localized text fields using Payload content locales.
+- a2c7001: Breaking: mount all plugin-owned REST endpoints under `/sanity-storage` within Payload's configured `routes.api`. Update direct callers and Sanity webhook URLs, and remove `sync.basePath`, `sync.webhook.path`, and `sync.reconcile.path`. The built-in Cloudflare Worker accepts uploads at `/sanity-storage/upload`. Upgrade the Worker and Payload plugin together and request fresh tickets for in-flight uploads. Custom transport URLs and native Payload collection endpoints are unchanged.
+- a2c7001: Use plain CSS and native Payload controls in the admin. The plugin registers the stylesheet automatically. For custom integrations with an explicit CSS import, use `@klnap/payload-storage-sanity/styles/admin.css`.
+
+  Update custom admin imports to `AssetUpload`, `AssetUploadNextVideo`, and `AssetPreviewFrame` where applicable. Use the References and metadata views provided by the plugin. Regenerate the Payload import map after upgrading.
+
+- a2c7001: Add a native Payload drawer for Sanity asset storage and bandwidth usage. Native Payload permissions protect the action and endpoint by default, with an optional access override. The feature uses the existing server-side Sanity token and supports published base plan presets and project-specific quota overrides.
+- a2c7001: Add Sharp-independent browser image cropping and opt-in physical video cropping with Mediabunny and WebCodecs. Support physical API cropping of existing Sanity images on PostgreSQL hosts without Sharp through the Sanity CDN and the usual Payload upload lifecycle. Reject unsupported API byte transformations without Sharp, and fail early for Sharp-only collection upload options in that configuration.
+- a2c7001: Configure upload relationship previews with `admin.previewSize` and per-field `custom.sanityStorage.previewSize`. Single image and video previews use responsive native upload cards. Use `small`, `medium`, `large` for a taller cover frame, or custom dimensions. Multi-asset fields share the gallery's justified layout with native edit, remove and sort controls.
+
+### Patch Changes
+
+- a2c7001: Validate poster drafts against the full video checksum, including large browser uploads. Retry an internal save with the matching Sanity asset when available and reuse a valid external upload receipt for the same selected video.
+- a2c7001: Initialize Cloudflare upload projects with `payload-storage-sanity init cloudflare-worker`. Simplify upload setup with application-scoped Worker names, consistent secret names, and a collision-safe first deployment using existing Wrangler authentication.
+
+  The initializer now creates an ignored, private local secrets file with a generated signing secret. First deployment uses a separate `.env.deploy` file by default, with environment-specific files for staging and production. Payload and the Worker can use separate Sanity tokens.
+
+  Use `--no-local-secrets` when local credentials come from dotenv or an external provider. Re-running init preserves the existing secret setup.
+
+  First deployment supports credentials injected by a CI runner or secret manager through `--secrets-from-env`. Ordinary Worker updates can inherit existing Cloudflare secrets.
+
+- a2c7001: Default the Payload admin fallback language to English when the host does not configure one. Media editor and upload diagnostics use the plugin translation namespace, with English text for missing keys.
+- a2c7001: Allow Sanity asset deduplication to query protected snapshot fields internally while disclosing only media documents the requester can read. Reject assets with an incompatible MIME type in image consumers.
+- a2c7001: Allow slow external uploads with a durable claim to finish within a bounded grace period. Ticket admission and replay protection remain unchanged. Preserve localized draft status when finalization updates a media document.
+
 ## 0.4.0
 
 ### Minor Changes
