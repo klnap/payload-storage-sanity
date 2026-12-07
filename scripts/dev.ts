@@ -75,6 +75,14 @@ async function readLocalEnv() {
       ? env.replace(line, () => `${name}=${value}`)
       : `${env.trimEnd()}\n${name}=${value}\n`
   }
+  // Asset cleanup deletes Sanity assets that this database no longer references. Refuse before
+  // anything is written, so a rejected start leaves the environment file untouched.
+  const dataset = process.env.SANITY_DATASET ?? parseEnv(env).SANITY_DATASET
+  if (/^(production|prod)$/i.test(dataset ?? '')) {
+    throw new Error(
+      'The sandbox runs asset cleanup, so SANITY_DATASET must be a disposable dataset, not production.'
+    )
+  }
   if (!/^PAYLOAD_SECRET=(?!replace-this-with)/m.test(env))
     set('PAYLOAD_SECRET', randomBytes(32).toString('hex'))
   set('DATABASE_URL', databaseURL)
@@ -91,12 +99,6 @@ async function readLocalEnv() {
   ]) {
     const value = process.env[name]
     if (value !== undefined) settings[name] = value
-  }
-  // Asset cleanup deletes Sanity assets that this database no longer references.
-  if (/^(production|prod)$/i.test(settings.SANITY_DATASET ?? '')) {
-    throw new Error(
-      'The sandbox runs asset cleanup, so SANITY_DATASET must be a disposable dataset, not production.'
-    )
   }
   return settings
 }
