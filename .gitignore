@@ -4,6 +4,7 @@ node_modules/
 dist/
 coverage/
 .next/
+.next-*/
 .turbo/
 .test-output/
 test-results/

@@ -92,6 +92,12 @@ async function readLocalEnv() {
     const value = process.env[name]
     if (value !== undefined) settings[name] = value
   }
+  // Asset cleanup deletes Sanity assets that this database no longer references.
+  if (/^(production|prod)$/i.test(settings.SANITY_DATASET ?? '')) {
+    throw new Error(
+      'The sandbox runs asset cleanup, so SANITY_DATASET must be a disposable dataset, not production.'
+    )
+  }
   return settings
 }
 
@@ -135,22 +141,6 @@ const run = (args: string[], cwd = root) =>
 
 try {
   await run([...compose, 'up', '-d', '--wait'])
-  const mediaSchemaMigration = await readFile(
-    resolve(root, 'docs/migrations/native-asset-fields.postgres.sql'),
-    'utf8'
-  )
-  await run([
-    ...compose,
-    'exec',
-    '-T',
-    'postgres',
-    'psql',
-    '--username=payload_storage_sanity',
-    '--dbname=payload_storage_sanity',
-    '--set=ON_ERROR_STOP=1',
-    '--command',
-    `SET pss_migration.allow_missing = 'true';\n${mediaSchemaMigration}`,
-  ])
   process.on('SIGINT', () => shutdown())
   process.on('SIGTERM', () => shutdown())
   start(
