@@ -15,12 +15,12 @@ import {
 type NextImageProps = ComponentProps<typeof Image>
 
 export type SanityImageClientProps = {
-  derived: ToSanityImagePropsResult
+  derived: Omit<ToSanityImagePropsResult, 'width' | 'height' | 'placeholder'> &
+    Pick<NextImageProps, 'width' | 'height' | 'placeholder'>
   asset?: Asset | null
   fallback?: ResolveSanityImageFallbackArgs['fallback']
   renderFallback?: ResolveSanityImageFallbackArgs['renderFallback']
   cdnBaseUrl?: string
-  preload?: boolean
 } & Omit<
   NextImageProps,
   'src' | 'alt' | 'width' | 'height' | 'fill' | 'style' | 'placeholder' | 'blurDataURL'
@@ -54,8 +54,9 @@ function SanityImageClientForSource({
     <Image
       {...imageProps}
       {...derived}
+      overrideSrc={undefined}
       loader={loader}
-      priority={priority ?? preload}
+      preload={preload ?? priority}
       onError={(event) => {
         setLoadFailed(true)
         onError?.(event)

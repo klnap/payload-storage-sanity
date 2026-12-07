@@ -9,27 +9,14 @@ import { SanityImageClient } from './SanityImageClient'
 
 type NextImageProps = ComponentProps<typeof Image>
 
-/** Set on `<Image />` from `toSanityImageProps(asset)` — not accepted as raw overrides */
-type AssetDerivedImageProp =
-  | 'src'
-  | 'alt'
-  | 'width'
-  | 'height'
-  | 'fill'
-  | 'style'
-  | 'placeholder'
-  | 'blurDataURL'
-
 export type SanityImageProps<TAsset extends object = Asset> = {
   asset: TAsset | null | undefined
   /** Maps an application-owned asset shape to the normalized media fields. */
   assetMapping?: SanityImageAssetMapping<TAsset>
   /** Shown when asset/url is missing or when the image fails to load. `null` disables fallback. */
   fallback?: ReactNode | null
-  /** Alias for Next.js `priority` */
-  preload?: boolean
 } & ToSanityImagePropsOptions &
-  Omit<NextImageProps, AssetDerivedImageProp | keyof ToSanityImagePropsOptions | 'fallback'>
+  Omit<NextImageProps, 'src' | 'overrideSrc' | keyof ToSanityImagePropsOptions | 'fallback'>
 
 export function SanityImage<TAsset extends object = Asset>({
   asset,
@@ -42,8 +29,11 @@ export function SanityImage<TAsset extends object = Asset>({
   disablePlaceholder,
   placeholderFallback,
   cdnBaseUrl,
-  preload,
-  priority,
+  width,
+  height,
+  style,
+  placeholder,
+  blurDataURL,
   ...imageProps
 }: SanityImageProps<TAsset>) {
   const populatedAsset = resolveSanityImagePopulatedAsset(asset, assetMapping)
@@ -52,7 +42,7 @@ export function SanityImage<TAsset extends object = Asset>({
   const derived = toSanityImageProps(imageAsset, {
     alt,
     fallbackAlt,
-    fill,
+    fill: fill ?? (width != null && height != null ? false : undefined),
     disableFocal,
     disablePlaceholder,
     placeholderFallback,
@@ -65,12 +55,18 @@ export function SanityImage<TAsset extends object = Asset>({
 
   return (
     <SanityImageClient
-      derived={derived}
+      derived={{
+        ...derived,
+        ...(derived.fill
+          ? {}
+          : { width: width ?? derived.width, height: height ?? derived.height }),
+        style: style ? { ...derived.style, ...style } : derived.style,
+        placeholder: placeholder ?? (blurDataURL ? 'blur' : derived.placeholder),
+        blurDataURL: blurDataURL ?? derived.blurDataURL,
+      }}
       asset={imageAsset}
       fallback={fallback}
       cdnBaseUrl={cdnBaseUrl}
-      preload={preload}
-      priority={priority}
       {...imageProps}
     />
   )

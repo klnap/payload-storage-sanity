@@ -80,3 +80,28 @@ void videoUrl
 void videoProps
 void reference
 void customProps
+
+declare const publicImage: import('../../src').ImageAsset
+declare const publicAudio: import('../../src').AudioAsset
+declare const publicFile: import('../../src').FileAsset
+const legacyFile: import('../../src').FileAsset = { ...publicFile, mimeType: null }
+const projected: Array<import('../../src').Asset | null | undefined> = [
+  publicImage,
+  video,
+  publicAudio,
+  legacyFile,
+  null,
+  undefined,
+]
+
+// @ts-expect-error An audio MIME cannot satisfy the known video contract.
+const wrongVideo: import('../../src').VideoAsset = publicAudio
+// @ts-expect-error An unrestricted MIME cannot establish the image family.
+const unclassifiedImage: import('../../src').ImageAsset = publicFile
+// @ts-expect-error Crop is baked into the stored file, not projected as a rectangle.
+const inventedCrop: import('../../src').ImageAsset = { ...publicImage, crop: { x: 10 } }
+
+void projected
+void wrongVideo
+void unclassifiedImage
+void inventedCrop

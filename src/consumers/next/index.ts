@@ -15,6 +15,7 @@ export type {
 export type { SanityImagePalette } from '@/sanity/assets/asset'
 export { type CreateSanityImageOptions, createSanityImage } from './SanityImage/createSanityImage'
 export { SanityImage, type SanityImageProps } from './SanityImage/SanityImage'
+export { SanityImageOrVideo, type SanityImageOrVideoProps } from './SanityImageOrVideo'
 export { SanityVideo, type SanityVideoProps } from './SanityVideo'
 export {
   type CreateSanityImageLoaderOptions,

@@ -1,4 +1,18 @@
 import assert from 'node:assert/strict'
+import {
+  sanityStorage as serverStorage,
+  type ProcessingOptions,
+} from '@klnap/payload-storage-sanity/server'
+const portableServerOptions: ProcessingOptions = { default: 'browser' }
+assert.equal(
+  typeof serverStorage({
+    projectId: 'fixture',
+    dataset: 'production',
+    token: 'fixture-token',
+    processing: portableServerOptions,
+  }),
+  'function'
+)
 import { createHash } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
