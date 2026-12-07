@@ -8,9 +8,7 @@ export type SavePlan =
   | { kind: 'reuse-staged' }
   | { kind: 'image-crop'; engine: ProcessingMode }
   | { kind: 'video-edit' }
-  | { kind: 'server-optimize'; media: 'image' | 'video'; posterFromStart: boolean }
-  | { kind: 'browser-image' }
-  | { kind: 'browser-video' }
+  | { kind: 'optimize'; engine: ProcessingMode; media: 'image' | 'video' }
   | { kind: 'cancel' }
   | { kind: 'fail'; key: SanityStorageI18nKey }
 
@@ -28,7 +26,6 @@ export type SavePlanInput = {
   processing: Partial<Record<'image' | 'video', ProcessingMode>> | undefined
   imageOptimization: boolean
   videoOptimization: { removeAudio: boolean } | undefined
-  savePosterWithDocument: boolean
   hasPosterDraft: boolean
   /** The native engine cannot take this file: too large or a restricted type. */
   unsupportedByNative(file: File): boolean
@@ -71,17 +68,15 @@ export function planSavePreparation(input: SavePlanInput): SavePlan {
     if (media === 'video' && input.hasPosterDraft) {
       return removeAudio ? failure(K.uploadPosterSourceChanged) : { kind: 'none' }
     }
-    return {
-      kind: 'server-optimize',
-      media,
-      posterFromStart: media === 'video' && input.savePosterWithDocument && !input.hasPosterDraft,
-    }
+    return { kind: 'optimize', engine: 'server', media }
   }
   if (media === 'image')
-    return input.imageOptimization ? { kind: 'browser-image' } : { kind: 'none' }
+    return input.imageOptimization
+      ? { kind: 'optimize', engine: 'browser', media }
+      : { kind: 'none' }
   if (media !== 'video') return { kind: 'none' }
   if (submitted !== selectedFile) {
     return input.videoOptimization ? { kind: 'cancel' } : { kind: 'none' }
   }
-  return { kind: 'browser-video' }
+  return { kind: 'optimize', engine: 'browser', media }
 }

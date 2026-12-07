@@ -17,7 +17,6 @@ function plan(overrides: Partial<SavePlanInput> & Pick<SavePlanInput, 'submitted
     processing: undefined,
     imageOptimization: true,
     videoOptimization: { removeAudio: false },
-    savePosterWithDocument: false,
     hasPosterDraft: false,
     unsupportedByNative: () => false,
     ...overrides,
@@ -112,23 +111,25 @@ test('a browser image crop needs a local file', () => {
 test('image and video modes are chosen independently', () => {
   const processing = { image: 'server', video: 'browser' } as const
   expect(plan({ submitted: image, processing })).toEqual({
-    kind: 'server-optimize',
+    kind: 'optimize',
+    engine: 'server',
     media: 'image',
-    posterFromStart: false,
   })
-  expect(plan({ submitted: video, processing })).toEqual({ kind: 'browser-video' })
+  expect(plan({ submitted: video, processing })).toEqual({
+    kind: 'optimize',
+    engine: 'browser',
+    media: 'video',
+  })
 })
 
-test('server video optimization requests the first-frame poster only when saving it', () => {
+test('a selected poster yields to server optimization unless audio removal needs the bytes', () => {
   const processing = { image: 'server', video: 'server' } as const
-  expect(plan({ submitted: video, processing, savePosterWithDocument: true })).toEqual({
-    kind: 'server-optimize',
+  expect(plan({ submitted: video, processing })).toEqual({
+    kind: 'optimize',
+    engine: 'server',
     media: 'video',
-    posterFromStart: true,
   })
-  expect(
-    plan({ submitted: video, processing, savePosterWithDocument: true, hasPosterDraft: true })
-  ).toEqual({ kind: 'none' })
+  expect(plan({ submitted: video, processing, hasPosterDraft: true })).toEqual({ kind: 'none' })
 })
 
 test('an unsupported file keeps best-effort optimization optional but audio removal explicit', () => {

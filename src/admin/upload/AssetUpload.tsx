@@ -41,31 +41,32 @@ import type {
   ResolvedImageOptimization,
   ResolvedVideoOptimization,
 } from '@/core/config/assetOptimization'
-import type { PosterDraft } from '@/core/contracts'
 import { mediaEndpointPath, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
   type SanityStorageTranslateFn,
   sanityStorageTranslate,
 } from '@/core/i18n'
-import { isMediaCancellation, MediaError, mediaErrorText } from '@/core/processing/error'
-import type { NativeOperation } from '@/core/processing/nativeContract'
+import { MediaError, mediaErrorText } from '@/core/processing/error'
 import { nativeMediaLimit } from '@/core/processing/nativeLimits'
 import type { ProcessingMode } from '@/core/processing/options'
-import type { PreparedUpload } from '@/core/processing/preparedUpload'
 import { getSanityAssetFromMedia, getSanityAssetId, getSanityAssetMetadata } from '@/sanity/assets'
 import { isPersistedHttpUrl, isSanityCompatibleHost } from '@/sanity/cdn'
 import { useMediaTranslation } from '../useMediaTranslation'
 import { resolveVideoDimensions } from '../videoDimensions'
 import { resolveUploadMediaType } from './assetKind'
+import {
+  canEditAssetPreview,
+  canReplaceAssetFile,
+  duplicateMediaIdPlaceholder,
+  extractDuplicateMediaId,
+  shouldHideNativeUpload,
+  shouldRenderAssetPreview,
+} from './assetUploadRules'
 import { AssetEditUpload } from './editor/AssetEditUpload'
 import { type EditorChanges, posterTimestampChanged } from './editor/editorChanges'
 import { imageApplyMode, isPendingCropCurrent } from './editor/pendingImageCrop'
-import {
-  type ConfirmedPosterFrame,
-  type VideoEditorEdits,
-  VideoPosterSelector,
-} from './editor/VideoPosterSelector'
+import { VideoPosterSelector } from './editor/VideoPosterSelector'
 import {
   hasPhysicalImageCrop,
   isImageCrop,
@@ -81,20 +82,29 @@ import { FileAssetPreview } from './preview/FileAssetPreview'
 import { ImageAssetPreview, resolveCropRect } from './preview/ImageAssetPreview'
 import { RevertReplacementIcon } from './preview/RevertReplacementIcon'
 import { useDraftVideoPoster } from './preview/useDraftVideoPoster'
+import { useObjectUrl } from './preview/useObjectUrl'
 import { VideoAssetPreview, type VideoPreviewPlayerProps } from './preview/VideoAssetPreview'
+import { createBrowserPreparation } from './save/browserPreparation'
 import { createExternalAssetUploadHandler } from './save/externalAssetUpload'
 import { createExternalUploadSender } from './save/externalUploadRequest'
 import { MediaSavePreparation } from './save/MediaSavePreparation'
 import { trackMediaPreparation } from './save/mediaPreparationStatus'
 import { nativePreparation } from './save/nativePreparation'
-import { type PreparationContext, runPreparation } from './save/preparationRun'
-import { prepareCroppedVideo } from './save/prepareCroppedVideo'
-import { createPosterDraft, hashVideoFile } from './save/preparePosterDraft'
+import {
+  executePreparation,
+  type PendingImageCrop,
+  type PendingVideoEdit,
+  type PreparationRuntime,
+} from './save/preparationContract'
+import {
+  createPreparedResults,
+  discardStaleResults,
+  hasReusableResult,
+} from './save/preparedResults'
 import { planSavePreparation } from './save/savePlan'
+import { createServerPreparation } from './save/serverPreparation'
 import { createUploadProgressToast } from './save/uploadProgressToast'
-import type { VideoProcessingResult } from './videoCrop'
 import { normalizeVideoCrop } from './videoCropGeometry'
-import { captureFirstVideoFrame, captureVideoFrameAt } from './videoFrame'
 import { resolveSanityVideoUrl } from './videoUrl'
 
 type UploadConfig = Exclude<SanitizedCollectionConfig['upload'], undefined | boolean>
@@ -106,49 +116,6 @@ function asUploadConfig(value: unknown): UploadConfig | null {
   return value as UploadConfig
 }
 
-export function canEditAssetPreview(
-  isSVG: boolean,
-  uploadConfig: Pick<UploadConfig, 'crop' | 'focalPoint'>
-): boolean {
-  return !isSVG && Boolean(uploadConfig.crop || uploadConfig.focalPoint)
-}
-
-export function shouldRenderAssetPreview(
-  id: unknown,
-  src: string | undefined,
-  replacing = false
-): boolean {
-  return id != null && Boolean(src) && !replacing
-}
-
-export function shouldHideNativeUpload(mimeType: string | undefined): boolean {
-  return mimeType?.startsWith('image/') ?? false
-}
-
-export function canReplaceAssetFile(
-  canUpdate: boolean | undefined,
-  hideRemoveFile: boolean | undefined
-): boolean {
-  return Boolean(canUpdate) && !hideRemoveFile
-}
-
-const duplicateMediaIdPlaceholder = '__pss_duplicate_media_id__'
-
-export function extractDuplicateMediaId(
-  message: string | undefined,
-  translatedTemplate?: string
-): string | undefined {
-  const marker = translatedTemplate?.split(duplicateMediaIdPlaceholder)
-  if (message && marker?.length === 2) {
-    const [before, after] = marker
-    if (message.startsWith(before) && message.endsWith(after)) {
-      const id = message.slice(before.length, message.length - after.length)
-      if (id) return id
-    }
-  }
-  return message?.match(/^This file is already in your media library \(ID ([^)]+)\)\./)?.[1]
-}
-
 const previewMimes = new Set([
   'image/jpeg',
   'image/png',
@@ -157,53 +124,6 @@ const previewMimes = new Set([
   'image/gif',
   'image/svg+xml',
 ])
-
-function useLocalImagePreview(file: Blob | undefined): string | undefined {
-  const [preview, setPreview] = useState<{ file: Blob; src: string }>()
-
-  useEffect(() => {
-    if (!file?.type.startsWith('image/')) return
-
-    const src = URL.createObjectURL(file)
-    setPreview({ file, src })
-    return () => URL.revokeObjectURL(src)
-  }, [file])
-
-  return preview && preview.file === file ? preview.src : undefined
-}
-
-type PendingVideoEdit = VideoEditorEdits & {
-  source: File | string
-  updatedAt: unknown
-  frame?: ConfirmedPosterFrame
-  focalEdited?: boolean
-  revision: number
-  point: { x: number; y: number }
-}
-
-function useLocalVideoPreview(file: File | undefined): string | undefined {
-  const [preview, setPreview] = useState<{ file: File; src: string }>()
-  useEffect(() => {
-    if (!file?.type.startsWith('video/')) return
-    const src = URL.createObjectURL(file)
-    setPreview({ file, src })
-    return () => URL.revokeObjectURL(src)
-  }, [file])
-  return file && preview?.file === file ? preview.src : undefined
-}
-
-function useLocalFilePreview(file: File | undefined): string | undefined {
-  const [preview, setPreview] = useState<{ file: File; src: string }>()
-
-  useEffect(() => {
-    if (!file) return
-    const src = URL.createObjectURL(file)
-    setPreview({ file, src })
-    return () => URL.revokeObjectURL(src)
-  }, [file])
-
-  return preview && preview.file === file ? preview.src : undefined
-}
 
 function AssetTitleInput({ label }: { label: string }) {
   const { disabled, setValue, showError, value } = useField<string>({ path: 'title' })
@@ -274,8 +194,7 @@ export function AssetUpload({
   const formSubmitted = useFormSubmitted()
   const [replacingFile, setReplacingFile] = useState(false)
   const [cropEditorFocal, setCropEditorFocal] = useState<{ x: number; y: number }>()
-  const preparedImage = useRef<{ source: File; file?: File }>(undefined)
-  const preparedCrop = useRef<{ pending: object; source: File; file: File }>(undefined)
+  const preparedResults = useMemo(createPreparedResults, [])
   const drawerImageAbort = useRef<AbortController | undefined>(undefined)
   const imageProcessingAbort = useRef<AbortController | undefined>(undefined)
   const imageSourceRef = useRef<File | string | undefined>(undefined)
@@ -285,18 +204,9 @@ export function AssetUpload({
     width: number
     height: number
   }>()
-  const [stagedCrop, setStagedCrop] = useState<{
-    source: File | string
-    updatedAt: unknown
-    /** Absent until Save runs the native crop; until then only the draft preview is shown. */
-    upload?: PreparedUpload
-    rect: { left: number; top: number; width: number; height: number }
-    crop: NonNullable<UploadEdits['crop']>
-    point: { x: number; y: number }
-  }>()
+  const [stagedCrop, setStagedCrop] = useState<PendingImageCrop>()
   const [pendingVideoEdit, setPendingVideoEdit] = useState<PendingVideoEdit>()
   const warnedPosterFile = useRef<File | undefined>(undefined)
-  const preparedOptimization = useRef<{ source: File; result: VideoProcessingResult }>(undefined)
   const [measuredVideo, setMeasuredVideo] = useState<{
     src: string
     dimensions?: { width: number; height: number }
@@ -347,18 +257,6 @@ export function AssetUpload({
       uploadProgress.release()
     }
   }
-  const runTracked = <T,>(
-    slot: { current: AbortController | undefined },
-    options: { exclusive?: boolean; eager?: boolean },
-    run: (context: PreparationContext) => Promise<T>
-  ) =>
-    runPreparation({
-      slot,
-      ...options,
-      track: trackPreparation,
-      progress: (fraction, phase) => uploadProgress.progress(fraction, phase),
-      run,
-    })
   const uploadSender = useMemo(
     () => createExternalUploadSender(t as SanityStorageTranslateFn, uploadProgress),
     [t, uploadProgress]
@@ -411,15 +309,12 @@ export function AssetUpload({
   const selectedFileRef = useRef(selectedFile)
   selectedFileRef.current = selectedFile
   useEffect(() => {
-    if (preparedOptimization.current?.source !== selectedFile) {
-      preparedOptimization.current = undefined
-    }
-    if (preparedImage.current?.source !== selectedFile) preparedImage.current = undefined
+    discardStaleResults(preparedResults, selectedFile)
     return () => {
       videoProcessingAbort.current?.abort()
       imageProcessingAbort.current?.abort()
     }
-  }, [selectedFile])
+  }, [preparedResults, selectedFile])
   const title = titleValue ?? data?.title
   const originalFilename = getSanityAssetFromMedia(data as SanityMediaDocument)?.originalFilename
   useEffect(() => {
@@ -443,14 +338,11 @@ export function AssetUpload({
   const imageProcessingSource =
     selectedFile ?? (typeof data?.url === 'string' ? data.url : undefined)
   const imageProcessingSourceRef = useRef(imageProcessingSource)
-  const localPreviewSrc = useLocalImagePreview(selectedFile)
-  const localVideoPreviewSrc = useLocalVideoPreview(selectedFile)
-  const localFilePreviewSrc = useLocalFilePreview(
-    selectedFile &&
-      !selectedFile.type.startsWith('image/') &&
-      !selectedFile.type.startsWith('video/')
-      ? selectedFile
-      : undefined
+  const localKind = selectedFile?.type.split('/')[0]
+  const localPreviewSrc = useObjectUrl(localKind === 'image' ? selectedFile : undefined)
+  const localVideoPreviewSrc = useObjectUrl(localKind === 'video' ? selectedFile : undefined)
+  const localFilePreviewSrc = useObjectUrl(
+    localKind !== 'image' && localKind !== 'video' ? selectedFile : undefined
   )
   const savedEdits = useRef(JSON.stringify(uploadEdits ?? {}))
   const editsBeforeReplace = useRef(uploadEdits)
@@ -536,57 +428,6 @@ export function AssetUpload({
       ? stagedCrop
       : undefined
 
-  const runNative = async (
-    operation: NativeOperation,
-    explicitSource?: File,
-    transferredSource?: PreparedUpload
-  ) => {
-    const local = explicitSource ?? selectedFile
-    const asset = getSanityAssetFromMedia(data as SanityMediaDocument)
-    const source =
-      transferredSource ??
-      local ??
-      (pendingSourceAssetId &&
-        typeof asset?.size === 'number' &&
-        typeof asset.mimeType === 'string' && {
-          assetId: pendingSourceAssetId,
-          filename:
-            typeof asset.originalFilename === 'string'
-              ? asset.originalFilename
-              : String(data?.filename ?? 'media'),
-          mimeType: asset.mimeType,
-          size: asset.size,
-        })
-    if (!source || !collectionSlug) throw new MediaError(K.uploadPosterSourceUnavailable)
-    const image = (source instanceof File ? source.type : source.mimeType).startsWith('image/')
-    return runTracked(
-      image ? imageProcessingAbort : videoProcessingAbort,
-      { exclusive: true },
-      async ({ signal, progress }) => {
-        const result = await nativePreparation({
-          apiRoute,
-          collection: collectionSlug,
-          documentId: id,
-          operation,
-          source,
-          transport: clientUploadConfig,
-          sendFile: uploadSender,
-          signal,
-          onProgress: progress,
-          allowOriginal:
-            operation.kind === 'optimize' &&
-            (image || !(videoOptimization || undefined)?.removeAudio),
-        })
-        signal.throwIfAborted()
-        if (local && local !== selectedFileRef.current)
-          throw new DOMException('Processing cancelled.', 'AbortError')
-        if (result && 'clientUploadContext' in result && result.omittedTimecode)
-          toast.warning(mt(K.videoCropTimecodeOmitted))
-        return result
-      }
-    )
-  }
-
   const deferredSourceAssetId = (
     uploadEdits as (UploadEdits & { sourceAssetId?: string }) | undefined
   )?.sourceAssetId
@@ -609,9 +450,7 @@ export function AssetUpload({
       activeStagedCrop ||
       pendingCrop ||
       videoEdit ||
-      (selectedFile &&
-        (preparedOptimization.current?.source === selectedFile ||
-          preparedImage.current?.source === selectedFile))
+      hasReusableResult(preparedResults, selectedFile)
     if (canRetry && formSubmitted && !formProcessing) setModified(true)
   }, [
     activeStagedCrop,
@@ -620,6 +459,7 @@ export function AssetUpload({
     formProcessing,
     formSubmitted,
     pendingVideoEdit,
+    preparedResults,
     selectedFile,
     setModified,
   ])
@@ -883,247 +723,78 @@ export function AssetUpload({
     videoMaxOutputBytes ?? Infinity,
     clientUploadConfig?.maxSizeBytes ?? Infinity
   )
-  const prepareVideoEdit = async (edit: PendingVideoEdit) => {
-    const playbackSource = activeVideoSource
-    if (!playbackSource || (edit.frame && edit.frame.source !== playbackSource))
-      throw new MediaError(K.uploadPosterSourceChanged)
-    const rect = edit.rect && normalizeVideoCrop(edit.rect, edit.sourceWidth, edit.sourceHeight)
-    const timestamp =
-      savePosterWithDocument && (edit.frame || persistedPosterSrc)
-        ? currentPosterTimestamp
-        : undefined
-    const removeAudio = Boolean(selectedFile && (videoOptimization || undefined)?.removeAudio)
-    if (processing?.video === 'server') {
-      let transferredSource: PreparedUpload | undefined
-      if (rect || removeAudio) {
-        const result = await runNative(
-          rect
-            ? {
-                kind: 'crop',
-                rect,
-                ...(timestamp !== undefined && {
-                  posterTimestamp: timestamp,
-                  posterRequired: true,
-                }),
-              }
-            : { kind: 'optimize', posterTimestamp: timestamp, posterRequired: true }
-        )
-        if (activeVideoSourceRef.current !== playbackSource)
-          throw new MediaError(K.uploadPosterSourceChanged)
-        if (result && 'clientUploadContext' in result && (rect || result.preview?.posterURL))
-          return { staged: result }
-        if (rect) throw new MediaError(K.videoProcessingFailed)
-        // The native adapter preserves a source that already has no audio.
-        if (result && 'clientUploadContext' in result) transferredSource = result
-      }
-      if (!edit.frame) throw new MediaError(K.posterPreparationFailed)
-      const result = await runNative(
-        { kind: 'poster', timestamp: edit.frame.timestamp },
-        undefined,
-        transferredSource
-      )
-      if (activeVideoSourceRef.current !== playbackSource)
-        throw new MediaError(K.uploadPosterSourceChanged)
-      if (result && 'operationId' in result)
-        return { staged: result.transfer, poster: { operationId: result.operationId } }
-      throw new MediaError(K.posterPreparationFailed)
-    }
-
-    const transform = Boolean(rect || removeAudio)
-    return runTracked(videoProcessingAbort, {}, async ({ signal, progress }) => {
-      const checkSource = () => {
-        signal.throwIfAborted()
-        if (activeVideoSourceRef.current !== playbackSource)
-          throw new MediaError(K.uploadPosterSourceChanged)
-      }
-      if (transform && !validateMimeType('video/mp4', uploadConfig.mimeTypes ?? []))
-        throw new MediaError(K.videoOutputMimeRejected)
-      const processed = transform
-        ? await (await import('./videoCrop')).cropVideoFile({
-            source: selectedFile ?? { url: new URL(playbackSource, window.location.href).href },
-            filename: selectedFile?.name || originalFilename || data?.filename || undefined,
-            crop: rect,
-            optimization: videoOptimization || undefined,
-            maxOutputBytes: maxPreparedVideoBytes,
-            onProgress: ({ progress: fraction }) => progress(fraction, 'processing'),
-            signal,
-          })
-        : undefined
-      checkSource()
-      if (!processed?.file) {
-        if (rect || !edit.frame) throw new MediaError(K.videoCropMissingResult)
-        const blob = await captureVideoFrameAt(
-          selectedFile ?? playbackSource,
-          edit.frame.timestamp,
-          signal
-        )
-        const { draft } = await createPosterDraft(blob, edit.frame.timestamp, edit.source, signal)
-        checkSource()
-        return { poster: draft }
-      }
-      const result = await prepareCroppedVideo({
-        processed,
-        sourceWidth: edit.sourceWidth,
-        sourceHeight: edit.sourceHeight,
-        frame: { timestamp: timestamp ?? 0 },
-        point: edit.point,
-        posterPolicy: timestamp === undefined ? 'disabled' : 'required',
-        signal,
-      })
-      checkSource()
-      if (processed.omittedTimecode) toast.warning(mt(K.videoCropTimecodeOmitted))
-      return result
-    })
+  const storedAsset = getSanityAssetFromMedia(data as SanityMediaDocument)
+  const storedFilename = [originalFilename, data?.filename].find(
+    (name): name is string => typeof name === 'string' && name.length > 0
+  )
+  const isSelected = (file: File) => selectedFileRef.current === file
+  const videoPreparation = {
+    activeSource: activeVideoSource,
+    isActiveSource: (source: string | undefined) => activeVideoSourceRef.current === source,
+    savePosterWithDocument,
+    hasStoredPoster: Boolean(persistedPosterSrc),
+    currentPosterTimestamp,
   }
-
-  const processUploadVideo = async (file: File, hasPosterDraft: boolean) => {
-    if (!videoOptimization) return
-    const acceptsMP4 = validateMimeType('video/mp4', uploadConfig.mimeTypes ?? [])
-    if (!videoOptimization.removeAudio && (hasPosterDraft || !acceptsMP4)) return
-    return runTracked(videoProcessingAbort, {}, async ({ signal, progress }) => {
-      try {
-        let result =
-          preparedOptimization.current?.source === file
-            ? preparedOptimization.current.result
-            : undefined
-        if (!result) {
-          const { cropVideoFile } = await import('./videoCrop')
-          result = await cropVideoFile({
-            source: file,
-            optimization: videoOptimization,
-            maxOutputBytes: maxPreparedVideoBytes,
-            onProgress: ({ progress: fraction }) => progress(fraction, 'processing'),
-            signal,
-          })
-          signal.throwIfAborted()
-          if (selectedFileRef.current !== file)
-            throw new DOMException('Processing cancelled.', 'AbortError')
-          preparedOptimization.current = { source: file, result }
-        }
-        if (!result.file) return
-        if (!acceptsMP4) throw new MediaError(K.videoOutputMimeRejected)
-        const prepared = await prepareCroppedVideo({
-          processed: result,
-          sourceWidth: result.width,
-          sourceHeight: result.height,
-          frame: { timestamp: currentPosterTimestamp },
-          point: {
+  const warnTimecodeOmitted = () => toast.warning(mt(K.videoCropTimecodeOmitted))
+  const preparation: PreparationRuntime = {
+    engines: {
+      browser: createBrowserPreparation({
+        translate: mt,
+        results: preparedResults,
+        selectedFile,
+        isSelected,
+        image: { optimization: imageOptimization, maxOutputBytes: maxPreparedImageBytes },
+        video: {
+          ...videoPreparation,
+          optimization: videoOptimization,
+          maxOutputBytes: maxPreparedVideoBytes,
+          acceptsMP4: validateMimeType('video/mp4', uploadConfig.mimeTypes ?? []),
+          focalPoint: {
             x: typeof focalX.value === 'number' ? focalX.value : (data?.focalX ?? 50),
             y: typeof focalY.value === 'number' ? focalY.value : (data?.focalY ?? 50),
           },
-          posterPolicy: hasPosterDraft
-            ? 'required'
-            : savePosterWithDocument
-              ? 'optional'
-              : 'disabled',
-          signal,
-        })
-        if (selectedFileRef.current !== file)
-          throw new DOMException('Processing cancelled.', 'AbortError')
-        return prepared
-      } catch (error) {
-        signal.throwIfAborted()
-        // A browser without Workers can still submit the original via Payload.
-        if (
-          !videoOptimization.removeAudio &&
-          error instanceof MediaError &&
-          error.key === K.videoCropWorkerUnavailable &&
-          file.size <= maxPreparedVideoBytes
-        )
-          return
-        throw error
-      }
-    })
-  }
-  const prepareBrowserCrop = (source: File, crop: NonNullable<UploadEdits['crop']>) =>
-    runTracked(imageProcessingAbort, {}, async ({ signal }) => {
-      const { prepareImageFile } = await import('./imageOptimization')
-      const cropped = await prepareImageFile({
-        source,
-        crop,
-        maxLongEdge: imageOptimization ? imageOptimization.maxLongEdge : Infinity,
-        maxOutputBytes: maxPreparedImageBytes,
-        signal,
-      })
-      signal.throwIfAborted()
-      if (!cropped) throw new MediaError(K.uploadImageProcessingFailed)
-      if (selectedFileRef.current !== source) throw new MediaError(K.uploadImageChanged)
-      // The crop already includes any resize, so the optimizer must not process it again.
-      preparedImage.current = { source: cropped.file, file: cropped.file }
-      return cropped.file
-    })
-  const processUploadImage = async (file: File) => {
-    if (!imageOptimization) return
-    if (selectedFileRef.current !== file) {
-      throw new DOMException('Processing cancelled.', 'AbortError')
-    }
-    const cached = preparedImage.current
-    if (cached?.source === file) return cached.file ? { file: cached.file } : undefined
-    // Lazy: an image that needs no work must not flash a processing state.
-    return runTracked(imageProcessingAbort, { eager: false }, async ({ signal, begin }) => {
-      try {
-        const { prepareImageForUpload } = await import('./imageOptimization')
-        const result = await prepareImageForUpload({
-          source: file,
-          maxLongEdge: imageOptimization.maxLongEdge,
-          maxOutputBytes: maxPreparedImageBytes,
-          signal,
-          translate: mt,
-          onProcessing: begin,
-        })
-        signal.throwIfAborted()
-        if (selectedFileRef.current !== file) {
-          throw new DOMException('Processing cancelled.', 'AbortError')
-        }
-        if (result.status === 'prepared') {
-          preparedImage.current = { source: file, file: result.image.file }
-          return result.image
-        }
-        preparedImage.current = { source: file }
-        return undefined
-      } catch (error) {
-        if (isMediaCancellation(error)) throw error
-        if (error instanceof MediaError) throw error
-        throw new MediaError(K.imageProcessingError, {
-          reason: error instanceof Error ? error.message : mt(K.uploadImageProcessingFailed),
-        })
-      }
-    })
-  }
-  const prepareBrowserVideoUpload = async (file: File, hasPosterDraft: boolean) => {
-    const optimized = await processUploadVideo(file, hasPosterDraft)
-    if (optimized || !savePosterWithDocument) return optimized
-    return runTracked(videoProcessingAbort, {}, async ({ signal }) => {
-      let metadata = videoMeasurement?.dimensions
-      let poster: PosterDraft | undefined
-      if (!hasPosterDraft) {
-        try {
-          const { frame, dimensions } = await captureFirstVideoFrame(file, signal)
-          const { draft } = await createPosterDraft(frame, 0, file, signal)
-          poster = draft
-          metadata = dimensions
-        } catch {
-          signal.throwIfAborted()
-          if (warnedPosterFile.current !== file) {
-            warnedPosterFile.current = file
-            toast.warning(mt(K.videoPosterSkipped))
-          }
-        }
-      }
-      const sourceHash =
-        poster && 'sourceHash' in poster
-          ? poster.sourceHash
-          : metadata && file.size <= 64 * 1024 * 1024
-            ? await hashVideoFile(file, signal).catch(() => undefined)
-            : undefined
-      signal.throwIfAborted()
-      if (selectedFileRef.current !== file)
-        throw new DOMException('Processing cancelled.', 'AbortError')
-      return {
-        poster,
-        measurement: metadata && { ...metadata, fileSize: file.size, sourceHash },
-      }
-    })
+          measuredDimensions: videoMeasurement?.dimensions,
+          filename: storedFilename,
+        },
+        warnPosterSkipped: (file) => {
+          if (warnedPosterFile.current === file) return
+          warnedPosterFile.current = file
+          toast.warning(mt(K.videoPosterSkipped))
+        },
+        warnTimecodeOmitted,
+      }),
+      server: createServerPreparation({
+        prepareNative: nativePreparation,
+        apiRoute,
+        collection: collectionSlug,
+        documentId: id,
+        transport: clientUploadConfig,
+        sendFile: uploadSender,
+        selectedFile,
+        isSelected,
+        storedSource:
+          pendingSourceAssetId &&
+          typeof storedAsset?.size === 'number' &&
+          typeof storedAsset.mimeType === 'string'
+            ? {
+                assetId: pendingSourceAssetId,
+                filename:
+                  typeof storedAsset.originalFilename === 'string'
+                    ? storedAsset.originalFilename
+                    : String(data?.filename ?? 'media'),
+                mimeType: storedAsset.mimeType,
+                size: storedAsset.size,
+              }
+            : undefined,
+        removeAudio: Boolean((videoOptimization || undefined)?.removeAudio),
+        video: videoPreparation,
+        rememberStagedCrop: (pending, upload) => setStagedCrop({ ...pending, upload }),
+        warnTimecodeOmitted,
+      }),
+    },
+    slots: { image: imageProcessingAbort, video: videoProcessingAbort },
+    track: trackPreparation,
+    progress: (fraction, phase) => uploadProgress.progress(fraction, phase),
   }
   const documentLinks =
     uploadMediaType === 'file' && id != null && !replacingFile && !selectedFile && data
@@ -1183,78 +854,39 @@ export function AssetUpload({
         videoOptimization ||
         imageOptimization) && (
         <MediaSavePreparation
-          prepare={async (file, hasPosterDraft) => {
-            const plan = planSavePreparation({
-              busy: Boolean(videoProcessingAbort.current || imageProcessingAbort.current),
-              submitted: file,
-              selectedFile,
-              stagedUploadReady: Boolean(activeStagedCrop),
-              pendingImageCrop: Boolean(pendingCrop),
-              pendingVideoEdit: Boolean(videoEdit?.rect || videoEdit?.frame),
-              staleStagedCrop: Boolean(stagedCrop && stagedCrop.source === editedSource),
-              processing,
-              imageOptimization: Boolean(imageOptimization),
-              videoOptimization: videoOptimization || undefined,
-              savePosterWithDocument,
-              hasPosterDraft,
-              unsupportedByNative: (candidate) =>
-                candidate.size > nativeMediaLimit(candidate.type) ||
-                uploadRequiresServerValidation({
-                  allowRestrictedFileTypes: uploadConfig.allowRestrictedFileTypes,
-                  filename: candidate.name,
-                  mimeType: candidate.type,
+          prepare={(file, hasPosterDraft) =>
+            executePreparation(
+              {
+                plan: planSavePreparation({
+                  busy: Boolean(videoProcessingAbort.current || imageProcessingAbort.current),
+                  submitted: file,
+                  selectedFile,
+                  stagedUploadReady: Boolean(activeStagedCrop),
+                  pendingImageCrop: Boolean(pendingCrop),
+                  pendingVideoEdit: Boolean(videoEdit?.rect || videoEdit?.frame),
+                  staleStagedCrop: Boolean(stagedCrop && stagedCrop.source === editedSource),
+                  processing,
+                  imageOptimization: Boolean(imageOptimization),
+                  videoOptimization: videoOptimization || undefined,
+                  hasPosterDraft,
+                  unsupportedByNative: (candidate) =>
+                    candidate.size > nativeMediaLimit(candidate.type) ||
+                    uploadRequiresServerValidation({
+                      allowRestrictedFileTypes: uploadConfig.allowRestrictedFileTypes,
+                      filename: candidate.name,
+                      mimeType: candidate.type,
+                    }),
                 }),
-            })
-            switch (plan.kind) {
-              case 'none':
-                return
-              case 'cancel':
-                throw new DOMException('Processing cancelled.', 'AbortError')
-              case 'fail':
-                throw new MediaError(plan.key)
-              case 'reuse-staged':
-                return { staged: activeStagedCrop }
-              case 'video-edit':
-                return videoEdit && prepareVideoEdit(videoEdit)
-              case 'image-crop': {
-                if (!pendingCrop) return
-                if (plan.engine === 'server') {
-                  const result = await runNative({ kind: 'crop', rect: pendingCrop.rect })
-                  if (!result || !('clientUploadContext' in result))
-                    throw new MediaError(K.uploadImageProcessingFailed)
-                  setStagedCrop({ ...pendingCrop, upload: result })
-                  return { staged: result }
-                }
-                if (!selectedFile) return
-                const reusable = preparedCrop.current
-                if (reusable?.pending === pendingCrop && reusable.source === selectedFile)
-                  return { file: reusable.file }
-                const prepared = await prepareBrowserCrop(selectedFile, pendingCrop.crop)
-                preparedCrop.current = {
-                  pending: pendingCrop,
-                  source: selectedFile,
-                  file: prepared,
-                }
-                return { file: prepared }
-              }
-              case 'server-optimize': {
-                const result = await runNative(
-                  {
-                    kind: 'optimize',
-                    ...(plan.posterFromStart && { posterTimestamp: 0 }),
-                  },
-                  file instanceof File ? file : undefined
-                )
-                return result && 'clientUploadContext' in result ? { staged: result } : undefined
-              }
-              case 'browser-image':
-                return file instanceof File ? processUploadImage(file) : undefined
-              case 'browser-video':
-                return file instanceof File
-                  ? prepareBrowserVideoUpload(file, hasPosterDraft)
-                  : undefined
-            }
-          }}
+                submitted: file,
+                stagedUpload: activeStagedCrop,
+                pendingImageCrop: pendingCrop,
+                videoEdit,
+                videoEngine: processing?.video ?? 'browser',
+                hasPosterDraft,
+              },
+              preparation
+            )
+          }
         />
       )}
       {titleInput && (

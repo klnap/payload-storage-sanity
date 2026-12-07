@@ -2,30 +2,13 @@
 
 import { useForm, useWatchForm } from '@payloadcms/ui'
 import { useLayoutEffect } from 'react'
-import {
-  POSTER_DRAFT_FIELD,
-  type PosterDraft,
-  VIDEO_UPLOAD_MEASUREMENT_FIELD,
-  type VideoUploadMeasurement,
-} from '@/core/contracts'
+import { POSTER_DRAFT_FIELD, VIDEO_UPLOAD_MEASUREMENT_FIELD } from '@/core/contracts'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { isMediaCancellation, mediaErrorText } from '@/core/processing/error'
-import type { PreparedUpload } from '@/core/processing/preparedUpload'
 import { useMediaTranslation } from '../../useMediaTranslation'
+import type { MediaPreparation } from './preparationContract'
 
-type PrepareMedia = (
-  file: unknown,
-  hasPosterDraft: boolean
-) => Promise<
-  | {
-      file?: File
-      staged?: PreparedUpload
-      point?: { x: number; y: number }
-      poster?: PosterDraft | { operationId: string }
-      measurement?: VideoUploadMeasurement
-    }
-  | undefined
->
+type PrepareMedia = (file: unknown, hasPosterDraft: boolean) => Promise<MediaPreparation>
 
 type Form = ReturnType<typeof useForm>
 

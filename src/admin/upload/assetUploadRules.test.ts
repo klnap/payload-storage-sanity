@@ -5,10 +5,10 @@ import {
   extractDuplicateMediaId,
   shouldHideNativeUpload,
   shouldRenderAssetPreview,
-} from './AssetUpload'
+} from './assetUploadRules'
 import { shouldShowBlurPlaceholder } from './preview/ImageAssetPreview'
 
-describe('AssetUpload', () => {
+describe('asset upload rules', () => {
   test('shows image editing only when Payload has an enabled image editor', () => {
     expect(canEditAssetPreview(false, { crop: false, focalPoint: false })).toBe(false)
     expect(canEditAssetPreview(false, { crop: true, focalPoint: false })).toBe(true)
