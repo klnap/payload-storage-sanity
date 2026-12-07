@@ -1,23 +1,18 @@
 'use client'
 
 import BackgroundPlayer from 'next-video/background-player'
-import type { ComponentProps } from 'react'
 import type { VideoAsset } from '@klnap/payload-storage-sanity'
+import { fixedPosterUrl } from '../../media/fixtures'
 
 export function NativeBackground({ asset }: { asset: VideoAsset }) {
-  const poster = new URL(asset.poster!.url)
-  poster.searchParams.set('auto', 'format')
-  poster.searchParams.set('w', '640')
-  poster.searchParams.set('q', '80')
-  const playback: Pick<ComponentProps<'video'>, 'preload' | 'crossOrigin'> = {
-    preload: 'none',
-    crossOrigin: undefined,
-  }
+  // next-video currently omits preload from its native declarations but forwards it to <video>.
+  const preloadProps = { preload: 'none' as const }
   return (
     <BackgroundPlayer
+      {...preloadProps}
       src={asset.url!}
-      poster={poster.toString()}
-      {...playback}
+      poster={fixedPosterUrl}
+      crossOrigin={undefined}
       style={{
         width: '100%',
         height: '100%',

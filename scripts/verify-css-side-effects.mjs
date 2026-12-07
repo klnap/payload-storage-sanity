@@ -31,14 +31,16 @@ function assertCssSideEffectsInPackageJson(pkg) {
 }
 
 function runWebpackCssRetentionCheck(tgzPath, fixtureDir) {
-  for (const file of ['entry.js', 'package.json', 'webpack.config.cjs']) {
+  for (const file of ['entry.js', 'webpack.config.cjs']) {
     copyFileSync(join(fixtureSource, file), join(fixtureDir, file))
   }
-  copyFileSync(tgzPath, join(fixtureDir, 'package.tgz'))
-  execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund'], {
-    cwd: fixtureDir,
-    stdio: 'inherit',
-  })
+  const installedPackage = join(fixtureDir, 'node_modules', '@klnap', 'payload-storage-sanity')
+  mkdirSync(installedPackage, { recursive: true })
+  execFileSync(
+    'tar',
+    ['-xzf', tgzPath, '-C', installedPackage, '--strip-components=1', 'package'],
+    { stdio: 'inherit' }
+  )
 
   // Bun hoists binaries to the workspace root, so fall back to it when the package has none.
   const localWebpack = join(packageRoot, 'node_modules', '.bin', 'webpack')

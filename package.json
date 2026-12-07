@@ -1,6 +1,6 @@
 {
   "name": "@klnap/payload-storage-sanity",
-  "version": "0.3.4",
+  "version": "0.5.0",
   "description": "Sanity asset storage, enhanced media management, and frontend media components for Payload CMS.",
   "license": "MIT",
   "author": "klnap",
@@ -126,6 +126,7 @@
     "check:dist": "bun run build:dist && bun run check:dist-alias && bun run check:dist-imports",
     "check:exports": "bun scripts/check-exports.mjs",
     "check:release": "bun run check && bun run check:release-matrix -- --use-dist",
+    "check:security-release": "bun scripts/check-release-security.mjs",
     "check:public-api": "bun scripts/check-public-api.mjs",
     "check:consumer-tree-shaking": "bun scripts/check-consumer-tree-shaking.mjs",
     "check:release-matrix": "bun scripts/run-release-matrix.mjs",
@@ -190,6 +191,7 @@
     "@types/react-dom": "19.3.0",
     "css-loader": "7.1.5",
     "dependency-cruiser": "18.8.0",
+    "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
     "knip": "6.48.0",
     "next": "16.4.6",

@@ -30,6 +30,7 @@
         "@types/react-dom": "19.3.0",
         "css-loader": "7.1.5",
         "dependency-cruiser": "18.8.0",
+        "esbuild": "0.28.2",
         "happy-dom": "21.0.4",
         "knip": "6.48.0",
         "next": "16.4.6",
@@ -73,6 +74,8 @@
       "dependencies": {
         "@klnap/payload-storage-sanity": "workspace:*",
         "next": "16.4.6",
+        "next-video": "2.8.3",
+        "player.style": "0.3.5",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },

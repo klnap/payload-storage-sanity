@@ -10,6 +10,11 @@ const videoUrl =
 const posterUrl =
   process.env.PSS_BENCH_POSTER_URL ??
   'https://cdn.sanity.io/images/demo/production/media-grid-poster-640x480.jpg'
+const fixedPoster = new URL(posterUrl)
+fixedPoster.searchParams.set('auto', 'format')
+fixedPoster.searchParams.set('w', '640')
+fixedPoster.searchParams.set('q', '80')
+export const fixedPosterUrl = fixedPoster.toString()
 const videoMimeType = (value: string | undefined): `video/${string}` =>
   value?.startsWith('video/') ? (value as `video/${string}`) : 'video/mp4'
 

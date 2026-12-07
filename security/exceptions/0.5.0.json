@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "package": "@klnap/payload-storage-sanity",
+  "sourceVersion": "0.4.0",
+  "releaseVersion": "0.5.0",
+  "approvedAt": "2026-12-02T23:12:34Z",
+  "expiresAt": "2026-12-16T23:12:34Z",
+  "maxValidityDays": 14,
+  "approval": "Explicit maintainer authorization in the release acceptance request on 2026-12-03; release exception permitted only with exact source evidence and expiry.",
+  "policy": "Fail closed on any manifest, lock, Changeset, advisory, severity, version or expiry drift. This does not claim clean consumer audits.",
+  "manifestSha256": "5a538a122fc5128c04e479b6f7a50570e16f9c7ae2a929dcf8626266c670ca8c",
+  "lockSha256": "c6a8e43b2d4c7740445fbf5b163699ced4765c39b6897d806ab97a987f08c05a",
+  "changesets": {
+    "files": [
+      "admin-document-previews.md",
+      "bind-video-poster-uploads.md",
+      "bright-videos-play.md",
+      "browser-asset-optimization.md",
+      "cloudflare-consumer-setup.md",
+      "consolidate-asset-population.md",
+      "english-admin-fallback.md",
+      "localized-media-fields.md",
+      "namespace-storage-endpoints.md",
+      "plain-payload-admin-styles.md",
+      "readable-asset-matches.md",
+      "sanity-usage-drawer.md",
+      "sharp-independent-processing.md",
+      "sized-upload-field-previews.md",
+      "slow-upload-finalization.md"
+    ],
+    "proposedVersion": "0.5.0",
+    "contentSha256": "dc073be93568f6b1f5dfe1b0ec51d835c396027f9bd6b8bd32ca204788757a99"
+  },
+  "audit": {
+    "all": {
+      "exitCode": 1,
+      "findingsSha256": "96e32ea3dc80ec1e8d11806c11cc015ec2aa5c666c94db4f5d5911282a28dc8d",
+      "high": [
+        "GHSA-25mm-r35j-6hgm:tar",
+        "GHSA-37g9-w4hg-h9qr:ws",
+        "GHSA-3wwj-8j6r-q339:tar",
+        "GHSA-4pf9-5fpx-xmr6:tar",
+        "GHSA-6wwr-g865-f46r:tar",
+        "GHSA-72fp-85cc-g945:tar",
+        "GHSA-7c32-79xj-j3jp:tar",
+        "GHSA-98v3-7xjr-fg83:tar",
+        "GHSA-9hmx-4f52-v64x:tar",
+        "GHSA-ffhw-4r4q-5cwv:tar",
+        "GHSA-gvrf-jx37-rjv5:tar",
+        "GHSA-hqgx-p3r3-2cfg:tar",
+        "GHSA-jmj2-9c5q-vw73:tar",
+        "GHSA-mhqm-9wj8-w7r4:tar",
+        "GHSA-mpg7-vg3p-wc3m:tar",
+        "GHSA-mrhx-c7xc-m3w5:zod",
+        "GHSA-ph3c-p786-j4rp:tar",
+        "GHSA-qv2w-fc3h-pm27:tar",
+        "GHSA-rgjp-p5j7-w36x:tar",
+        "GHSA-wpwg-r92p-fjjh:tar",
+        "GHSA-xm6h-2993-3ch9:tar"
+      ],
+      "evidencePath": "security/audit-results/0.5.0-bun-audit-all.json",
+      "evidenceSha256": "986024adf90332dd8f2022b1600d5990ac98d5f1562deed20bf57880bb246798"
+    },
+    "production": {
+      "exitCode": 1,
+      "findingsSha256": "993b36612b1212983f24b8ab7dd095dec608db164410de39bac00746e9b57913",
+      "high": ["GHSA-mrhx-c7xc-m3w5:zod"],
+      "evidencePath": "security/audit-results/0.5.0-bun-audit-production.json",
+      "evidenceSha256": "4f5b72084958b1c8430706f9928de6641cb3416f3869f9947abbdb2ae7ab450e"
+    }
+  },
+  "consumerHighAdvisory": "GHSA-mrhx-c7xc-m3w5",
+  "consumerExposure": {
+    "packageVersions": {
+      "zod": "4.1.11",
+      "ws": "8.23.0",
+      "minimatch": "10.2.6",
+      "npm": "12.2.3"
+    },
+    "dependencyPath": [
+      "next-video@2.8.3",
+      "@vercel/blob@2.9.0",
+      "@vercel/oidc@3.8.10",
+      "@vercel/cli-config@0.3.1",
+      "zod@4.1.11"
+    ],
+    "installedInVideoConsumer": true,
+    "reportedByProductionAudit": true,
+    "supportedBrowserEntrypoints": [
+      "next-video/dist/components/players/default-player.js",
+      "next-video/dist/components/players/background-player.js"
+    ],
+    "browserBundleEvidence": "The supported browser player subpath bundles contain no Vercel Blob, OIDC, CLI config or Zod modules. This only bounds the native Player/BackgroundPlayer browser integration; the transitive dependency remains installed and application use of next-video CLI or Blob APIs is outside this claim.",
+    "releaseToolingFindings": "Exact full-workspace audit inventory is pinned above; tar advisories are nested in npm@12.2.3 release tooling, ws is in Miniflare/Wrangler dev tooling, and neither is represented as a clean audit."
+  },
+  "dependencyPaths": {
+    "zod": [
+      "next-video@2.8.3 -> @vercel/blob@2.9.0 -> @vercel/oidc@3.8.10 -> @vercel/cli-config@0.3.1 -> zod@4.1.11"
+    ],
+    "tar": [
+      "npm@12.2.3 -> bundled tar@7.5.23",
+      "npm/libnpmdiff@9.0.5 -> tar@7.5.23",
+      "npm/node-gyp@13.1.0 -> tar@7.5.23",
+      "npm/pacote@22.0.1 -> tar@7.5.23"
+    ],
+    "ws": ["wrangler@4.168.0 -> miniflare@5.20261123.1-beta -> ws@8.21.0"]
+  }
+}

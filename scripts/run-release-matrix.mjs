@@ -30,7 +30,10 @@ const fixtureArg = process.argv.indexOf('--fixture')
 const requestedFixture = fixtureArg === -1 ? undefined : process.argv[fixtureArg + 1]
 const tarballArg = process.argv.indexOf('--tarball')
 const requestedTarball = tarballArg === -1 ? undefined : process.argv[tarballArg + 1]
-const postgresURL = process.env.PSS_POSTGRES_CONSUMER_DATABASE_URL?.trim()
+const postgresURL =
+  process.env.PSS_POSTGRES_CONSUMER_DATABASE_URL?.trim() ??
+  process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
+if (postgresURL) process.env.PSS_POSTGRES_CONSUMER_DATABASE_URL = postgresURL
 const requirePostgres = process.env.PSS_REQUIRE_POSTGRES_CONSUMER === '1'
 if (requirePostgres && !postgresURL) {
   throw new Error('PSS_POSTGRES_CONSUMER_DATABASE_URL is required for CI release qualification')
@@ -49,15 +52,23 @@ const eligibleFixtures = FIXTURES.filter(({ requiresPostgres }) => !requiresPost
 const fixtures = requestedFixture
   ? eligibleFixtures.filter(({ id }) => id === requestedFixture)
   : eligibleFixtures
-function run(args, cwd) {
-  execFileSync('bun', args, { cwd, stdio: 'inherit', env: process.env })
+function safeChildEnvironment(overrides = {}) {
+  const env = { ...process.env }
+  for (const key of ['SANITY_API_TOKEN', 'SANITY_UPLOAD_SECRET', 'NPM_TOKEN', 'NODE_AUTH_TOKEN']) {
+    delete env[key]
+  }
+  return { ...env, ...overrides }
+}
+
+function run(args, cwd, overrides = {}) {
+  execFileSync('bun', args, { cwd, stdio: 'inherit', env: safeChildEnvironment(overrides) })
 }
 
 function installFixture(cwd) {
   execFileSync('npm', ['install', '--no-audit', '--no-fund'], {
     cwd,
     stdio: 'inherit',
-    env: process.env,
+    env: safeChildEnvironment(),
   })
 }
 
@@ -143,6 +154,14 @@ try {
         run(['run', 'build'], workDir)
       }
       run(['run', 'smoke'], workDir)
+      if (fixture.id === 'payload-postgres' && process.env.PSS_LIVE_SANITY === '1') {
+        run(['live-sanity.mjs'], workDir, {
+          SANITY_API_TOKEN: process.env.SANITY_API_TOKEN,
+          SANITY_PROJECT_ID: process.env.SANITY_PROJECT_ID,
+          SANITY_DATASET: process.env.SANITY_DATASET,
+          SANITY_API_VERSION: process.env.SANITY_API_VERSION,
+        })
+      }
       console.log(`fixture ${fixture.id}: OK`)
     } finally {
       rmSync(workDir, { recursive: true, force: true })

@@ -1,8 +1,13 @@
-import { type Asset, SanityImage, SanityVideo } from '@klnap/payload-storage-sanity/consumers/next'
+import { SanityImage, SanityVideo } from '@klnap/payload-storage-sanity/consumers/next'
+import { readPlaygroundMedia } from './media'
 
 type PlaygroundDocument = {
-  image?: Asset | number | string | null
-  video?: Asset | number | string | null
+  image?: unknown
+  video?: unknown
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +19,9 @@ async function getPlayground(): Promise<PlaygroundDocument> {
   const response = await fetch(url, { cache: 'no-store' })
   if (!response.ok) throw new Error(`Payload returned ${response.status}`)
 
-  return (await response.json()) as PlaygroundDocument
+  const value: unknown = await response.json()
+  if (!isRecord(value)) throw new Error('Payload returned an invalid playground document')
+  return { image: value.image, video: value.video }
 }
 
 export default async function HomePage() {
@@ -27,14 +34,7 @@ export default async function HomePage() {
     unavailable = true
   }
 
-  const image =
-    typeof playground?.image === 'object' && playground.image?.mimeType?.startsWith('image/')
-      ? playground.image
-      : null
-  const video =
-    typeof playground?.video === 'object' && playground.video?.mimeType?.startsWith('video/')
-      ? playground.video
-      : null
+  const { image, video } = readPlaygroundMedia(playground)
 
   return (
     <main className='page'>
@@ -109,6 +109,7 @@ export default async function HomePage() {
                   autoPlay
                   className='background-player'
                   loop
+                  mode='background'
                   muted
                   objectFit='cover'
                   playsInline

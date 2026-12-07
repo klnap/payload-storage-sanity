@@ -12,8 +12,17 @@ const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 export function validatePackedTarball(tgzPath) {
   const errors = []
   const files = execFileSync('tar', ['-tzf', tgzPath], { encoding: 'utf8' }).trim().split('\n')
+  const invalidPath = (file) => {
+    const segments = file.split('/')
+    return (
+      !file.startsWith('package/') ||
+      file.includes('\\') ||
+      segments.some((segment) => segment === '' || segment === '.' || segment === '..')
+    )
+  }
   const allowedFile = (file) =>
-    [
+    !invalidPath(file) &&
+    ([
       'package/package.json',
       'package/README.md',
       'package/CHANGELOG.md',
@@ -23,9 +32,16 @@ export function validatePackedTarball(tgzPath) {
       'package/docs/assets/media-gallery.png',
       'package/docs/assets/media-selection.png',
       'package/docs/assets/media-detail.png',
-    ].includes(file) || /^package\/dist\/.+$/.test(file)
+    ].includes(file) ||
+      /^package\/dist\/.+$/.test(file))
   const unexpectedFile = files.find((file) => !allowedFile(file))
-  if (unexpectedFile) errors.push(`unexpected packed file: ${unexpectedFile}`)
+  if (unexpectedFile) errors.push(`unexpected or unsafe packed file: ${unexpectedFile}`)
+  const verboseEntries = execFileSync('tar', ['-tvzf', tgzPath], { encoding: 'utf8' })
+    .trim()
+    .split('\n')
+  if (verboseEntries.some((entry) => entry[0] !== '-')) {
+    errors.push('packed artifacts may contain only regular files')
+  }
 
   const pkgJsonRaw = execFileSync('tar', ['-xOzf', tgzPath, 'package/package.json'], {
     encoding: 'utf8',
