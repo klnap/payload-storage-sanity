@@ -15,6 +15,7 @@ import { formatAdminURL } from 'payload/shared'
 import {
   type CSSProperties,
   Fragment,
+  type ReactNode,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -26,8 +27,8 @@ import { applyImageParams, isImagePath } from '@/consumers/imageParams'
 import { mediaTypeFromMimeType } from '@/core/asset-kind'
 import { type ResolvedPreviewSize, resolvePreviewSize } from '@/core/config/previewSize'
 import { isSanityCompatibleHost } from '@/sanity/cdn'
-import { justifiedRatio, justify } from '../gallery/justified'
-import { AssetPreviewFrame } from '../upload/preview/AssetPreviewFrame'
+import { justify } from '../gallery/justified'
+import { AssetPreview } from '../upload/preview/AssetPreview'
 import { useJustifiedDropAnimation } from './useJustifiedDropAnimation'
 
 const detailsClass = 'upload-relationship-details'
@@ -154,26 +155,40 @@ function absoluteURL(input: unknown, base?: string): URL | undefined {
   }
 }
 
-function RowPreview({
+function RowPreview({ children }: { children: ReactNode }) {
+  return (
+    <AssetPreview.ThumbnailSurface className='pss-upload-field-preview__thumbnail'>
+      {children}
+    </AssetPreview.ThumbnailSurface>
+  )
+}
+
+function RelationshipImagePreview({ src }: { src?: string }) {
+  return src ? (
+    <AssetPreview.Image alt='' decoding='async' loading='lazy' src={src} />
+  ) : (
+    <Thumbnail size='none' />
+  )
+}
+
+function RelationshipVideoPreview({
   hoverTarget,
-  image,
+  poster,
   showVideoIndicator,
-  video,
-  visual,
+  src,
 }: {
   hoverTarget?: HTMLElement | null
-  image?: string
+  poster?: string
   showVideoIndicator: boolean
-  video?: string
-  visual: boolean
+  src?: string
 }) {
   const [preview, setPreview] = useState<'idle' | 'loading' | 'playing'>('idle')
-  const thumbnail = useRef<HTMLDivElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     // The native drag surface covers the thumbnail in sortable cards.
-    const target = hoverTarget ?? thumbnail.current
-    if (!video || !target) return
+    const target = hoverTarget ?? frameRef.current
+    if (!src || !target) return
 
     const start = (event: PointerEvent) => {
       if (event.pointerType !== 'touch') setPreview('loading')
@@ -185,17 +200,13 @@ function RowPreview({
       target.removeEventListener('pointerenter', start)
       target.removeEventListener('pointerleave', stop)
     }
-  }, [hoverTarget, video])
+  }, [hoverTarget, src])
 
   return (
-    <div
-      aria-hidden='true'
-      className={`pss-upload-field-preview__thumbnail${visual ? ' pss-upload-field-preview__thumbnail--visual' : ''}`}
-      ref={thumbnail}
-    >
-      <Thumbnail fileSrc={image} size='none' />
-      {video && preview !== 'idle' && (
-        <video
+    <div className='pss-upload-field-preview__video-content' ref={frameRef}>
+      <RelationshipImagePreview src={poster} />
+      {src && preview !== 'idle' && (
+        <AssetPreview.NativeVideo
           autoPlay
           className='pss-upload-field-preview__video'
           data-playing={preview === 'playing'}
@@ -204,7 +215,7 @@ function RowPreview({
           onError={() => setPreview('idle')}
           onPlaying={() => setPreview('playing')}
           playsInline
-          src={video}
+          src={src}
         />
       )}
       {showVideoIndicator && preview !== 'playing' && (
@@ -366,10 +377,9 @@ export function UploadFieldPreview({
     if (!tileList || !docs || !items.every(({ enabled, row }) => enabled && row.sortableItem))
       return []
     return justify(
-      items.map(({ asset, media }) => {
+      items.map(({ asset }) => {
         const { width, height } = asset?.doc ?? {}
-        const ratio = width && height ? width / height : 4 / 3
-        return media === 'video' ? ratio : justifiedRatio(ratio)
+        return width && height ? width / height : 4 / 3
       }),
       tileListWidth
     )
@@ -454,14 +464,20 @@ export function UploadFieldPreview({
         const previewTarget = (cover || multiple) && row.node.parentElement
         const link = !cover && !multiple && managed && isSanitySource(file) ? file?.href : undefined
         const preview = (
-          <RowPreview
-            key={video ?? image}
-            hoverTarget={multiple ? row.node.closest<HTMLElement>('.upload-field-card') : undefined}
-            image={image}
-            showVideoIndicator={multiple ? media === 'video' : Boolean(video)}
-            video={video}
-            visual={visual || multiple}
-          />
+          <RowPreview key={video ?? image}>
+            {media === 'video' ? (
+              <RelationshipVideoPreview
+                hoverTarget={
+                  multiple ? row.node.closest<HTMLElement>('.upload-field-card') : undefined
+                }
+                poster={image}
+                showVideoIndicator={multiple || Boolean(video)}
+                src={video}
+              />
+            ) : (
+              <RelationshipImagePreview src={image} />
+            )}
+          </RowPreview>
         )
         return (
           <Fragment key={row.key}>
@@ -480,7 +496,16 @@ export function UploadFieldPreview({
                     : undefined
                 }
               >
-                {cover ? <AssetPreviewFrame>{preview}</AssetPreviewFrame> : preview}
+                {cover ? (
+                  <AssetPreview.Frame fitViewport={false}>
+                    <AssetPreview.Toolbar>
+                      <span />
+                    </AssetPreview.Toolbar>
+                    <AssetPreview.Content>{preview}</AssetPreview.Content>
+                  </AssetPreview.Frame>
+                ) : (
+                  preview
+                )}
               </div>,
               previewTarget || row.node
             )}
@@ -499,7 +524,6 @@ export function UploadFieldPreview({
                   href={link}
                   rel='noopener noreferrer'
                   target='_blank'
-                  title={link}
                 >
                   {link}
                 </a>,

@@ -1,6 +1,6 @@
+import type { SanityMediaDocument } from '@/assets/document'
 import { mediaSyncStatus, readMediaSync } from '@/assets/sync/assetSync'
 import { isUnavailableSyncStatus, resolveMediaSyncStatus } from '@/assets/sync/status'
-import type { SanityMediaDocument } from '@/assets/document'
 import { getSanityAssetId, getSanityAssetPath, getSanityAssetUrl } from '@/sanity/assets'
 import { isPersistedHttpUrl } from '@/sanity/cdn'
 

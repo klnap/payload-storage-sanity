@@ -28,8 +28,9 @@ export function tileRatio(ratio: number) {
   return Number.isFinite(ratio) && ratio > 0 ? Math.min(8, Math.max(1 / 8, ratio)) : 4 / 3
 }
 
-export function justifiedRatio(ratio: number) {
-  return Math.min(2.5, tileRatio(ratio))
+/** Layout-only bounds (1:2 to 2:1); media is never cropped, it stays object-contain in its tile. */
+export function layoutRatio(ratio: number) {
+  return Math.min(2, Math.max(0.5, tileRatio(ratio)))
 }
 
 export function justify(ratios: readonly number[], containerWidth: number): TileSize[] {
@@ -76,7 +77,7 @@ export function justify(ratios: readonly number[], containerWidth: number): Tile
   }
 
   for (const value of ratios) {
-    const ratio = tileRatio(value)
+    const ratio = layoutRatio(value)
     const available = width - gap * row.length
 
     if (

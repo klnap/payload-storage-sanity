@@ -21,6 +21,7 @@
     ".": {
       "entry": [
         "src/index.ts",
+        "src/server.ts",
         "src/cloudflare.ts",
         "src/cli/index.ts",
         "tests/fixtures/cloudflare-upload-worker.ts",
@@ -49,8 +50,12 @@
     "examples/payload-sandbox": {
       "payload": {
         "config": [],
-        "entry": ["src/payload.config.ts"]
+        "entry": ["src/payload.config.ts", "src/docs-config-examples.ts"]
       }
+    },
+    "examples/next-consumer": {
+      "entry": ["src/app/documented-examples.tsx"],
+      "project": ["src/**/*.{ts,tsx}"]
     }
   }
 }

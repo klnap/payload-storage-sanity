@@ -1,10 +1,17 @@
+import { randomUUID } from 'node:crypto'
 import type { SanityClient } from '@sanity/client'
-import type { Payload, PayloadRequest } from 'payload'
-import { SANITY_ASSET_CLEANUP_COLLECTION } from './collection'
+import { APIError, type Payload, type PayloadRequest } from 'payload'
 import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
+import { NATIVE_AUDIENCE } from '@/payload/upload-transport/nativeEvidence'
+import { SANITY_UPLOAD_SESSION_COLLECTION } from '@/payload/upload-transport/sessionCollection'
+import { SANITY_ASSET_CLEANUP_COLLECTION } from './collection'
+import { createSanityAssetKey, resolveSanityAssetIdentity } from './identity'
 
-const PAGE_SIZE = 100
-const MAX_SCAN_PAGES = 50
+const SANITY_REQUEST_TIMEOUT_MS = 15_000
+const CLEANUP_DEADLINE_MS = 45_000
+const IDLE_TRANSACTION_TIMEOUT_MARGIN_MS = 5_000
+const TRANSACTION_TIMEOUT_MARGIN_MS = 5_000
+const DELETE_UNRESOLVED = 'Sanity deletion outcome is unresolved; asset reuse is blocked.'
 const installedAdapters = new WeakSet<object>()
 const cleanupRequests = new WeakMap<object, Map<string, Set<PayloadRequest>>>()
 
@@ -26,6 +33,7 @@ type CleanupRecord = {
   transactionId: string
   status: 'pending' | 'retained'
   attempts: number
+  lastError?: string | null
 }
 
 export type CleanupReport = {
@@ -34,6 +42,79 @@ export type CleanupReport = {
   retained: number
   failed: number
   remaining: boolean
+}
+
+function explainMissingCleanupSchema(error: unknown): unknown {
+  const visited = new Set<object>()
+  let current = error
+  let missingSchema = false
+  while (current != null && typeof current === 'object' && !visited.has(current)) {
+    visited.add(current)
+    const candidate = current as { code?: unknown; cause?: unknown }
+    if (candidate.code === '42P01' || candidate.code === '42703') {
+      missingSchema = true
+      break
+    }
+    current = candidate.cause
+  }
+  if (!missingSchema) return error
+  return new Error(
+    'Sanity asset cleanup state is missing or incompatible. Generate and apply the Payload database migration for the hidden sanity-storage-asset-cleanup collection, or set deleteSanityAssets: false until the migration is applied.',
+    { cause: error }
+  )
+}
+
+async function assertCleanupTransactionCanHoldLock(req: PayloadRequest): Promise<void> {
+  const transactionId = await req.transactionID
+  const session =
+    transactionId == null ? undefined : req.payload.db.sessions?.[String(transactionId)]
+  const tx = session?.db as
+    | { execute: (query: string) => Promise<{ rows: Array<Record<string, unknown>> }> }
+    | undefined
+  if (!tx) throw new Error('Sanity cleanup cannot verify its PostgreSQL transaction timeout.')
+
+  const result = await tx.execute(
+    `select
+       max(setting::int) filter (where name = 'idle_in_transaction_session_timeout') as idle_timeout_ms,
+       max(setting::int) filter (where name = 'transaction_timeout') as transaction_timeout_ms,
+       extract(epoch from (clock_timestamp() - transaction_timestamp())) * 1000 as transaction_age_ms
+     from pg_settings
+     where name in ('idle_in_transaction_session_timeout', 'transaction_timeout')`
+  )
+  const row = result.rows[0]
+  if (row?.idle_timeout_ms == null || row.transaction_age_ms == null) {
+    throw new Error('Sanity cleanup could not read PostgreSQL transaction timeout settings.')
+  }
+  const idleTimeoutMs = Number(row?.idle_timeout_ms)
+  const transactionTimeoutMs =
+    row?.transaction_timeout_ms == null ? 0 : Number(row.transaction_timeout_ms)
+  const transactionAgeMs = Number(row?.transaction_age_ms)
+  if (
+    !Number.isSafeInteger(idleTimeoutMs) ||
+    idleTimeoutMs < 0 ||
+    !Number.isSafeInteger(transactionTimeoutMs) ||
+    transactionTimeoutMs < 0 ||
+    !Number.isFinite(transactionAgeMs) ||
+    transactionAgeMs < 0
+  ) {
+    throw new Error('Sanity cleanup could not read PostgreSQL idle transaction timeout settings.')
+  }
+  if (
+    idleTimeoutMs !== 0 &&
+    idleTimeoutMs <= SANITY_REQUEST_TIMEOUT_MS + IDLE_TRANSACTION_TIMEOUT_MARGIN_MS
+  ) {
+    throw new Error(
+      'Sanity cleanup requires PostgreSQL idle_in_transaction_session_timeout to be disabled or greater than 20 seconds so the asset lock remains held during bounded Sanity requests.'
+    )
+  }
+  if (
+    transactionTimeoutMs !== 0 &&
+    transactionTimeoutMs - transactionAgeMs <= CLEANUP_DEADLINE_MS + TRANSACTION_TIMEOUT_MARGIN_MS
+  ) {
+    throw new Error(
+      'Sanity cleanup requires at least 50 seconds remaining in the PostgreSQL transaction_timeout window so the asset lock remains held during bounded Sanity requests. Increase the session or role timeout, or disable automatic Sanity asset cleanup.'
+    )
+  }
 }
 
 function asRecord(value: unknown): CleanupRecord | null {
@@ -51,13 +132,55 @@ function asRecord(value: unknown): CleanupRecord | null {
     : null
 }
 
+function sanityStatus(error: unknown): unknown {
+  if (error == null || typeof error !== 'object') return undefined
+  const response = error as { statusCode?: unknown; response?: { statusCode?: unknown } }
+  return response.statusCode ?? response.response?.statusCode
+}
+
 function isSanityReferenceConflict(error: unknown): boolean {
   if (error == null || typeof error !== 'object') return false
   const candidate = error as {
-    statusCode?: unknown
-    response?: { statusCode?: unknown }
+    details?: { items?: Array<{ error?: { description?: unknown } }> }
   }
-  return candidate.statusCode === 409 || candidate.response?.statusCode === 409
+  if (sanityStatus(error) !== 409) return false
+  return Boolean(
+    candidate.details?.items?.some(
+      (item) =>
+        typeof item.error?.description === 'string' &&
+        item.error.description.includes('references to it from')
+    )
+  )
+}
+
+async function deleteSanityAssetAtRevision(
+  client: SanityClient,
+  dataset: string,
+  assetId: string,
+  revisionId: string,
+  transactionId: string,
+  signal: AbortSignal
+): Promise<void> {
+  const result = await client.request<{
+    transactionId?: unknown
+    results?: Array<{ id?: unknown; documentId?: unknown; operation?: unknown }>
+  }>({
+    url: `/data/mutate/${encodeURIComponent(dataset)}`,
+    method: 'POST',
+    query: { returnIds: 'true' },
+    body: { transactionId, mutations: [{ delete: { id: assetId, ifRevisionID: revisionId } }] },
+    maxRetries: 0,
+    signal,
+  })
+  if (
+    result?.transactionId !== transactionId ||
+    !Array.isArray(result.results) ||
+    result.results.length !== 1 ||
+    (result.results[0]?.id ?? result.results[0]?.documentId) !== assetId ||
+    !['delete', 'none'].some((operation) => operation === result.results?.[0]?.operation)
+  ) {
+    throw new Error('Sanity returned no valid acknowledgement for the asset deletion.')
+  }
 }
 
 async function findRecord(
@@ -77,6 +200,27 @@ async function findRecord(
   return asRecord(result.docs[0])
 }
 
+/** Called inside the Payload transaction before a new asset association can commit. */
+export async function guardSanityAssetAssociation(
+  req: PayloadRequest,
+  identity: { assetId: string; assetKey: string }
+): Promise<void> {
+  const hash = sanityAssetHashFromId(identity.assetId)
+  if (!hash || !(await lockSanityAssetHash(req, hash))) return
+  let record: CleanupRecord | null
+  try {
+    record = await findRecord(req.payload, identity.assetKey, req)
+  } catch (error) {
+    throw explainMissingCleanupSchema(error)
+  }
+  if (record?.lastError === DELETE_UNRESOLVED) {
+    throw new APIError(
+      'Sanity cleanup for these bytes is unresolved. Use a different file or contact your storage administrator.',
+      409
+    )
+  }
+}
+
 export async function scheduleSanityAssetCleanup(
   payload: Payload,
   req: PayloadRequest,
@@ -89,6 +233,12 @@ export async function scheduleSanityAssetCleanup(
 ): Promise<void> {
   const hash = sanityAssetHashFromId(identity.assetId)
   if (!hash) return
+  if (
+    createSanityAssetKey(identity.projectId, identity.dataset, identity.assetId) !==
+    identity.assetKey
+  ) {
+    throw new Error('Sanity asset cleanup identity is incomplete or internally inconsistent.')
+  }
   if (!/postgres/.test(req.payload.db.packageName ?? '')) {
     req.payload.logger.warn(
       { assetId: identity.assetId },
@@ -107,42 +257,56 @@ export async function scheduleSanityAssetCleanup(
     return
   }
 
-  const existing = await findRecord(payload, identity.assetKey, req)
+  let existing: CleanupRecord | null
+  try {
+    existing = await findRecord(payload, identity.assetKey, req)
+  } catch (error) {
+    throw explainMissingCleanupSchema(error)
+  }
+  if (existing?.lastError === DELETE_UNRESOLVED) return
   const transactionId = String(await req.transactionID)
   const requests =
     requestsForDatabase(req.payload.db).get(transactionId) ?? new Set<PayloadRequest>()
   requests.add(req)
   requestsForDatabase(req.payload.db).set(transactionId, requests)
   if (existing) {
-    await payload.update({
+    try {
+      await payload.update({
+        collection: SANITY_ASSET_CLEANUP_COLLECTION as never,
+        id: existing.id,
+        data: {
+          transactionId,
+          status: 'pending',
+          lastError: null,
+          lastAttemptAt: null,
+        },
+        overrideAccess: true,
+        req,
+      })
+    } catch (error) {
+      throw explainMissingCleanupSchema(error)
+    }
+    return
+  }
+
+  try {
+    await payload.create({
       collection: SANITY_ASSET_CLEANUP_COLLECTION as never,
-      id: existing.id,
       data: {
+        assetKey: identity.assetKey,
+        projectId: identity.projectId,
+        dataset: identity.dataset,
+        assetId: identity.assetId,
         transactionId,
         status: 'pending',
-        lastError: null,
-        lastAttemptAt: null,
+        attempts: 0,
       },
       overrideAccess: true,
       req,
     })
-    return
+  } catch (error) {
+    throw explainMissingCleanupSchema(error)
   }
-
-  await payload.create({
-    collection: SANITY_ASSET_CLEANUP_COLLECTION as never,
-    data: {
-      assetKey: identity.assetKey,
-      projectId: identity.projectId,
-      dataset: identity.dataset,
-      assetId: identity.assetId,
-      transactionId,
-      status: 'pending',
-      attempts: 0,
-    },
-    overrideAccess: true,
-    req,
-  })
 }
 
 function assetReferenceWhere(assetId: string, version = false) {
@@ -163,50 +327,48 @@ async function hasPayloadAssetReference(
 ): Promise<boolean> {
   for (const slug of collectionSlugs) {
     for (const draft of [false, true]) {
-      for (let page = 1; page <= MAX_SCAN_PAGES; page += 1) {
-        const found = await payload.find({
-          collection: slug as never,
-          depth: 0,
-          draft,
-          limit: PAGE_SIZE,
-          locale: 'all',
-          overrideAccess: true,
-          page,
-          pagination: true,
-          req,
-          where: assetReferenceWhere(assetId),
-        })
-        if (found.docs.length > 0) return true
-        if (!found.hasNextPage) break
-        if (page === MAX_SCAN_PAGES) throw new Error('Payload asset reference scan limit exceeded.')
-      }
+      const found = await payload.find({
+        collection: slug as never,
+        depth: 0,
+        draft,
+        limit: 1,
+        locale: 'all',
+        overrideAccess: true,
+        pagination: false,
+        req,
+        where: assetReferenceWhere(assetId),
+      })
+      if (found.docs.length > 0) return true
     }
 
     const config = payload.config.collections.find((entry) => entry.slug === slug)
     if (!config?.versions) continue
-    for (let page = 1; page <= MAX_SCAN_PAGES; page += 1) {
-      const found = await payload.findVersions({
-        collection: slug as never,
-        depth: 0,
-        limit: PAGE_SIZE,
-        locale: 'all',
-        overrideAccess: true,
-        page,
-        pagination: true,
-        req,
-        where: assetReferenceWhere(assetId, true) as never,
-      })
-      if (found.docs.length > 0) return true
-      if (!found.hasNextPage) break
-      if (page === MAX_SCAN_PAGES) throw new Error('Payload version reference scan limit exceeded.')
-    }
+    const found = await payload.findVersions({
+      collection: slug as never,
+      depth: 0,
+      limit: 1,
+      locale: 'all',
+      overrideAccess: true,
+      pagination: false,
+      req,
+      where: assetReferenceWhere(assetId, true) as never,
+    })
+    if (found.docs.length > 0) return true
   }
   return false
 }
 
-async function hasSanityReference(client: SanityClient, assetId: string): Promise<boolean> {
+async function hasSanityReference(
+  client: SanityClient,
+  assetId: string,
+  signal: AbortSignal
+): Promise<boolean> {
   const rawClient = client.withConfig({ perspective: 'raw', useCdn: false })
-  const count = await rawClient.fetch<number>('count(*[references($assetId)])', { assetId })
+  const count = await rawClient.fetch<number>(
+    'count(*[references($assetId)])',
+    { assetId },
+    { signal }
+  )
   if (!Number.isSafeInteger(count) || count < 0) {
     throw new Error('Sanity returned an invalid reference count.')
   }
@@ -233,11 +395,13 @@ async function processRecord({
   client,
   record,
   collectionSlugs,
+  claimId,
 }: {
   payload: Payload
   client: SanityClient
   record: CleanupRecord
   collectionSlugs: readonly string[]
+  claimId?: string
 }): Promise<'deleted' | 'retained' | 'failed'> {
   const hash = sanityAssetHashFromId(record.assetId)
   if (!hash || !record.projectId || !record.dataset) return 'failed'
@@ -252,69 +416,217 @@ async function processRecord({
     if (!(await lockSanityAssetHash(req, hash))) {
       throw new Error('PostgreSQL could not serialize this Sanity asset cleanup.')
     }
+    await assertCleanupTransactionCanHoldLock(req)
     const current = await findRecord(payload, record.assetKey, req)
     if (!current) {
       outcome = 'deleted'
       return outcome
     }
 
-    const assetDoc = await client.getDocument(record.assetId)
-    if (!assetDoc) {
-      await payload.delete({
-        collection: SANITY_ASSET_CLEANUP_COLLECTION as never,
-        id: current.id,
-        overrideAccess: true,
-        req,
-      })
-      outcome = 'deleted'
-    } else if (await hasPayloadAssetReference(payload, collectionSlugs, record.assetId, req)) {
+    const unresolved = current.lastError === DELETE_UNRESOLVED
+    if (claimId ? !unresolved || current.transactionId !== claimId : unresolved) return 'failed'
+
+    const config = client.config()
+    const expectedKey = createSanityAssetKey(record.projectId, record.dataset, record.assetId)
+    if (
+      expectedKey !== current.assetKey ||
+      current.projectId !== record.projectId ||
+      current.dataset !== record.dataset ||
+      current.assetId !== record.assetId ||
+      config.projectId !== record.projectId ||
+      config.dataset !== record.dataset
+    ) {
+      payload.logger.warn(
+        { assetId: record.assetId, projectId: record.projectId, dataset: record.dataset },
+        'Retaining a Sanity cleanup candidate because its configured project or dataset identity changed.'
+      )
       await markRecord(
         payload,
         current.id,
         {
           status: 'retained',
-          lastError: 'The asset is still used by a Payload media row or version.',
+          lastError:
+            'The cleanup identity does not match the configured Sanity project and dataset.',
         },
         req
       )
       outcome = 'retained'
-    } else if (await hasSanityReference(client, record.assetId)) {
-      await markRecord(
-        payload,
-        current.id,
-        {
-          status: 'retained',
-          lastError: 'The asset is referenced by a Sanity document.',
-        },
-        req
-      )
+    } else if (
+      !unresolved &&
+      payload.collections?.[SANITY_UPLOAD_SESSION_COLLECTION] &&
+      (
+        await payload.find({
+          collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
+          depth: 0,
+          limit: 1,
+          overrideAccess: true,
+          req,
+          where: {
+            and: [
+              { audience: { equals: NATIVE_AUDIENCE } },
+              { kind: { in: ['processing', 'claim'] } },
+              { expiresAt: { greater_than: Date.now() } },
+              { projectId: { equals: current.projectId } },
+              { dataset: { equals: current.dataset } },
+              {
+                or: [
+                  { assetId: { equals: current.assetId } },
+                  { processingSourceAssetId: { equals: current.assetId } },
+                  { processingPosterAssetId: { equals: current.assetId } },
+                ],
+              },
+            ],
+          },
+        })
+      ).docs.length
+    ) {
+      await markRecord(payload, current.id, { status: 'retained' }, req)
       outcome = 'retained'
     } else {
-      try {
-        await client.delete(record.assetId)
-      } catch (error) {
-        if (!isSanityReferenceConflict(error)) throw error
-        await markRecord(
-          payload,
-          current.id,
-          {
-            status: 'retained',
-            lastError: 'Sanity rejected deletion because a document references the asset.',
-          },
-          req
-        )
-        outcome = 'retained'
-        await db.commitTransaction(transactionID)
-        committed = true
-        return outcome
-      }
-      await payload.delete({
-        collection: SANITY_ASSET_CLEANUP_COLLECTION as never,
-        id: current.id,
-        overrideAccess: true,
-        req,
+      // Reconciliation is bounded and fail-closed. Transient reads return to the durable outbox
+      // instead of multiplying retries while a PostgreSQL asset lock is held.
+      const cleanupClient = client.withConfig({
+        maxRetries: 0,
+        timeout: SANITY_REQUEST_TIMEOUT_MS,
+        useCdn: false,
       })
-      outcome = 'deleted'
+      const signal = AbortSignal.timeout(CLEANUP_DEADLINE_MS)
+      const assetDoc = await cleanupClient.getDocument(record.assetId, { signal })
+      if (!assetDoc) {
+        await payload.delete({
+          collection: SANITY_ASSET_CLEANUP_COLLECTION as never,
+          id: current.id,
+          overrideAccess: true,
+          req,
+        })
+        outcome = 'deleted'
+      } else {
+        const liveAsset = assetDoc as unknown as {
+          _type?: unknown
+          _rev?: unknown
+          sha1hash?: unknown
+        }
+        const liveIdentity = resolveSanityAssetIdentity(assetDoc, record.projectId, record.dataset)
+        const expectedType = record.assetId.startsWith('image-')
+          ? 'sanity.imageAsset'
+          : 'sanity.fileAsset'
+        if (
+          liveIdentity?.assetKey !== current.assetKey ||
+          liveAsset._type !== expectedType ||
+          liveAsset.sha1hash !== hash
+        ) {
+          await markRecord(
+            payload,
+            current.id,
+            {
+              status: 'retained',
+              lastError: 'The live Sanity asset identity does not match the cleanup candidate.',
+            },
+            req
+          )
+          outcome = 'retained'
+        } else if (typeof liveAsset._rev !== 'string' || liveAsset._rev.length === 0) {
+          await markRecord(
+            payload,
+            current.id,
+            {
+              status: 'retained',
+              lastError: 'The live Sanity asset has no revision ID for a conditional delete.',
+            },
+            req
+          )
+          outcome = 'retained'
+        } else if (await hasPayloadAssetReference(payload, collectionSlugs, record.assetId, req)) {
+          await markRecord(
+            payload,
+            current.id,
+            {
+              status: 'retained',
+              lastError: 'The asset is still used by a Payload media row or version.',
+            },
+            req
+          )
+          outcome = 'retained'
+        } else if (await hasSanityReference(cleanupClient, record.assetId, signal)) {
+          await markRecord(
+            payload,
+            current.id,
+            {
+              status: 'retained',
+              lastError: 'The asset is referenced by a Sanity document.',
+            },
+            req
+          )
+          outcome = 'retained'
+        } else {
+          if (!claimId) {
+            const deletionId = randomUUID()
+            // Commit the fence before sending a mutation. It survives the loss of this
+            // process, its database connection, or the response from Sanity.
+            await markRecord(
+              payload,
+              current.id,
+              {
+                lastError: DELETE_UNRESOLVED,
+                attempts: current.attempts + 1,
+                transactionId: deletionId,
+              },
+              req
+            )
+            await db.commitTransaction(transactionID)
+            committed = true
+            return await processRecord({
+              payload,
+              client,
+              record,
+              collectionSlugs,
+              claimId: deletionId,
+            })
+          }
+          try {
+            await deleteSanityAssetAtRevision(
+              cleanupClient,
+              record.dataset,
+              record.assetId,
+              liveAsset._rev,
+              claimId,
+              signal
+            )
+          } catch (error) {
+            const conflict = isSanityReferenceConflict(error)
+            // An unclassified 409 can be a reused transaction ID. It does not prove
+            // that this delete failed and must not clear the committed fence.
+            if (
+              !conflict &&
+              ![400, 401, 403, 422, 429].some((code) => code === sanityStatus(error))
+            ) {
+              throw error
+            }
+            await markRecord(
+              payload,
+              current.id,
+              {
+                status: conflict ? 'retained' : 'pending',
+                lastError: conflict
+                  ? 'Sanity rejected deletion because a document references the asset.'
+                  : 'Sanity rejected the deletion; verify the upstream error before retrying.',
+              },
+              req
+            )
+            outcome = conflict ? 'retained' : 'failed'
+            await db.commitTransaction(transactionID)
+            committed = true
+            return outcome
+          }
+          await payload.delete({
+            collection: SANITY_ASSET_CLEANUP_COLLECTION as never,
+            id: current.id,
+            overrideAccess: true,
+            req,
+          })
+          outcome = 'deleted'
+        }
+      }
     }
 
     await db.commitTransaction(transactionID)
@@ -325,11 +637,14 @@ async function processRecord({
     payload.logger.error(
       {
         assetId: record.assetId,
+        ...(claimId ? { sanityTransactionId: claimId } : {}),
         projectId: record.projectId,
         dataset: record.dataset,
         error: error instanceof Error ? error.message : String(error),
       },
-      'Sanity asset cleanup failed; a durable retry record was retained.'
+      claimId
+        ? 'Sanity asset deletion could not be confirmed; the durable reuse block remains.'
+        : 'Sanity asset cleanup failed; the durable candidate remains pending.'
     )
     return outcome
   } finally {
@@ -370,11 +685,12 @@ export async function retrySanityAssetCleanup({
       and: [
         ...(transactionId ? [{ transactionId: { equals: transactionId } }] : []),
         { status: transactionId ? { equals: 'pending' } : { in: ['pending', 'retained'] } },
+        {
+          or: [{ lastError: { exists: false } }, { lastError: { not_equals: DELETE_UNRESOLVED } }],
+        },
       ],
     },
   })
-  report.remaining = records.hasNextPage
-
   for (const raw of records.docs) {
     const record = asRecord(raw)
     if (!record) {
@@ -384,27 +700,19 @@ export async function retrySanityAssetCleanup({
     report.attempted += 1
     const result = await processRecord({ payload, client, record, collectionSlugs })
     report[result] += 1
-    if (result === 'failed') {
-      // Do not create a second failure path if the database is temporarily unavailable.
-      try {
-        const current = await findRecord(payload, record.assetKey)
-        if (current) {
-          await payload.update({
-            collection: SANITY_ASSET_CLEANUP_COLLECTION as never,
-            id: current.id,
-            data: {
-              attempts: current.attempts + 1,
-              lastAttemptAt: new Date().toISOString(),
-              lastError: 'Sanity deletion failed; see Payload server logs for the current error.',
-            },
-            overrideAccess: true,
-          })
-        }
-      } catch {
-        // The existing durable record remains available for a later retry.
-      }
-    }
   }
+
+  const unresolvedRecords = transactionId
+    ? null
+    : await payload.find({
+        collection: SANITY_ASSET_CLEANUP_COLLECTION as never,
+        depth: 0,
+        limit: 1,
+        overrideAccess: true,
+        pagination: false,
+        where: { lastError: { equals: DELETE_UNRESOLVED } },
+      })
+  report.remaining = records.hasNextPage || Boolean(unresolvedRecords?.docs.length)
   return report
 }
 
@@ -446,13 +754,25 @@ export function installSanityAssetCleanup({
       delete request.transactionID
     }
 
-    const report = await retrySanityAssetCleanup({
-      payload,
-      client,
-      collectionSlugs,
-      transactionId: requestId,
-      limit: 100,
-    })
+    let report: CleanupReport
+    try {
+      report = await retrySanityAssetCleanup({
+        payload,
+        client,
+        collectionSlugs,
+        transactionId: requestId,
+        limit: 100,
+      })
+    } catch (error) {
+      payload.logger.error(
+        { err: error },
+        'Payload changes were committed, but Sanity asset cleanup could not be confirmed.'
+      )
+      throw new Error(
+        'Payload changes were committed, but Sanity asset cleanup could not be confirmed. The durable cleanup record remains available; retry with POST /api/sanity-storage/assets/reconcile.',
+        { cause: error }
+      )
+    }
     if (report.failed > 0 || report.remaining) {
       throw new Error(
         `Payload changes were committed, but Sanity asset cleanup is incomplete (${report.failed} failed; more work: ${report.remaining}). Retry with POST /api/sanity-storage/assets/reconcile.`

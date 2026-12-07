@@ -1,5 +1,5 @@
-import { isUnavailableSyncStatus, normalizeSyncStatus } from '@/assets/sync/status'
 import type { SanityMediaDocument } from '@/assets/document'
+import { isUnavailableSyncStatus, normalizeSyncStatus } from '@/assets/sync/status'
 import type { SanityImageDimensions } from '@/sanity/assets'
 import { getSanityAssetMetadata, getSanityAssetPath, getSanityAssetUrl } from '@/sanity/assets'
 

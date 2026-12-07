@@ -11,9 +11,9 @@ import { sanityStorage } from '../../src/payload/plugin'
 describe('payload-storage-sanity i18n', () => {
   test('ships default English under the package namespace', () => {
     const en = sanityStoragePluginTranslations.en[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]
-    expect(en.uploadBusy).toBe('Uploading…')
-    expect(SANITY_STORAGE_I18N_KEYS.uploadBusy).toBe(
-      `${PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE}:uploadBusy`
+    expect(en.nativeProcessingBusy).toBe('The server is processing other media. Try again shortly.')
+    expect(SANITY_STORAGE_I18N_KEYS.nativeProcessingBusy).toBe(
+      `${PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE}:nativeProcessingBusy`
     )
   })
 
@@ -30,27 +30,33 @@ describe('payload-storage-sanity i18n', () => {
     const merged = deepMergeSimple(sanityStoragePluginTranslations, {
       pl: {
         [PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]: {
-          uploadBusy: 'Wgrywanie…',
+          nativeProcessingBusy: 'Serwer jest zajęty',
         },
       },
     }) as typeof sanityStoragePluginTranslations & {
-      pl: { [PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]: { uploadBusy: string } }
+      pl: { [PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]: { nativeProcessingBusy: string } }
     }
 
-    expect(merged.pl[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE].uploadBusy).toBe('Wgrywanie…')
-    expect(merged.en[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE].uploadBusy).toBe('Uploading…')
+    expect(merged.pl[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE].nativeProcessingBusy).toBe(
+      'Serwer jest zajęty'
+    )
+    expect(merged.en[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE].nativeProcessingBusy).toBe(
+      'The server is processing other media. Try again shortly.'
+    )
   })
 
   test('deepMergeSimple lets host translations override plugin defaults', () => {
     const merged = deepMergeSimple(sanityStoragePluginTranslations, {
       en: {
         [PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]: {
-          uploadBusy: 'Host busy message',
+          nativeProcessingBusy: 'Host busy message',
         },
       },
     }) as typeof sanityStoragePluginTranslations
 
-    expect(merged.en[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE].uploadBusy).toBe('Host busy message')
+    expect(merged.en[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE].nativeProcessingBusy).toBe(
+      'Host busy message'
+    )
     expect(merged.en[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE].usageType).toBe('Type')
   })
 
@@ -60,9 +66,11 @@ describe('payload-storage-sanity i18n', () => {
       supportedLanguages: { en: {}, pl: {}, de: {} },
     })
 
-    const pl = merged?.translations?.pl?.[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]
-    expect(pl?.fieldAltLocaleLabel).toBe('Alt — {{locale}}')
-    expect(pl?.uploadBusy).toBe('Uploading…')
+    const fallback = merged?.translations?.de?.[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]
+    expect(fallback?.fieldAltLocaleLabel).toBe('Alt — {{locale}}')
+    expect(fallback?.nativeProcessingBusy).toBe(
+      'The server is processing other media. Try again shortly.'
+    )
   })
 
   test('defaults the admin fallback language to English when the host leaves it unset', () => {
@@ -90,14 +98,14 @@ describe('payload-storage-sanity i18n', () => {
       translations: {
         pl: {
           [PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]: {
-            uploadBusy: 'Wgrywanie…',
+            nativeProcessingBusy: 'Serwer jest zajęty',
           },
         },
       },
     })
 
     const pl = merged?.translations?.pl?.[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]
-    expect(pl?.uploadBusy).toBe('Wgrywanie…')
+    expect(pl?.nativeProcessingBusy).toBe('Serwer jest zajęty')
     expect(pl?.fieldAltLocaleLabel).toBe('Alt — {{locale}}')
   })
 
@@ -119,7 +127,7 @@ describe('payload-storage-sanity i18n', () => {
         translations: {
           en: {
             [PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]: {
-              uploadBusy: 'Overridden by host',
+              nativeProcessingBusy: 'Overridden by host',
             },
           },
         },
@@ -132,9 +140,9 @@ describe('payload-storage-sanity i18n', () => {
     }
 
     const hostTranslations = config.i18n?.translations as typeof sanityStoragePluginTranslations
-    expect(hostTranslations?.en?.[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]?.uploadBusy).toBe(
-      'Overridden by host'
-    )
+    expect(
+      hostTranslations?.en?.[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]?.nativeProcessingBusy
+    ).toBe('Overridden by host')
     expect(hostTranslations?.en?.[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]?.usageSearch).toBe(
       'Search by Type, Model, Status, Document, ID, or Field'
     )

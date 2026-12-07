@@ -1,7 +1,7 @@
 {
   "name": "@klnap/payload-storage-sanity",
   "version": "0.3.4",
-  "description": "Sanity-powered storage for Payload CMS with an enhanced media admin UI.",
+  "description": "Sanity asset storage, enhanced media management, and frontend media components for Payload CMS.",
   "license": "MIT",
   "author": "klnap",
   "repository": {
@@ -24,6 +24,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
     },
     "./admin": {
       "types": "./dist/admin/public.d.ts",
@@ -79,14 +83,21 @@
     },
     "player.style": {
       "optional": true
+    },
+    "sharp": {
+      "optional": true
     }
   },
   "files": [
     "dist",
-    "docs",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "PERFORMANCE.md",
+    "SECURITY.md",
+    "LICENSE",
+    "docs/assets/media-gallery.png",
+    "docs/assets/media-selection.png",
+    "docs/assets/media-detail.png"
   ],
   "keywords": [
     "payload",
@@ -102,6 +113,7 @@
   ],
   "scripts": {
     "dev": "bun scripts/dev.ts",
+    "dev:dual": "bun scripts/dev-dual.ts",
     "dev:next": "bun run turbo watch dev:consumer --filter=payload-storage-sanity-next-consumer --ui=tui",
     "db:up": "PAYLOAD_SANITY_POSTGRES_PORT=${PAYLOAD_SANITY_POSTGRES_PORT:-55440} docker compose -f examples/payload-sandbox/docker-compose.yml up -d --wait",
     "db:down": "docker compose -f examples/payload-sandbox/docker-compose.yml down",
@@ -159,7 +171,8 @@
     "player.style": ">=0.3.0 <1",
     "payload": ">=3.94.1 <4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",

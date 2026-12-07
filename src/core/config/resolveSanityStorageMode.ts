@@ -1,5 +1,5 @@
-import type { SanityStorageMode, SanityStorageModeResolution } from './storageMode'
 import { PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE } from '@/core/i18n'
+import type { SanityStorageMode, SanityStorageModeResolution } from './storageMode'
 
 /** `full` = Sanity adapter + uploads; `fields-only` = metadata fields without adapter; `off` = plugin hooks/endpoints only where applicable. */
 export function resolveSanityStorageMode(options: {

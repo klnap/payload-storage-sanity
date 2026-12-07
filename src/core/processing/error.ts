@@ -13,6 +13,10 @@ export class MediaError extends Error {
   }
 }
 
+export function isMediaCancellation(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError'
+}
+
 export function mediaErrorText(
   translate: (key: SanityStorageI18nKey, vars?: MessageVars) => string,
   error: unknown,

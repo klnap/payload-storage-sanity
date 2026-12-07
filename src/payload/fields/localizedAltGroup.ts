@@ -9,6 +9,7 @@ import {
   type SanityStorageTranslateFn,
   sanityStorageTranslate,
 } from '@/core/i18n'
+import { LOCALIZED_MEDIA_FIELDS_IMPORT } from './layout/importMapPaths'
 
 export type ResolvedCollectionAltOptions = {
   enabled: boolean
@@ -71,6 +72,7 @@ function localizedAltGroupInner(
       // Inside a row → Payload applies `group-field--within-row` (no top/bottom rules)
       hideGutter: true,
       className: 'pss-media-alt',
+      components: { Field: LOCALIZED_MEDIA_FIELDS_IMPORT },
       style: {
         border: 'none',
         borderTop: 'none',
@@ -126,6 +128,7 @@ export function localizedTextField(
     label: false,
     admin: {
       className: 'pss-media-localized-field',
+      components: { Field: LOCALIZED_MEDIA_FIELDS_IMPORT },
       hideGutter: true,
     },
     fields: locales.map((locale) => ({

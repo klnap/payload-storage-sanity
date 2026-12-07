@@ -1,9 +1,13 @@
-import type { CollectionAfterChangeHook, CollectionBeforeDeleteHook } from 'payload'
+import type {
+  CollectionAfterChangeHook,
+  CollectionBeforeChangeHook,
+  CollectionBeforeDeleteHook,
+} from 'payload'
 import type { SanityMediaDocument } from '@/assets/document'
-import { getSanityAssetFromMedia } from '@/sanity/assets'
 import { sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
+import { getSanityAssetFromMedia } from '@/sanity/assets'
 import { resolveSanityAssetIdentity } from './identity'
-import { scheduleSanityAssetCleanup } from './runner'
+import { guardSanityAssetAssociation, scheduleSanityAssetCleanup } from './runner'
 
 type HookOptions = {
   collectionSlugs: readonly string[]
@@ -34,6 +38,19 @@ async function enqueueRemovedAssets(
 
   for (const identity of removed) {
     await scheduleSanityAssetCleanup(req.payload, req, identity)
+  }
+}
+
+/** Check the write data before select and read access can hide the asset snapshot. */
+export function createAssetAssociationGuard(options: HookOptions): CollectionBeforeChangeHook {
+  return async ({ data, originalDoc, req }) => {
+    const previous = originalDoc ? identities(originalDoc as SanityMediaDocument, options) : []
+    const previousKeys = new Set(previous.map(({ assetKey }) => assetKey))
+    const added = identities(data as SanityMediaDocument, options)
+      .filter(({ assetKey }) => !previousKeys.has(assetKey))
+      .sort((a, b) => a.assetId.localeCompare(b.assetId))
+    for (const identity of added) await guardSanityAssetAssociation(req, identity)
+    return data
   }
 }
 

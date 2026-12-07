@@ -17,6 +17,7 @@ const config = {
       from: {
         orphan: true,
         pathNot: [
+          '^src/server\\.ts$',
           '^src/index\\.ts$',
           '^src/payload/plugin\\.ts$',
           '^src/consumers/index\\.ts$',
@@ -142,6 +143,12 @@ const config = {
         dependencyTypesNot: ['type-only'],
         path: '^src/payload/|(^|/)node_modules/(payload|@payloadcms|react|react-dom|next)(/|$)',
       },
+    },
+    {
+      name: 'native-processing-entrypoint-only',
+      severity: 'error',
+      from: { path: '^src/', pathNot: ['^src/server\\.ts$', '^src/native/'] },
+      to: { path: '^src/native/' },
     },
     ...buildMatrixForbiddenRules(),
   ],

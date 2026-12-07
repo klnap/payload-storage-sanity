@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { resolveAssetOptimization } from '@/core/config/assetOptimization'
-import { inspectMp4 } from './videoMp4'
+import { inspectMp4 } from '@/core/processing/isoMedia'
 import {
   createFrameRateLimiter,
   planVideoProcessing,
   videoOutputDimensions,
-} from './videoOptimization'
+} from '@/core/processing/videoPlan'
 
 const policy = resolveAssetOptimization(undefined).video
 if (!policy) throw new Error('Expected enabled optimization')
@@ -119,12 +119,15 @@ test('distinguishes classic Fast Start from late or fragmented metadata', async 
     box('trak'),
     box('free', new Blob(['x'.repeat(300_000)]))
   )
-  expect(await inspectMp4(new Blob([box('ftyp'), movie, box('mdat')]))).toEqual({
+  expect(await inspectMp4(new Blob([box('ftyp'), movie, box('mdat')]))).toMatchObject({
     fastStart: true,
     tracks: 2,
   })
-  expect(await inspectMp4(new Blob([box('mdat'), movie]))).toEqual({ fastStart: false, tracks: 2 })
-  expect(await inspectMp4(box('moov', box('mvhd'), box('trak'), box('mvex')))).toEqual({
+  expect(await inspectMp4(new Blob([box('mdat'), movie]))).toMatchObject({
+    fastStart: false,
+    tracks: 2,
+  })
+  expect(await inspectMp4(box('moov', box('mvhd'), box('trak'), box('mvex')))).toMatchObject({
     fastStart: false,
     tracks: 1,
   })

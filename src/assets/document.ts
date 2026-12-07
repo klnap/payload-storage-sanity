@@ -1,9 +1,9 @@
+import type { SanityMediaSyncFields } from '@/assets/sync/assetSync'
 import type {
   SanityAssetMediaRow,
   SanityImageAsset,
   SanityPersistedAssetGroup,
 } from '@/sanity/assets'
-import type { SanityMediaSyncFields } from '@/assets/sync/assetSync'
 
 export type { SanityPersistedAssetGroup } from '@/sanity/assets'
 

@@ -1,9 +1,9 @@
-import type { PayloadDocumentId } from '@/core/contracts'
 import type {
   SanityMediaDocument,
   SanityMediaDocumentSyncFields,
   SanityPersistedAssetGroup,
 } from '@/assets/document'
+import type { PayloadDocumentId } from '@/core/contracts'
 
 export type SanityAssetIdCarrier = {
   sanity?: SanityPersistedAssetGroup | null

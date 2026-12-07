@@ -78,18 +78,34 @@
   outline-offset: -2px;
 }
 
-.pss-gallery-card__preview {
+/* Letterboxed areas get a quiet tone that sits between the page and the grid card. */
+.pss-gallery-card__surface {
+  background: color-mix(in srgb, var(--theme-elevation-100) 55%, var(--theme-elevation-50));
+}
+
+.pss-gallery-card__action::after {
   position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  content: "";
   inset: 0;
-  display: grid;
-  place-items: center;
+  background: var(--theme-elevation-1000);
+  opacity: 0;
+  transition: opacity 150ms ease;
 }
 
-.pss-gallery-card__preview--unavailable {
-  background: var(--theme-elevation-100);
+.pss-gallery-card__action:hover::after {
+  opacity: 0.03;
 }
 
-.pss-gallery-card__image,
+.pss-gallery-card__image {
+  z-index: 1;
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.pss-gallery-card__image--placeholder,
 .pss-gallery-card__video-preview {
   position: absolute;
   inset: 0;
@@ -100,12 +116,13 @@
 }
 
 .pss-gallery-card__image--placeholder {
+  z-index: 0;
   transform: scale(1.05);
   filter: blur(20px);
 }
 
 .pss-gallery-card__video-preview {
-  z-index: 1;
+  z-index: 2;
 }
 
 .pss-gallery-card__message {
@@ -203,13 +220,6 @@
   clip-path: inset(50%);
 }
 
-.pss-gallery-card__tooltip {
-  z-index: 4;
-  max-width: min(24rem, 90vw);
-  pointer-events: none;
-  overflow-wrap: anywhere;
-}
-
 .pss-gallery-controls {
   display: flex;
   flex: 0 0 auto;
@@ -279,6 +289,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pss-gallery-card__checkbox,
+  .pss-gallery-card__action::after,
   .pss-gallery-card__play-indicator {
     transition: none;
   }

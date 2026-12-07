@@ -1,5 +1,6 @@
 import type { ClientConfig } from '@sanity/client'
 import type { UploadCollectionSlug } from 'payload'
+import type { ProcessingOptions } from '@/core/processing/options'
 import type { SanityUsageQuotas } from '../sanityUsage'
 import type { SanityMediaFolderOption, SanityMediaFolders } from './assetFolders'
 import type { AssetOptimizationOptions } from './assetOptimization'
@@ -41,11 +42,7 @@ export type SanityStorageSyncConfig = {
 export type SanityStorageAdminOptions = {
   /** Show the plugin-managed asset title field when the collection has no title field. @default true */
   titleInput?: boolean
-  /**
-   * During Save/upload: neutral “Uploading…” toast and non-interactive field area (preview stays visible).
-   * Success uses Payload’s standard admin toast only.
-   * @default true
-   */
+  /** Prevent interaction while a media upload is being saved. @default true */
   uploadBusyShield?: boolean
   /**
    * Replaces the list view with a justified/grid media gallery. Skipped when the collection
@@ -194,7 +191,9 @@ export type SanityStoragePluginOptions = {
   uploadMaxSize?: SanityStorageUploadMaxSizeInput
   /** Logical Sanity folders by classified media type. Set `false` to disable folder assignment. */
   folders?: false | SanityMediaFolders
-  /** Browser media preparation for the plugin’s Payload admin upload in full storage mode. */
+  /** Execution mode for Admin image and video operations. Defaults to browser. */
+  processing?: ProcessingOptions
+  /** Automatic media preparation for the plugin’s Payload admin upload in full storage mode. */
   optimization?: AssetOptimizationOptions
   upload?: SanityStorageUploadConfig
 }

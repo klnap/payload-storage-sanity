@@ -16,18 +16,20 @@ import { resolveAssetOptimization } from '@/core/config/assetOptimization'
 import { resolvePreviewSize } from '@/core/config/previewSize'
 import { SANITY_STORAGE_NAMESPACE, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import { mergeSanityStorageTranslations } from '@/core/i18n'
+import type { NativeProcessing } from '@/core/processing/nativeContract'
+import { resolveProcessing } from '@/core/processing/options'
 import { applySanityStorageToAssetCollection } from '@/payload/collection'
 import { getLocalizationLocales } from '@/payload/fields'
 import { applyUploadFieldPreviews } from '@/payload/fields/uploadFieldPreviews'
-import {
-  applyMediaRelationshipReferenceHooks,
-  applyRichTextReferenceHooks,
-} from '@/payload/lifecycle/reference'
 import {
   createSanityAssetCleanupEndpoint,
   installSanityAssetCleanup,
   sanityAssetCleanupCollection,
 } from '@/payload/lifecycle/assetCleanup'
+import {
+  applyMediaRelationshipReferenceHooks,
+  applyRichTextReferenceHooks,
+} from '@/payload/lifecycle/reference'
 import { createSanityAdapter } from '@/payload/storage'
 import {
   createSanityReconcileEndpoint,
@@ -42,6 +44,7 @@ import {
 import { resolveSanityUsageAccess } from '@/payload/usage/projectUsageAccess'
 import { createSanityClient } from '@/sanity/client'
 import { createSanityUsageReader } from '@/sanity/usage/read'
+import type { createNativeProcessingEndpoints } from './endpoints/nativeProcessing'
 import { createSanityUsageEndpoint } from './endpoints/sanityUsageEndpoint'
 
 export type SanityStorageOptions = SanityStoragePluginOptions
@@ -113,7 +116,22 @@ function resolveCollections(
 }
 
 export function sanityStorage(options: SanityStorageOptions): Plugin {
+  return createSanityStorage(options)
+}
+
+export function createSanityStorage(
+  options: SanityStorageOptions,
+  native?: NativeProcessing & { createEndpoints: typeof createNativeProcessingEndpoints }
+): Plugin {
   validateSanityStoragePluginOptions(options)
+  const processing = resolveProcessing(options.processing)
+  const nativeImage = processing.image === 'server'
+  const nativeVideo = processing.video === 'server'
+  if ((nativeImage || nativeVideo) && !native) {
+    throw new Error(
+      'payload-storage-sanity: import sanityStorage from @klnap/payload-storage-sanity/server to use server processing.'
+    )
+  }
   const previewSize = resolvePreviewSize(options.admin?.previewSize, 'admin.previewSize')
 
   const {
@@ -148,6 +166,12 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
   return (incomingConfig: Config): Config => {
     const collections = resolveCollections(options, incomingConfig, cloudStorageEnabled)
     const configuredMediaSlugs = new Set(Object.keys(collections))
+    const nativeEnabled = Boolean(
+      native && cloudStorageEnabled && configuredMediaSlugs.size && (nativeImage || nativeVideo)
+    )
+    if (nativeEnabled && !(typeof process !== 'undefined' && process.versions?.node)) {
+      throw new Error('payload-storage-sanity: server processing requires the Node.js runtime.')
+    }
     const sharpConfigured = typeof incomingConfig.sharp === 'function'
     if (!sharpConfigured) {
       for (const slug of configuredMediaSlugs) {
@@ -162,6 +186,25 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         if (configuredSharpOption || collectionUpload.withMetadata) {
           throw new Error(
             `payload-storage-sanity: collections.${slug}.upload.${configuredSharpOption ?? 'withMetadata'} requires Payload Sharp processing. Configure sharp in the host Payload config or remove the Sharp-specific upload option.`
+          )
+        }
+      }
+    }
+    if (nativeEnabled && nativeImage) {
+      for (const collection of incomingConfig.collections ?? []) {
+        if (!configuredMediaSlugs.has(collection.slug) || typeof collection.upload !== 'object')
+          continue
+        const upload = collection.upload
+        if (
+          upload.imageSizes?.length ||
+          upload.resizeOptions ||
+          upload.formatOptions ||
+          upload.trimOptions ||
+          upload.constructorOptions ||
+          upload.withMetadata
+        ) {
+          throw new Error(
+            `payload-storage-sanity: remove Payload image transformation options from "${collection.slug}" when using server image processing.`
           )
         }
       }
@@ -200,7 +243,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
       }
     }
     if (
-      uploadTransport &&
+      (uploadTransport || nativeEnabled) &&
       incomingConfig.collections?.some(
         (collection) => collection.slug === SANITY_UPLOAD_SESSION_COLLECTION
       )
@@ -279,6 +322,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
                     (resolvedSync.webhook?.collectionSlug != null &&
                       resolvedSync.onDeleted === 'delete'),
                   transport: uploadTransport,
+                  nativeProcessing: nativeEnabled,
                 })
               : null,
           },
@@ -355,7 +399,11 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
 
     if (assetCleanupEnabled && client) {
       endpoints.push(
-        createSanityAssetCleanupEndpoint({ client, collectionSlugs: [...configuredMediaSlugs] })
+        createSanityAssetCleanupEndpoint({
+          access: resolvedSync.access,
+          client,
+          collectionSlugs: [...configuredMediaSlugs],
+        })
       )
     }
 
@@ -373,13 +421,13 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
       }
     }
     const configForStorage =
-      uploadTransport || assetCleanupEnabled
+      uploadTransport || assetCleanupEnabled || nativeEnabled
         ? {
             ...incomingConfig,
             collections: [
               ...(incomingConfig.collections ?? []),
               ...(assetCleanupEnabled ? [sanityAssetCleanupCollection] : []),
-              ...(uploadTransport ? [sanityUploadSessionCollection] : []),
+              ...(uploadTransport || nativeEnabled ? [sanityUploadSessionCollection] : []),
             ],
           }
         : incomingConfig
@@ -397,6 +445,38 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
           config.upload?.limits?.fileSize ?? config.bodyParser?.limits?.fileSize ?? Infinity,
           typeof requestSizeLimit === 'number' && requestSizeLimit > 0 ? requestSizeLimit : Infinity
         )
+    if (nativeEnabled && native) {
+      endpoints.push(
+        ...native.createEndpoints({
+          client,
+          cleanupEnabled: assetCleanupEnabled,
+          projectId,
+          dataset,
+          native: {
+            ...(nativeImage && { image: native.image }),
+            ...(nativeVideo && { video: native.video }),
+          },
+          imageOptimization,
+          videoOptimization,
+          transport: uploadTransport,
+          limit(collection, mime, filename) {
+            const selected = collections[collection]
+            if (!selected) return 0
+            const limit = resolveUploadMaxSizeBytes(
+              classifyUploadMediaKind(mime, filename),
+              mergeUploadMaxSizeConfig(
+                pluginUploadMaxSize,
+                selected === true ? undefined : selected.uploadMaxSize
+              )
+            )
+            return Math.min(
+              limit ?? Infinity,
+              uploadTransport?.maxSizeBytes ?? internalUploadMaxBytes ?? Infinity
+            )
+          },
+        })
+      )
+    }
     const resolvedOptions: SanityStoragePluginOptions = { ...options, collections }
     const priorOnInit = config.onInit
 
@@ -423,6 +503,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
         cdnBaseUrl,
         sharpConfigured,
         assetCleanupEnabled,
+        nativeProcessing: nativeEnabled ? processing : undefined,
         projectId,
         dataset,
         mongo: config.db?.name === 'mongoose',
@@ -455,7 +536,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
     let nextConfig: Config = {
       ...config,
       onInit: async (payload) => {
-        if (uploadTransport) {
+        if (uploadTransport || nativeEnabled) {
           const db = payload.db as typeof payload.db & { name?: string }
           if (
             db.name !== 'postgres' ||
@@ -464,7 +545,7 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
             typeof db.rollbackTransaction !== 'function'
           ) {
             throw new Error(
-              'payload-storage-sanity: external upload transport requires the verified PostgreSQL transaction adapter.'
+              'payload-storage-sanity: external uploads and server processing require the verified PostgreSQL transaction adapter.'
             )
           }
         }
@@ -493,6 +574,10 @@ export function sanityStorage(options: SanityStorageOptions): Plugin {
               '[@klnap/payload-storage-sanity] Automatic Sanity asset cleanup is disabled for this database adapter; use PostgreSQL or set deleteSanityAssets: false.'
             )
           }
+        }
+        if (nativeEnabled && native) {
+          if (nativeImage) await native.image.verify()
+          if (nativeVideo) await native.video.verify()
         }
         await priorOnInit?.(payload)
       },

@@ -1,9 +1,9 @@
+export { readMediaSync } from '../../assets/sync/assetSync'
 export { fetchSanityAssetSafe, mediaPatchFromSanityAsset } from './fetch/fetchAsset'
 export {
   createSanityAssetFetchCache,
   SanityAssetFetchCache,
 } from './fetch/sanityAssetCache'
-export { readMediaSync } from '../../assets/sync/assetSync'
 export { countDuplicateMediaRows } from './reconcile/countDuplicateAssetRows'
 export { createSanityReconcileEndpoint } from './reconcile/reconcileEndpoint'
 export {

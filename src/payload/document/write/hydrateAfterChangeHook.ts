@@ -1,11 +1,11 @@
 import type { CollectionAfterChangeHook } from 'payload'
 import type { SanityMediaDocument } from '@/assets/document'
-import type { SanityAssetIdCarrier } from '../payloadAsset'
-import { hydrateMediaOnRead } from '../read/hydrateReadUrls'
-import { SANITY_MEDIA_REPROCESS_CONTEXT_KEY } from './persistUpstreamHook'
 import { uploadEditsRequireBytesReuploadFromRequest } from '@/payload/lifecycle/update'
 import { sanityAssetIdFromDocument } from '@/payload/storage/metadata'
+import type { SanityAssetIdCarrier } from '../payloadAsset'
+import { hydrateMediaOnRead } from '../read/hydrateReadUrls'
 import { sanitizeMediaDocument } from '../sanitizeDocument'
+import { SANITY_MEDIA_REPROCESS_CONTEXT_KEY } from './persistUpstreamHook'
 
 /**
  * Payload runs collection `afterRead` before `afterChange`. Cloud-storage uploads in

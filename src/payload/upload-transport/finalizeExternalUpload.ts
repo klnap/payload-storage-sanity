@@ -2,17 +2,20 @@ import type { SanityClient } from '@sanity/client'
 import type { CollectionAfterChangeHook } from 'payload'
 import type { SanityMediaDocument } from '@/assets/document'
 import type { SanityMediaFolderOption, SanityMediaFolders, UploadTransport } from '@/core/config'
-import { classifyMedia } from '@/core/config'
+import { classifyMedia, resolveSanityMediaFolder } from '@/core/config'
 import type { JsonObject } from '@/core/contracts'
 import { isDraftUpdate } from '@/payload/document/draftStatus'
+import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
 import { finalizeSanityUpload } from '@/payload/lifecycle/upload/finalizeSanityUpload'
-import type { SanityAsset } from '@/sanity/assets'
+import { persistPoster } from '@/payload/posters/persistPoster'
+import type { SanityAsset, SanityImageAsset } from '@/sanity/assets'
+import { getSanityAssetId } from '@/sanity/assets'
+import { assignSanityAssetFolder } from '@/sanity/folders'
 import { verifyFinalizableSanityUploadContext } from '../../transports/protocol'
 import { readClientUploadContext } from './clientUploadContext'
 import { authorizeUploadRequest } from './endpoints'
+import { lockProcessing, nativeEvidence } from './nativeEvidence'
 import { readSanityAssetSignature } from './readAssetSignature'
-import { getSanityAssetId } from '@/sanity/assets'
-import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
 import {
   SANITY_UPLOAD_FINALIZATION_SUFFIX,
   SANITY_UPLOAD_SESSION_COLLECTION,
@@ -48,6 +51,7 @@ export function createSanityExternalUploadAfterChangeHook({
   maxSizeFor,
   projectId,
   transport,
+  nativeProcessing,
 }: {
   cdnBaseUrl?: string
   client: SanityClient
@@ -57,17 +61,21 @@ export function createSanityExternalUploadAfterChangeHook({
   folders?: false | SanityMediaFolders
   maxSizeFor: (mimeType: string, filename: string) => number | undefined
   projectId: string
-  transport: UploadTransport
+  transport?: UploadTransport
+  nativeProcessing?: boolean
 }): CollectionAfterChangeHook {
   return async ({ collection, doc, operation, previousDoc, req }) => {
     if (req.context?.skipCloudStorage) return
     const uploadContext = readClientUploadContext(req)
     if (uploadContext == null) return
 
+    const prepared = nativeProcessing && nativeEvidence(req, uploadContext)
+    const transfer = prepared ? prepared.transport : transport
+    if (!transfer) throw new Error('This collection does not accept client uploads.')
     const { receipt, ticket } = await verifyFinalizableSanityUploadContext(
-      uploadContext,
-      transport.secret,
-      { audience: transport.endpoint, maxSizeBytes: transport.maxSizeBytes }
+      prepared ? prepared.context : uploadContext,
+      transfer.secret,
+      { audience: transfer.endpoint, maxSizeBytes: transfer.maxSizeBytes }
     )
     const collectionSlug = collection.slug
     const documentId = doc.id
@@ -97,6 +105,9 @@ export function createSanityExternalUploadAfterChangeHook({
       throw new Error('Not authorized to finalize this media upload.')
     }
 
+    if (prepared && !(await lockProcessing(req, ticket.nonce)))
+      throw new Error('Prepared upload requires the processing transaction lock.')
+
     const claim = await req.payload.findByID({
       collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
       depth: 0,
@@ -117,7 +128,11 @@ export function createSanityExternalUploadAfterChangeHook({
       claim.projectId !== ticket.projectId ||
       claim.dataset !== ticket.dataset ||
       claim.size !== ticket.size ||
-      claim.maxSize !== ticket.maxSize
+      claim.maxSize !== ticket.maxSize ||
+      (prepared &&
+        (claim.audience !== ticket.audience ||
+          claim.assetId !== receipt.assetId ||
+          claim.expiresAt < Date.now()))
     ) {
       throw new Error('External upload has no matching durable claim.')
     }
@@ -133,6 +148,7 @@ export function createSanityExternalUploadAfterChangeHook({
       req,
     })
     if (priorFinalization) {
+      if (prepared) throw new Error('This processing result was already used.')
       if (!recordMatches(priorFinalization, ticket, documentId)) {
         throw new Error('External upload ticket was already finalized for another document.')
       }
@@ -141,12 +157,31 @@ export function createSanityExternalUploadAfterChangeHook({
         ? ({ ...doc, ...(result as Partial<SanityMediaDocument>) } as typeof doc)
         : doc
     }
+    const processing = prepared
+      ? (claim.result as {
+          guard?: { updatedAt?: unknown; assetId?: string }
+          width?: number
+          height?: number
+          externalNonce?: string
+          poster?: { assetId: string; timestamp: number; sourceAssetId: string }
+        })
+      : undefined
+    if (
+      prepared &&
+      operation === 'update' &&
+      (!processing?.guard ||
+        previousDoc?.updatedAt !== processing.guard.updatedAt ||
+        (getSanityAssetId(previousDoc as SanityMediaDocument) ?? undefined) !==
+          (processing.guard.assetId ?? undefined))
+    )
+      throw new Error('The original media document changed while processing.')
     if (req.transactionID == null) {
       throw new Error('External upload finalization requires an active Payload transaction.')
     }
     const hashes = [
       sanityAssetHashFromId(receipt.assetId),
       sanityAssetHashFromId(getSanityAssetId(previousDoc as SanityMediaDocument) ?? ''),
+      sanityAssetHashFromId(processing?.poster?.assetId ?? ''),
     ]
       .filter((hash): hash is string => hash !== null)
       .sort()
@@ -170,7 +205,7 @@ export function createSanityExternalUploadAfterChangeHook({
     if (classification.mimeType !== asset.mimeType) {
       throw new Error('Sanity asset MIME type does not match its uploaded content.')
     }
-    if (asset.size > (maxSizeFor(asset.mimeType, actualFilename) ?? transport.maxSizeBytes)) {
+    if (asset.size > (maxSizeFor(asset.mimeType, actualFilename) ?? transfer.maxSizeBytes)) {
       throw new Error('Sanity asset exceeds the configured media size limit.')
     }
 
@@ -188,6 +223,39 @@ export function createSanityExternalUploadAfterChangeHook({
       raw: raw as unknown as JsonObject,
       req,
     })
+    if (processing?.width && processing.height) {
+      patch.width = processing.width
+      patch.height = processing.height
+    }
+    if (processing?.externalNonce) {
+      const sourceClaim = await req.payload.findByID({
+        collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
+        id: processing.externalNonce,
+        depth: 0,
+        disableErrors: true,
+        overrideAccess: true,
+        req,
+      })
+      if (
+        sourceClaim?.kind !== 'claim' ||
+        sourceClaim.subject !== ticket.subject ||
+        sourceClaim.collection !== ticket.collection ||
+        sourceClaim.operation !== ticket.operation
+      )
+        throw new Error('The original upload claim is no longer available.')
+      await req.payload.create({
+        collection: SANITY_UPLOAD_SESSION_COLLECTION as never,
+        data: {
+          ...sourceClaim,
+          id: processing.externalNonce + SANITY_UPLOAD_FINALIZATION_SUFFIX,
+          kind: 'finalization',
+          documentId: String(documentId),
+          result: null,
+        },
+        overrideAccess: true,
+        req,
+      })
+    }
     const result = JSON.parse(JSON.stringify(patch)) as Record<string, unknown>
     const recordData = {
       id: finalizationId,
@@ -237,6 +305,34 @@ export function createSanityExternalUploadAfterChangeHook({
       if (req.context) {
         if (priorSkipCloudStorage === undefined) delete req.context.skipCloudStorage
         else req.context.skipCloudStorage = priorSkipCloudStorage
+      }
+    }
+    const poster = processing?.poster
+    if (poster) {
+      const asset = await client.getDocument<SanityImageAsset>(poster.assetId)
+      if (
+        asset?._type !== 'sanity.imageAsset' ||
+        asset._id !== poster.assetId ||
+        asset.mimeType !== 'image/jpeg' ||
+        poster.sourceAssetId !== receipt.assetId
+      )
+        throw new Error('The prepared poster no longer matches the video.')
+      const posterFolder = resolveSanityMediaFolder('poster', folder, folders)
+      if (posterFolder !== false) await assignSanityAssetFolder(client, asset._id, posterFolder)
+      const saved = await persistPoster({
+        asset,
+        collectionSlug,
+        documentId,
+        req,
+        sourceAssetId: poster.sourceAssetId,
+        timestamp: poster.timestamp,
+        onCreate: operation === 'create',
+      })
+      return {
+        ...doc,
+        ...patch,
+        updatedAt: saved.updatedAt ?? updatedAt,
+        poster: { sanity: { asset }, timestamp: poster.timestamp },
       }
     }
     return { ...doc, ...patch, updatedAt }

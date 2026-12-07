@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 export const ENTRY_SUBPATHS = [
   '.',
+  './server',
   './admin',
   './client',
   './folders',

@@ -1,7 +1,9 @@
 import { formatBytesForMessage } from '@/core/config/uploadMaxSize'
+import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { MediaError } from '@/core/processing/error'
+import { ImagePreparationSkipped, inspectRasterMetadata } from '@/core/processing/rasterMetadata'
 import type { ImageWorkerRequest } from './imageOptimization'
 import { rasterHeader, renderRasterImage } from './physicalImageCrop'
-import { inspectRasterMetadata } from './rasterMetadata'
 
 async function prepare({
   source,
@@ -13,7 +15,10 @@ async function prepare({
 }: ImageWorkerRequest) {
   try {
     if (typeof OffscreenCanvas !== 'function') {
-      throw new Error('This browser cannot encode images in the background. Try another browser.')
+      throw new ImagePreparationSkipped('This browser cannot encode images in the background.')
+    }
+    if (typeof createImageBitmap !== 'function') {
+      throw new ImagePreparationSkipped('This browser cannot decode images for preparation.')
     }
     const metadata = inspectRasterMetadata(
       new Uint8Array(await source.arrayBuffer()),
@@ -32,13 +37,13 @@ async function prepare({
       expectedDimensions: dimensions,
     })
     if (result.file.size > maxOutputBytes) {
-      throw new Error(
+      throw new ImagePreparationSkipped(
         `The prepared image exceeds the ${formatBytesForMessage(maxOutputBytes)} upload limit.`
       )
     }
     const restored = await metadata.restore(result.file, result.dimensions)
     if (restored.size > maxOutputBytes) {
-      throw new Error(
+      throw new ImagePreparationSkipped(
         `The prepared image exceeds the ${formatBytesForMessage(maxOutputBytes)} upload limit.`
       )
     }
@@ -50,15 +55,26 @@ async function prepare({
       actual.width !== result.dimensions.width ||
       actual.height !== result.dimensions.height
     ) {
-      throw new Error('The prepared image dimensions or format did not match the requested output.')
+      throw new ImagePreparationSkipped(
+        'The browser could not produce the requested image dimensions or format.'
+      )
     }
     self.postMessage({
       result: { ...result, file: new File([restored], result.file.name, { type: restored.type }) },
     })
   } catch (error) {
-    self.postMessage({
-      error: error instanceof Error ? error.message : 'Image preparation failed.',
-    })
+    const message = error instanceof Error ? error.message : 'Image preparation failed.'
+    const unsupportedCapability =
+      error instanceof MediaError &&
+      (error.key === K.imageCropUnsupportedBrowser ||
+        error.key === K.imageCropUnsupportedEncoder ||
+        error.key === K.imageCropEncodingFailed ||
+        error.key === K.imageCropPreparationFailed)
+    if (error instanceof ImagePreparationSkipped || unsupportedCapability) {
+      self.postMessage({ skipped: message })
+    } else {
+      self.postMessage({ error: message })
+    }
   }
 }
 

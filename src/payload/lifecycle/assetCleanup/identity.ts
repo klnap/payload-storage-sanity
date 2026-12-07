@@ -9,6 +9,17 @@ export type SanityAssetIdentity = {
   assetKey: string
 }
 
+export function createSanityAssetKey(
+  projectId: string,
+  dataset: string,
+  assetId: string
+): string | null {
+  if (!projectId || !dataset || !sanityAssetHashFromId(assetId)) return null
+  return createHash('sha256')
+    .update(JSON.stringify([projectId, dataset, assetId]))
+    .digest('hex')
+}
+
 export function resolveSanityAssetIdentity(
   asset: unknown,
   projectId: string,
@@ -18,7 +29,10 @@ export function resolveSanityAssetIdentity(
   const record = asset as JsonObject
   const assetId = record._id
   const url = record.url
-  if (typeof assetId !== 'string' || !sanityAssetHashFromId(assetId)) return null
+  if (typeof assetId !== 'string') return null
+  const hash = sanityAssetHashFromId(assetId)
+  if (!hash) return null
+  if (record.sha1hash !== undefined && record.sha1hash !== hash) return null
   if (typeof url !== 'string') return null
 
   let pathname: string
@@ -33,6 +47,7 @@ export function resolveSanityAssetIdentity(
   if (
     empty !== '' ||
     (assetType !== 'images' && assetType !== 'files') ||
+    (assetId.startsWith('image-') ? assetType !== 'images' : assetType !== 'files') ||
     urlProjectId !== projectId ||
     urlDataset !== dataset ||
     !filename ||
@@ -41,8 +56,7 @@ export function resolveSanityAssetIdentity(
     return null
   }
 
-  const key = createHash('sha256')
-    .update(JSON.stringify([projectId, dataset, assetId]))
-    .digest('hex')
+  const key = createSanityAssetKey(projectId, dataset, assetId)
+  if (!key) return null
   return { projectId, dataset, assetId, assetKey: key }
 }

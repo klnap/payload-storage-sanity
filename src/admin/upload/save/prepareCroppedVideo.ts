@@ -9,6 +9,7 @@ export async function prepareCroppedVideo({
   sourceHeight,
   frame,
   point,
+  posterPolicy = 'required',
   signal,
 }: {
   processed: { file: File; width: number; height: number; duration: number; crop?: VideoCropRect }
@@ -16,6 +17,7 @@ export async function prepareCroppedVideo({
   sourceHeight: number
   frame: { timestamp: number }
   point: { x: number; y: number }
+  posterPolicy?: 'required' | 'optional' | 'disabled'
   signal: AbortSignal
 }) {
   const { file, width, height, crop } = processed
@@ -27,20 +29,29 @@ export async function prepareCroppedVideo({
     height: crop?.height ?? sourceHeight,
   }
   const timestamp = Math.min(frame.timestamp, Math.max(0, processed.duration - 0.05))
-  const poster = await captureVideoFrameAt(file, timestamp, signal)
-  const { draft, poster: preparedPoster } = await createPosterDraft(poster, timestamp, file, signal)
+  let prepared: Awaited<ReturnType<typeof createPosterDraft>> | undefined
+  if (posterPolicy !== 'disabled') {
+    try {
+      const poster = await captureVideoFrameAt(file, timestamp, signal)
+      prepared = await createPosterDraft(poster, timestamp, file, signal)
+    } catch (error) {
+      signal.throwIfAborted()
+      if (posterPolicy === 'required') throw error
+    }
+  }
   signal.throwIfAborted()
 
   return {
     file,
-    previewPoster: preparedPoster,
+    previewPoster: prepared?.poster,
     point: crop ? remapFocalPointToCrop(point, pixelCrop, sourceWidth, sourceHeight) : point,
-    poster: draft,
+    poster: prepared?.draft,
     measurement: {
       width,
       height,
       fileSize: file.size,
-      sourceHash: 'sourceHash' in draft ? draft.sourceHash : undefined,
+      sourceHash:
+        prepared && 'sourceHash' in prepared.draft ? prepared.draft.sourceHash : undefined,
     },
   }
 }

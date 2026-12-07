@@ -1,9 +1,9 @@
 import type { Payload } from 'payload'
 import type { PayloadDocumentId } from '@/core/contracts'
-import type { SanitySyncStatus } from '../../assets/sync/status'
+import type { PayloadMediaPatch } from '@/payload/document/payloadAsset'
 import type { WithMediaSync } from '../../assets/sync/assetSync'
 import { mergeMediaSync } from '../../assets/sync/assetSync'
-import type { PayloadMediaPatch } from '@/payload/document/payloadAsset'
+import type { SanitySyncStatus } from '../../assets/sync/status'
 import { findAllMediaBySanityAssetId } from '../usage/scan/findAllAssetBySanityAssetId'
 import { writeSyncForAsset } from './writeSyncForAsset'
 

@@ -1,6 +1,6 @@
 import * as v from 'valibot'
-import { isPayloadDocumentId, type PayloadDocumentId } from '@/core/contracts'
 import type { SanityMediaDocument } from '@/assets/document'
+import { isPayloadDocumentId, type PayloadDocumentId } from '@/core/contracts'
 import type { SanityAssetReference } from '@/sanity/assets'
 import { getSanityAssetId } from '@/sanity/assets'
 

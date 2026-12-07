@@ -24,6 +24,7 @@ import type {
 } from '@/core/config/assetOptimization'
 import type { SanityUsageAccess } from '@/core/config/usageAccess'
 import { POSTER_DRAFT_FIELD, VIDEO_UPLOAD_MEASUREMENT_FIELD } from '@/core/contracts'
+import type { ProcessingMode } from '@/core/processing/options'
 import {
   createSanityMediaAfterReadHook,
   createSanityMediaBeforeChangeHook,
@@ -62,6 +63,12 @@ import {
   clearNativeMediaRestoreAfterOperation,
   markNativeMediaRestoreBeforeOperation,
 } from '@/payload/internalRequestMarkers'
+import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
+import {
+  createAssetAssociationGuard,
+  createAssetCleanupAfterChangeHook,
+  createAssetCleanupBeforeDeleteHook,
+} from '@/payload/lifecycle/assetCleanup'
 import {
   createMediaDedupeAfterOperationHook,
   createMediaDedupeBeforeChangeHook,
@@ -71,10 +78,6 @@ import {
   createSanityMediaBulkDeleteBeforeOperationHook,
   createSanityMediaDeleteAfterOperationHook,
 } from '@/payload/lifecycle/delete'
-import {
-  createAssetCleanupAfterChangeHook,
-  createAssetCleanupBeforeDeleteHook,
-} from '@/payload/lifecycle/assetCleanup'
 import { assertNativeUploadEditsSupported } from '@/payload/lifecycle/update/uploadEdits'
 import {
   createSanityMediaUploadMaxSizeBeforeChangeHook,
@@ -88,6 +91,7 @@ import {
   sanityMediaForceSelect,
 } from '@/payload/populate'
 import { createPosterDraftHooks } from '@/payload/posters/posterDraftHooks'
+import { readSyncTarget } from '@/payload/sync/writeSyncForAsset'
 import { SANITY_POSTER_MAX_SIZE_BYTES } from '@/payload/upload-transport'
 import { createSanityExternalUploadAfterChangeHook } from '@/payload/upload-transport/finalizeExternalUpload'
 import { createMediaUsageEndpoint } from '@/payload/usage'
@@ -183,6 +187,7 @@ export type ApplySanityMediaCollectionContext = {
   cdnBaseUrl?: string
   sharpConfigured: boolean
   assetCleanupEnabled: boolean
+  nativeProcessing?: Record<'image' | 'video', ProcessingMode>
   projectId: string
   dataset: string
   mongo?: boolean
@@ -473,6 +478,7 @@ export function applySanityStorageToAssetCollection(
                 savePosterWithDocument: Boolean(posterDraftHooks),
                 titleInput,
                 imageOptimization: imageOptimization ?? false,
+                processing: ctx.nativeProcessing,
                 ...(Number.isFinite(imageMaxOutputBytes) && { imageMaxOutputBytes }),
                 videoOptimization: posterDraftHooks ? videoOptimization : false,
                 ...(Number.isFinite(videoMaxOutputBytes) && { videoMaxOutputBytes }),
@@ -523,6 +529,24 @@ export function applySanityStorageToAssetCollection(
         beforeOperation: [
           markNativeMediaRestoreBeforeOperation,
           createSanityMediaBulkDeleteBeforeOperationHook(),
+          ...(ctx.nativeProcessing
+            ? [
+                async ({
+                  args,
+                  operation,
+                  req,
+                }: Parameters<import('payload').CollectionBeforeOperationHook>[0]) => {
+                  if (
+                    operation === 'update' &&
+                    'id' in args &&
+                    (typeof args.id === 'number' || typeof args.id === 'string') &&
+                    !(await lockMediaRow(req, args.id, readSyncTarget(req)?.tryLock))
+                  )
+                    throw new Error('Native processing requires a media row lock.')
+                  return args
+                },
+              ]
+            : []),
           ...(sharpConfigured
             ? [createSanityMediaEnsureCropSourceUrlBeforeOperationHook({ cdnBaseUrl })]
             : []),
@@ -589,6 +613,14 @@ export function applySanityStorageToAssetCollection(
         ...nextCollection,
         hooks: {
           ...nextCollection.hooks,
+          beforeChange: [
+            ...(nextCollection.hooks?.beforeChange ?? []),
+            createAssetAssociationGuard({
+              collectionSlugs: [...configuredMediaSlugs],
+              projectId,
+              dataset,
+            }),
+          ],
           beforeDelete: [
             ...(nextCollection.hooks?.beforeDelete ?? []),
             createAssetCleanupBeforeDeleteHook(slug, {
@@ -605,7 +637,7 @@ export function applySanityStorageToAssetCollection(
         nextCollection = replaceCloudStorageAfterChangeWithUploadChain(nextCollection, {
           cdnBaseUrl,
           posterDraftHook: posterDraftHooks?.finalize,
-          ...(options.upload?.transport && ctx.client
+          ...((options.upload?.transport || ctx.nativeProcessing) && ctx.client
             ? {
                 externalUploadHook: createSanityExternalUploadAfterChangeHook({
                   cdnBaseUrl,
@@ -623,7 +655,8 @@ export function applySanityStorageToAssetCollection(
                       )
                     ),
                   projectId: options.projectId,
-                  transport: options.upload.transport,
+                  transport: options.upload?.transport,
+                  nativeProcessing: Boolean(ctx.nativeProcessing),
                 }),
               }
             : undefined),

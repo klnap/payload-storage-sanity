@@ -16,6 +16,7 @@ import { lockSanityAssetHash, measureUploadBytes } from '@/payload/lifecycle/ass
 import { takePosterVideoUploadBinding } from '@/payload/posters/uploadBinding'
 import { throwSanityUploadAPIError } from '@/payload/storage/rollback'
 import { SANITY_UPLOAD_CONTEXT_KEY } from '@/payload/upload-transport/clientUploadContext'
+import { nativeEvidence } from '@/payload/upload-transport/nativeEvidence'
 import { SANITY_UPLOAD_SESSION_COLLECTION } from '@/payload/upload-transport/sessionCollection'
 import { getSanityAssetPath } from '@/sanity/assets'
 import { fetchSanityUpstreamAsset, isSanityCompatibleHost } from '@/sanity/cdn'
@@ -39,6 +40,7 @@ export type CreateSanityAdapterArgs = {
   dedupeUploads?: boolean
   serializeAssetDeletion?: boolean
   transport?: UploadTransport
+  nativeProcessing?: boolean
 }
 
 /**
@@ -82,6 +84,7 @@ export function createSanityAdapter({
   dedupeUploads = false,
   serializeAssetDeletion = false,
   transport,
+  nativeProcessing,
 }: CreateSanityAdapterArgs): Adapter {
   const credentials = { projectId, dataset, token }
   const injectedFields = buildInjectedFields()
@@ -188,18 +191,20 @@ export function createSanityAdapter({
       // Payload rows can be deleted; remote Sanity assets are retained.
     },
 
-    ...(transport ? { clientUploads: true as const } : undefined),
+    ...(transport || nativeProcessing ? { clientUploads: true as const } : undefined),
 
     staticHandler: async (req, { doc: argDoc, params }) => {
       // Payload passes the access-checked media document as `doc`. Only its stored asset path is proxied,
       // joined to the configured CDN base; the request filename is never used as an upstream URL.
       let doc = argDoc as SanityMediaDocument | undefined
-      if (params.clientUploadContext !== undefined && transport) {
+      const prepared = nativeProcessing && nativeEvidence(req, params.clientUploadContext)
+      const transfer = prepared ? prepared.transport : transport
+      if (params.clientUploadContext !== undefined && transfer) {
         try {
           const { receipt, ticket } = await verifyFinalizableSanityUploadContext(
-            params.clientUploadContext,
-            transport.secret,
-            { audience: transport.endpoint, maxSizeBytes: transport.maxSizeBytes }
+            prepared ? prepared.context : params.clientUploadContext,
+            transfer.secret,
+            { audience: transfer.endpoint, maxSizeBytes: transfer.maxSizeBytes }
           )
           const subject = req.user ? `${req.user.collection ?? ''}:${String(req.user.id)}` : ''
           if (
@@ -231,7 +236,11 @@ export function createSanityAdapter({
             claim.projectId !== projectId ||
             claim.dataset !== dataset ||
             claim.size !== ticket.size ||
-            claim.maxSize !== ticket.maxSize
+            claim.maxSize !== ticket.maxSize ||
+            (prepared &&
+              (claim.audience !== ticket.audience ||
+                claim.assetId !== receipt.assetId ||
+                claim.expiresAt < Date.now()))
           ) {
             return new Response('Not found', { status: 404 })
           }

@@ -1,6 +1,5 @@
 import { Button, CopyIcon, toast, useTranslation } from '@payloadcms/ui'
 import { formatFilesize } from 'payload/shared'
-import { type ReactNode, useState } from 'react'
 import type { SanityMediaDocument } from '@/assets/document'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { MetaIcon, type MetaIconName } from '../../file-type/MetaIcon'
@@ -9,33 +8,30 @@ import { useMediaTranslation } from '../../useMediaTranslation'
 function CopyAssetUrl({ url }: { url: string }) {
   const mt = useMediaTranslation()
   const { t } = useTranslation()
-  const [copied, setCopied] = useState<string>()
   const copyLabel = mt(K.uploadCopyUrl)
   return (
     <Button
       aria-label={copyLabel}
       buttonStyle='icon-label'
       className='pss-file-metadata__copy-url'
-      extraButtonProps={{ title: undefined }}
       icon={<CopyIcon />}
       iconStyle='none'
       margin={false}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(url)
-          setCopied(url)
+          toast.success(t('general:copied'))
         } catch {
           toast.error(mt(K.uploadCopyUrlFailed))
         }
       }}
-      tooltip={copied === url ? t('general:copied') : copyLabel}
     />
   )
 }
 
 function MetaItem({ icon, label, value }: { icon: MetaIconName; label: string; value: string }) {
   return (
-    <span className='pss-file-metadata__item' title={label}>
+    <span className='pss-file-metadata__item'>
       <MetaIcon label={label} name={icon} />
       {value}
     </span>
@@ -45,16 +41,10 @@ function MetaItem({ icon, label, value }: { icon: MetaIconName; label: string; v
 export function AssetMetadata({
   data,
   selectedFile,
-  onReplace,
-  replaceFileLabel,
   video,
-  urlActions,
 }: {
   data?: SanityMediaDocument | null
   selectedFile?: File
-  onReplace?: () => void
-  replaceFileLabel?: string
-  urlActions?: ReactNode
   video?: { width?: number; height?: number; duration?: number }
 }) {
   const mt = useMediaTranslation()
@@ -109,7 +99,6 @@ export function AssetMetadata({
             {url}
           </a>
           <CopyAssetUrl url={url} />
-          {urlActions}
         </div>
       ) : filename ? (
         <span className='pss-file-metadata__filename'>{filename}</span>
@@ -120,7 +109,6 @@ export function AssetMetadata({
           role='status'
         />
       )}
-      {!url && urlActions}
       {details.length > 0 ? (
         <div className='pss-file-metadata__items'>
           {details.map((detail) => (
@@ -133,19 +121,6 @@ export function AssetMetadata({
           className='pss-file-metadata__skeleton pss-file-metadata__skeleton--short'
         />
       )}
-      {onReplace && replaceFileLabel ? (
-        <Button
-          aria-label={replaceFileLabel}
-          buttonStyle='icon-label'
-          extraButtonProps={{ title: undefined }}
-          icon='x'
-          iconStyle='none'
-          margin={false}
-          onClick={onReplace}
-          size='medium'
-          tooltip={replaceFileLabel}
-        />
-      ) : null}
     </div>
   )
 }

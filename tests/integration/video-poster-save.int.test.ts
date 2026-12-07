@@ -2,11 +2,12 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { postgresAdapter } from '@payloadcms/db-postgres'
-import { BasePayload, buildConfig } from 'payload'
+import { BasePayload, buildConfig, type PayloadRequest } from 'payload'
 import { Client } from 'pg'
+import sharp from 'sharp'
 import { POSTER_DRAFT_FIELD } from '@/core/contracts'
 import { getSanityAssetId } from '@/sanity/assets'
-import { sanityStorage } from '../../src/payload/plugin'
+import { sanityStorage } from '../../src/server'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
 process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = 'true'
@@ -17,6 +18,8 @@ describe.skipIf(!baseUrl)('save a video and its draft poster', () => {
   const uploads: { kind: string; bytes: Buffer }[] = []
   const uploadedFiles = new Map<string, Record<string, unknown>>()
   let rejectPoster = false
+  const verifyServer = process.env.PSS_TEST_NATIVE_VIDEO === '1'
+  const remoteAssets = new Map<string, Record<string, unknown>>()
   const clip = readFileSync(new URL('../fixtures/generated-video-poster.mp4', import.meta.url))
   const jpeg = Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9', 'hex')
 
@@ -56,6 +59,7 @@ describe.skipIf(!baseUrl)('save a video and its draft poster', () => {
       projectId: 'demo',
       dataset: 'development',
       token: 'synthetic-video-fixture-token',
+      ...(verifyServer && { processing: { video: 'server' } }),
       folders: false,
       collections: { media: true },
       resolveFetch: () => async (input, init) => {
@@ -67,7 +71,13 @@ describe.skipIf(!baseUrl)('save a video and its draft poster', () => {
           : path.includes('/assets/images/')
             ? 'image'
             : null
+        if (path.includes('/data/doc/')) {
+          const id = decodeURIComponent(path.split('/').pop() ?? '')
+          return Response.json({ documents: [remoteAssets.get(id)].filter(Boolean) })
+        }
         if (!kind) {
+          if (requestURL.searchParams.get('query')?.includes('references('))
+            return Response.json({ result: 1 })
           const hash = JSON.parse(requestURL.searchParams.get('$hash') ?? 'null')
           return Response.json({ result: uploadedFiles.get(hash) ?? null })
         }
@@ -78,7 +88,11 @@ describe.skipIf(!baseUrl)('save a video and its draft poster', () => {
         uploads.push({ kind, bytes })
         const sha1hash = createHash('sha1').update(bytes).digest('hex')
         const extension = kind === 'file' ? 'mp4' : 'jpg'
-        const key = kind === 'file' ? sha1hash : `${sha1hash}-1x1`
+        const { width, height } =
+          kind === 'image' && bytes.length > jpeg.length
+            ? await sharp(bytes).metadata()
+            : { width: 1, height: 1 }
+        const key = kind === 'file' ? sha1hash : `${sha1hash}-${width}x${height}`
         const assetPath = `${kind === 'file' ? 'files' : 'images'}/demo/development/${key}.${extension}`
         const document = {
           _id: `${kind}-${key}-${extension}`,
@@ -96,6 +110,7 @@ describe.skipIf(!baseUrl)('save a video and its draft poster', () => {
           url: `https://cdn.sanity.io/${assetPath}`,
           metadata: kind === 'file' ? { duration: 1, width: 32, height: 24 } : undefined,
         }
+        remoteAssets.set(document._id, document)
         if (kind === 'file') uploadedFiles.set(sha1hash, document)
         return Response.json({ document })
       },
@@ -186,5 +201,65 @@ describe.skipIf(!baseUrl)('save a video and its draft poster', () => {
     expect(focalOnly.poster.sanity.asset._id).toBe(saved.poster.sanity.asset._id)
     expect(getSanityAssetId(focalOnly as never)).toBe(originalId)
     expect(uploads.map(({ kind }) => kind)).toEqual(['file', 'image', 'image'])
+    if (verifyServer) {
+      const endpoint =
+        Array.isArray(payload.config.endpoints) &&
+        payload.config.endpoints.find(({ path }) => path === '/sanity-storage/processing')
+      if (!endpoint) throw new Error('Missing native processing endpoint')
+      const nonce = crypto.randomUUID()
+      const request = Object.assign(
+        new Request('https://payload.example.test/api/sanity-storage/processing', {
+          method: 'POST',
+          headers: {
+            'X-Sanity-Processing': encodeURIComponent(
+              JSON.stringify({
+                nonce,
+                sourceAssetId: originalId,
+                target: {
+                  collection: 'media',
+                  operation: 'update',
+                  documentId: created.id,
+                  filename: 'original.mp4',
+                  mimeType: 'video/mp4',
+                  size: clip.length,
+                },
+                operation: { kind: 'poster', timestamp: 0.4 },
+              })
+            ),
+          },
+        }),
+        { payload, user, context: {} }
+      ) as PayloadRequest
+      const fetchBefore = globalThis.fetch
+      globalThis.fetch = (async (input, init) => {
+        if (
+          new URL(input instanceof Request ? input.url : String(input)).hostname === 'cdn.sanity.io'
+        )
+          return new Response(new Uint8Array(clip), { headers: { 'Content-Type': 'video/mp4' } })
+        return fetchBefore(input, init)
+      }) as typeof fetch
+      try {
+        const response = await endpoint.handler(request)
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({
+          operationId: nonce,
+          preview: expect.stringMatching(/^https:\/\/cdn.sanity.io/),
+        })
+      } finally {
+        globalThis.fetch = fetchBefore
+      }
+      const finalize = () =>
+        payload!.update({
+          collection: 'media',
+          id: created.id,
+          user,
+          data: { [POSTER_DRAFT_FIELD]: { operationId: nonce } },
+        })
+      const prepared = await finalize()
+      expect(prepared.poster.timestamp).toBe(0.4)
+      expect(getSanityAssetId(prepared as never)).toBe(originalId)
+      expect(uploads.map(({ kind }) => kind)).toEqual(['file', 'image', 'image', 'image'])
+      await expect(finalize()).rejects.toThrow()
+    }
   })
 })

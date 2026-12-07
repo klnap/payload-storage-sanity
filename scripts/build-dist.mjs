@@ -10,8 +10,8 @@
 // - Unchanged files are left untouched to keep their mtimes (no needless consumer rebuilds).
 import { spawn } from 'node:child_process'
 import {
-  copyFileSync,
   closeSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   openSync,
@@ -120,12 +120,14 @@ try {
   rmSync(stage, { recursive: true, force: true }) // leftovers of a killed build; the lock proves none is running
   await run('tsc', ['-p', 'tsconfig.build.json', '--outDir', 'dist.stage'])
   await run('tsc-alias', ['-p', 'tsconfig.build.json', '--outDir', 'dist.stage'])
-  const cssSource = join(root, 'src/admin/styles')
-  const cssDestination = join(stage, 'admin/styles')
-  mkdirSync(cssDestination, { recursive: true })
-  for (const filename of readdirSync(cssSource)) {
-    if (filename.endsWith('.css')) {
-      copyFileSync(join(cssSource, filename), join(cssDestination, filename))
+  for (const directory of ['admin/styles', 'consumers/next']) {
+    const cssSource = join(root, 'src', directory)
+    const cssDestination = join(stage, directory)
+    mkdirSync(cssDestination, { recursive: true })
+    for (const filename of readdirSync(cssSource)) {
+      if (filename.endsWith('.css')) {
+        copyFileSync(join(cssSource, filename), join(cssDestination, filename))
+      }
     }
   }
   publish()

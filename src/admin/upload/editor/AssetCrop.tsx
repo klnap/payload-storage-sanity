@@ -240,7 +240,20 @@ export function AssetCrop({
           <div className='pss-editor-crop-options'>
             <Popup
               button={
-                <Pill icon={<ChevronIcon direction='down' />} pillStyle='light' size='small'>
+                <Pill
+                  className='pss-aspect-preset-trigger'
+                  icon={
+                    <span
+                      aria-hidden='true'
+                      className='pss-aspect-preset-chevron'
+                      data-expanded={presetsOpen}
+                    >
+                      <ChevronIcon direction='down' />
+                    </span>
+                  }
+                  pillStyle='light'
+                  size='small'
+                >
                   {sanityStorageTranslate(t as SanityStorageTranslateFn, K.cropAspectRatio)}
                 </Pill>
               }

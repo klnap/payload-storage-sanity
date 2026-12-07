@@ -1,5 +1,5 @@
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
-import { MediaError } from '../mediaError'
+import { MediaError } from '@/core/processing/error'
 export type ImageCrop = {
   unit?: string
   x: number
@@ -13,7 +13,6 @@ export type NormalizedFocalPoint = { x: number; y: number }
 export type PixelCrop = { left: number; top: number; width: number; height: number }
 
 const MAX_DECODED_PIXELS = 50_000_000
-const MAX_CROP_SOURCE_BYTES = 50 * 1024 * 1024
 
 export type RasterHeader = { mimeType: string; width: number; height: number }
 
@@ -202,48 +201,6 @@ function canvasBlob(
       type,
       quality
     )
-  })
-}
-
-export async function createPhysicallyCroppedImage(
-  source: Blob,
-  filename: string,
-  crop: ImageCrop,
-  signal?: AbortSignal
-): Promise<{
-  file: File
-  dimensions: { width: number; height: number }
-  sourceDimensions: { width: number; height: number }
-}> {
-  if (signal?.aborted) throw new DOMException('Image processing cancelled.', 'AbortError')
-  if (source.size > MAX_CROP_SOURCE_BYTES) {
-    throw new MediaError(K.imageCropFileLimit)
-  }
-  const header = rasterHeader(
-    new Uint8Array(await source.slice(0, Math.min(source.size, 64 * 1024)).arrayBuffer())
-  )
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(header.mimeType)) {
-    throw new MediaError(K.imageCropUnsupportedMime, { mimeType: header.mimeType })
-  }
-  const declaredMimeType = source.type.toLowerCase()
-  if (
-    declaredMimeType &&
-    declaredMimeType !== 'application/octet-stream' &&
-    declaredMimeType !== header.mimeType
-  ) {
-    throw new MediaError(K.imageCropMimeMismatch)
-  }
-  if (
-    header.width <= 0 ||
-    header.height <= 0 ||
-    header.width * header.height > MAX_DECODED_PIXELS
-  ) {
-    throw new MediaError(K.imageCropPixelLimit)
-  }
-  return renderRasterImage(source, filename, header.mimeType, {
-    crop,
-    signal,
-    maxPixels: MAX_DECODED_PIXELS,
   })
 }
 

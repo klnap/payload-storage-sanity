@@ -21,7 +21,7 @@ import { useMediaTranslation } from '../useMediaTranslation'
 import { presentMedia } from './asset'
 import { type GalleryLayout, MediaCard } from './asset-card'
 import { GalleryControls, type GalleryView, isGalleryView } from './gallery-controls'
-import { justifiedRatio, justifyRows, type TileSize } from './justified'
+import { justifyRows, type TileSize } from './justified'
 import { MediaTypeFilter } from './media-type-filter'
 
 // Payload 3.93 hides the list's beforeActions slot at its small breakpoint.
@@ -174,9 +174,7 @@ function GalleryResults({
     () =>
       layout === 'justified'
         ? justifyRows(
-            items.map(({ media }) =>
-              media.kind === 'video' ? media.ratio : justifiedRatio(media.ratio)
-            ),
+            items.map(({ media }) => media.ratio),
             width
           )
         : [],

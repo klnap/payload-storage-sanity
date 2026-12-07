@@ -1,6 +1,6 @@
 import type { CollectionBeforeOperationHook } from 'payload'
-import { countDeleteTargetsFromWhere, isBulkMediaDeleteFromWhere } from './bulkDeleteWhere'
 import { mergeSanityStorageContext, SANITY_STORAGE_CONTEXT_KEY } from '@/payload/populate'
+import { countDeleteTargetsFromWhere, isBulkMediaDeleteFromWhere } from './bulkDeleteWhere'
 
 /** Marks bulk media delete on `req.context` for compact reference-integrity errors. */
 export function createSanityMediaBulkDeleteBeforeOperationHook(): CollectionBeforeOperationHook {

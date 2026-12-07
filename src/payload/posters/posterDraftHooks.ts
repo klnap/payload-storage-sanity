@@ -10,11 +10,12 @@ import { hasPosterSignature, matchesPosterTarget, posterUploadFilename } from '@
 import { MAX_POSTER_DRAFT_BYTES, POSTER_DRAFT_FIELD, type PosterDraft } from '@/core/contracts'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { mediaRequestText } from '@/core/i18n/translate'
-import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
 import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
+import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
 import { hashFileContent } from '@/payload/lifecycle/dedupe/contentHash'
 import { readClientUploadContext } from '@/payload/upload-transport/clientUploadContext'
 import { getSanityAssetFromMedia, getSanityAssetId } from '@/sanity/assets'
+import { finalizeNativePoster, isNativePosterDraft } from './nativePosterDraft'
 import type { PosterOptions } from './options'
 import { persistPoster, readVideoDocument } from './persistPoster'
 import { bindPosterToVideoUpload } from './uploadBinding'
@@ -25,6 +26,7 @@ export function createPosterDraftHooks(options: PosterOptions): {
   finalize: CollectionAfterChangeHook
 } {
   const pending = new WeakMap<PayloadRequest, { bytes: Buffer; draft: PosterDraft }>()
+  const staged = new WeakMap<PayloadRequest, { operationId: string; withUpload: boolean }>()
   const limit = Math.min(MAX_POSTER_DRAFT_BYTES, options.maxSizeBytes)
 
   return {
@@ -37,6 +39,13 @@ export function createPosterDraftHooks(options: PosterOptions): {
       }
       if (typeof value !== 'object')
         throw new APIError(mediaRequestText(req, K.posterSaveInvalidSelection), 400)
+      if (isNativePosterDraft(value)) {
+        staged.set(req, {
+          operationId: value.operationId,
+          withUpload: Boolean(req.file || readClientUploadContext(req)),
+        })
+        return data
+      }
       const { jpeg, timestamp, sourceAssetId, fileSize, sourceHash } = value as Record<
         string,
         unknown
@@ -77,7 +86,20 @@ export function createPosterDraftHooks(options: PosterOptions): {
       pending.set(req, { bytes, draft: { jpeg, timestamp, ...binding } })
       return data
     },
-    finalize: async ({ doc, operation, req }) => {
+    finalize: async ({ doc, operation, previousDoc, req }) => {
+      const prepared = staged.get(req)
+      if (prepared) {
+        if (req.context?.skipCloudStorage && prepared.withUpload) return doc
+        staged.delete(req)
+        return finalizeNativePoster({
+          req,
+          options,
+          operationId: prepared.operationId,
+          doc,
+          previousDoc,
+          operation,
+        })
+      }
       const item = pending.get(req)
       if (!item) return doc
       // A nested metadata write during upload must leave the draft for the outer

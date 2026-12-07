@@ -1,6 +1,6 @@
 import type { Payload } from 'payload'
-import type { PayloadDocumentId } from '@/core/contracts'
 import type { SanityMediaDocument } from '@/assets/document'
+import type { PayloadDocumentId } from '@/core/contracts'
 import { getSanityAssetId, getSanityAssetSha1 } from '@/sanity/assets'
 
 export type MediaRowForDedupe = SanityMediaDocument & {

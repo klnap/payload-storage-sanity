@@ -1,0 +1,228 @@
+.pss-asset-preview {
+  --pss-preview-chrome: var(--theme-elevation-50);
+  --pss-preview-border: var(--theme-elevation-150);
+
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  margin-block: var(--base);
+  padding-block-end: 3rem;
+  overflow: hidden;
+  border: 1px solid var(--pss-preview-border);
+  border-radius: var(--style-radius-s, 3px);
+  background: var(--pss-preview-chrome);
+}
+
+.pss-asset-preview--fit-viewport {
+  height: max(
+    180px,
+    calc(var(--pss-detail-preview-height, 60svh) - var(--pss-preview-footer, 0px))
+  );
+}
+
+.pss-asset-preview:not(.pss-asset-preview--fit-viewport) {
+  height: min(420px, 55svh);
+  max-height: clamp(180px, 70svh, 42rem);
+}
+
+@media (min-width: 768px) {
+  .pss-asset-preview:not(.pss-asset-preview--fit-viewport) {
+    height: clamp(480px, 68svh, 680px);
+  }
+}
+
+.pss-asset-preview__toolbar {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: 0;
+  inset-inline: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: calc(var(--base) * 0.35) calc(var(--base) * 0.5);
+  pointer-events: none;
+}
+
+.pss-asset-preview__toolbar > * {
+  pointer-events: auto;
+}
+
+.pss-asset-preview__toolbar .btn__icon .stroke {
+  stroke: currentColor;
+}
+
+.pss-asset-preview__action-group {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: calc(var(--base) * 0.25);
+}
+
+.pss-asset-preview-surface {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  background: var(--theme-elevation-100);
+}
+
+.pss-asset-preview-body {
+  position: relative;
+  flex: 1;
+  padding: var(--base);
+}
+
+.pss-asset-preview-thumbnail {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* Detail uses the full viewport and reserves space for the common metadata footer. */
+.pss-detail-preview {
+  --pss-preview-footer: calc(var(--base) * 5);
+  min-width: 0;
+}
+
+.pss-detail-preview__footer {
+  min-width: 0;
+}
+
+.pss-detail-preview .pss-asset-preview {
+  padding-block-end: 0;
+}
+
+.pss-detail-preview .pss-asset-preview-body {
+  flex: 1 1 0;
+  container-type: size;
+}
+
+@media (max-width: 767px) {
+  .pss-detail-preview {
+    --pss-preview-footer: calc(var(--base) * 7);
+  }
+}
+
+.pss-asset-preview__message {
+  max-width: 36rem;
+  margin: 0;
+  padding: calc(var(--base) * 0.75) var(--base);
+  color: var(--theme-elevation-700);
+  font-size: calc(var(--base) * 0.6);
+  text-align: center;
+}
+
+.pss-asset-preview__loading {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  pointer-events: none;
+  place-items: center;
+}
+
+.pss-file-metadata__url-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: calc(var(--base) * 0.5);
+}
+
+.pss-file-metadata__url {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--theme-elevation-700);
+  font-size: calc(var(--base) * 0.8);
+  font-weight: 500;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pss-file-metadata__url:link,
+.pss-file-metadata__url:visited,
+.pss-file-metadata__url:active,
+.pss-file-metadata__url:focus {
+  color: var(--theme-elevation-700);
+}
+
+.pss-file-metadata__url:hover {
+  color: var(--theme-elevation-900);
+}
+
+.pss-file-metadata__copy-url.btn {
+  --btn-icon-size: 1.5rem;
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  place-items: center;
+}
+
+.pss-file-metadata__items {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 2rem;
+  row-gap: calc(var(--base) * 0.5);
+  color: var(--theme-elevation-700);
+  font-size: calc(var(--base) * 0.8);
+}
+
+:is(.pss-file-metadata__url-row, .pss-file-metadata__filename) + .pss-file-metadata__items {
+  margin-block-start: calc(var(--base) * 0.75);
+}
+
+.pss-file-metadata__item {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--base) * 0.3);
+}
+
+/* Same row box, size and colour as the URL row, so the layout does not move after the upload. */
+.pss-file-metadata__filename {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+  color: var(--theme-elevation-700);
+  font-size: calc(var(--base) * 0.8);
+  font-weight: 500;
+}
+
+.pss-asset-metadata {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--base) * 0.5);
+  margin-inline: calc(0px - var(--gutter-h));
+  padding: 0 var(--gutter-h) calc(var(--base) * 0.5);
+}
+
+.pss-file-metadata__skeleton {
+  display: block;
+  border-radius: var(--style-radius-s, 3px);
+  animation: pss-metadata-pulse 1.5s ease-in-out infinite;
+}
+
+.pss-file-metadata__skeleton--wide {
+  width: 16rem;
+  height: 1rem;
+  background: var(--theme-elevation-150);
+}
+
+.pss-file-metadata__skeleton--short {
+  width: 10rem;
+  height: 0.75rem;
+  margin-block-start: calc(var(--base) * 0.5);
+  background: var(--theme-elevation-100);
+}
+
+@keyframes pss-metadata-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}

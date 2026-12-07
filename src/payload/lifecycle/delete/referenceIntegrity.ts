@@ -5,9 +5,8 @@ import {
   type SanityStorageTranslateFn,
   sanityStorageTranslate,
 } from '@/core/i18n'
-import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
 import { isTrustedDedupeDelete } from '@/payload/internalRequestMarkers'
-import { MEDIA_REFERENCED_ERROR_CODE } from './deleteAfterOperation'
+import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
 import { readSanityStorageContext } from '@/payload/populate'
 import {
   findMediaUsage,
@@ -16,6 +15,7 @@ import {
   resolveMediaDeleteLabel,
   summarizeMediaUsage,
 } from '@/payload/usage'
+import { MEDIA_REFERENCED_ERROR_CODE } from './deleteAfterOperation'
 
 export type MediaReferencedErrorData = {
   code: typeof MEDIA_REFERENCED_ERROR_CODE

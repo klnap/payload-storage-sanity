@@ -15,13 +15,13 @@ export function pngVariant(byteIndex: number): Buffer {
 
 type FixtureAsset = {
   _id: string
-  _type: 'sanity.imageAsset'
+  _type: 'sanity.imageAsset' | 'sanity.fileAsset'
   _rev: string
   _createdAt: string
   _updatedAt: string
   assetId: string
-  extension: 'png'
-  mimeType: 'image/png'
+  extension: 'png' | 'jpg' | 'mp4'
+  mimeType: 'image/png' | 'image/jpeg' | 'video/mp4'
   path: string
   sha1hash: string
   size: number
@@ -45,6 +45,8 @@ export type SanityFixture = {
   failNextDelete: boolean
   failNextUploadAfterStore: boolean
   failNextUploadBeforeStore: boolean
+  beforeDelete?: () => Promise<Response | undefined>
+  beforeReferenceQuery?: () => Promise<void>
 }
 
 async function requestBodyBuffer(body: BodyInit | null | undefined): Promise<Buffer> {
@@ -68,7 +70,9 @@ async function requestBodyBuffer(body: BodyInit | null | undefined): Promise<Buf
   throw new TypeError(`Unsupported Sanity fixture request body: ${typeof body}`)
 }
 
-export function createSanityFixture(): SanityFixture & {
+export function createSanityFixture(
+  jpegDimensions?: (bytes: Buffer) => Promise<{ width: number; height: number }>
+): SanityFixture & {
   resolveFetch: NonNullable<Parameters<typeof sanityStorage>[0]['resolveFetch']>
 } {
   const fixture: SanityFixture = {
@@ -79,6 +83,7 @@ export function createSanityFixture(): SanityFixture & {
     failNextDelete: false,
     failNextUploadAfterStore: false,
     failNextUploadBeforeStore: false,
+    beforeReferenceQuery: undefined,
   }
 
   const resolveFetch: NonNullable<Parameters<typeof sanityStorage>[0]['resolveFetch']> =
@@ -92,7 +97,8 @@ export function createSanityFixture(): SanityFixture & {
         return new Response(new Uint8Array(stored), { headers: { 'content-type': 'image/png' } })
       }
 
-      if (url.pathname.includes('/assets/images/production')) {
+      const file = url.pathname.includes('/assets/files/production')
+      if (url.pathname.includes('/assets/images/production') || file) {
         if (fixture.failNextUploadBeforeStore) {
           fixture.failNextUploadBeforeStore = false
           return Response.json(
@@ -106,21 +112,25 @@ export function createSanityFixture(): SanityFixture & {
         const bytes = await requestBodyBuffer(body)
         const hash = createHash('sha1').update(bytes).digest('hex')
         const existingAsset = fixture.assets.get(hash)
-        const { width, height } = pngDimensions(bytes)
-        const filename = `${hash}-${width}x${height}.png`
+        const jpeg = !file && bytes[0] === 0xff && bytes[1] === 0xd8 && jpegDimensions
+        const { width, height } = jpeg ? await jpegDimensions(bytes) : pngDimensions(bytes)
+        const extension = file ? 'mp4' : jpeg ? 'jpg' : 'png'
+        const kind = file ? 'file' : 'image'
+        const name = file ? hash : `${hash}-${width}x${height}`
+        const path = `${kind}s/demo/production/${name}.${extension}`
         const asset: FixtureAsset = existingAsset ?? {
-          _id: `image-${hash}-${width}x${height}-png`,
-          _type: 'sanity.imageAsset',
+          _id: `${kind}-${name}-${extension}`,
+          _type: file ? 'sanity.fileAsset' : 'sanity.imageAsset',
           _rev: 'fixture-rev-1',
           _createdAt: new Date(0).toISOString(),
           _updatedAt: new Date(0).toISOString(),
           assetId: hash.slice(0, 12),
-          extension: 'png',
-          mimeType: 'image/png',
-          path: `images/demo/production/${filename}`,
+          extension,
+          mimeType: file ? 'video/mp4' : jpeg ? 'image/jpeg' : 'image/png',
+          path,
           sha1hash: hash,
           size: bytes.length,
-          url: `https://cdn.sanity.io/images/demo/production/${filename}`,
+          url: `https://cdn.sanity.io/${path}`,
           metadata: {
             dimensions: {
               _type: 'sanity.imageDimensions',
@@ -146,6 +156,9 @@ export function createSanityFixture(): SanityFixture & {
 
       if (url.pathname.includes('/data/query/production')) {
         if (url.searchParams.get('query')?.includes('references($assetId)')) {
+          const beforeReferenceQuery = fixture.beforeReferenceQuery
+          fixture.beforeReferenceQuery = undefined
+          await beforeReferenceQuery?.()
           return Response.json({ result: 0 })
         }
         return Response.json({ result: null })
@@ -166,23 +179,35 @@ export function createSanityFixture(): SanityFixture & {
         const body = init?.body ?? inputRequest?.body
         const text = (await requestBodyBuffer(body)).toString('utf8')
         const bodyValue = JSON.parse(text || '{}') as {
+          transactionId?: string
           mutations?: Array<{ delete?: string | { id?: string } }>
         }
         const mutations = bodyValue.mutations ?? []
         if (fixture.failNextDelete && mutations.some((mutation) => mutation.delete != null)) {
           fixture.failNextDelete = false
-          return Response.json({ message: 'fixture delete failed' }, { status: 503 })
+          return Response.json({ message: 'fixture delete rejected' }, { status: 429 })
         }
+        if (mutations.some((mutation) => mutation.delete != null)) {
+          const beforeDelete = fixture.beforeDelete
+          fixture.beforeDelete = undefined
+          const response = await beforeDelete?.()
+          if (response) return response
+        }
+        const results = []
         for (const mutation of mutations) {
           const id = typeof mutation.delete === 'string' ? mutation.delete : mutation.delete?.id
           if (id) {
             fixture.deleteAttempts.push(id)
+            results.push({ id, operation: 'delete' })
             for (const [hash, asset] of fixture.assets) {
               if (asset._id === id) fixture.assets.delete(hash)
             }
           }
         }
-        return Response.json({ transactionId: 'stateful-fixture-transaction', results: [] })
+        return Response.json({
+          transactionId: bodyValue.transactionId ?? 'stateful-fixture-transaction',
+          results,
+        })
       }
 
       return Response.json(

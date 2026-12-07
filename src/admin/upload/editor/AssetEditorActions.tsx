@@ -69,20 +69,20 @@ export function AssetEditorActions({
   return (
     <>
       <Button
+        buttonStyle='secondary'
+        className='pss-asset-editor-cancel'
+        onClick={() => (dirty ? openModal(discardSlug) : onClose())}
+        type='button'
+      >
+        {t('general:cancel')}
+      </Button>
+      <Button
         className='pss-asset-editor-apply'
         disabled={!dirty || !canApply}
         onClick={onApply}
         type='button'
       >
         {t('general:applyChanges')}
-      </Button>
-      <Button
-        buttonStyle='secondary'
-        className='pss-asset-editor-cancel'
-        onClick={() => (dirty ? openModal(discardSlug) : onClose())}
-        type='button'
-      >
-        {t('general:close')}
       </Button>
       <ConfirmationModal
         body={sanityStorageTranslate(t as SanityStorageTranslateFn, K.editorDiscardBody)}

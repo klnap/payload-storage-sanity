@@ -18,8 +18,9 @@ import {
 } from '@payloadcms/ui'
 import { ExternalLinkIcon } from '@payloadcms/ui/icons/ExternalLink'
 import { RefreshIcon } from '@payloadcms/ui/icons/Refresh'
+import { formatAdminURL } from 'payload/shared'
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
-import { payloadApiPath, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
+import { SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
   type SanityStorageTranslateFn,
@@ -114,7 +115,7 @@ function UsageDrawer({ projectId }: { projectId: string }) {
   const { openModal, modalState } = useModal()
   const slug = useDrawerSlug(`pss-sanity-usage-${projectId}`)
   const open = Boolean(modalState[slug]?.isOpen)
-  const endpoint = payloadApiPath(config.routes.api, SANITY_STORAGE_PATHS.usage)
+  const endpoint = formatAdminURL({ apiRoute: config.routes.api, path: SANITY_STORAGE_PATHS.usage })
   const [data, setData] = useState<SanityUsageSnapshot>()
   const [verified, setVerified] = useState(false)
   const [loading, setLoading] = useState(false)

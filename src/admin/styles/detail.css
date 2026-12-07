@@ -94,26 +94,17 @@
   margin-block-end: var(--base);
 }
 
-.pss-audio-preview {
+.pss-audio-preview-content {
   display: flex;
-  min-height: 6rem;
+  width: min(100%, 42rem);
+  min-height: 8rem;
   align-items: center;
   justify-content: center;
-  margin-block: var(--base);
-  padding: calc(var(--base) * 1.5);
-  border-radius: var(--style-radius-s, 3px);
-  background: var(--theme-elevation-50);
 }
 
 .pss-audio-preview__player {
   width: 100%;
   max-width: 42rem;
-}
-
-.pss-poster-save-notice {
-  margin-block: var(--base);
-  color: var(--theme-elevation-700);
-  font-size: calc(var(--base) * 0.6);
 }
 
 .pss-asset-upload:has(> .pss-file-replacement-actions) {
@@ -153,13 +144,6 @@
   content: "";
 }
 
-.pss-image-editor-status {
-  flex: none;
-  margin: 0;
-  padding: calc(var(--base) * 1.5);
-  color: var(--theme-elevation-700);
-}
-
 .pss-image-editor-body {
   min-height: 0;
   flex: 1;
@@ -173,16 +157,6 @@
 
 .pss-asset-edit-upload:not([data-preview="ready"]) :is(.edit-upload__toolWrap, .edit-upload__save) {
   visibility: hidden;
-}
-
-.pss-image-editor-placeholder {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  padding: var(--base);
-  pointer-events: none;
-  place-items: center;
-  text-align: center;
 }
 
 .pss-asset-edit-upload
@@ -220,10 +194,6 @@
 
 .pss-editor-focal-marker:active {
   cursor: grabbing;
-}
-
-.pss-upload-progress-toast[data-removed="true"] {
-  visibility: hidden;
 }
 
 .pss-asset-edit-upload div.edit-upload__groupWrap > .edit-upload__description {
@@ -310,78 +280,26 @@
   margin-block-start: calc(var(--base) * 0.5);
 }
 
+.pss-aspect-preset-trigger.pill {
+  gap: calc(var(--base) * 0.25);
+}
+
+.pss-aspect-preset-chevron {
+  display: block;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 150ms ease;
+  }
+}
+
+.pss-aspect-preset-chevron[data-expanded="true"] {
+  transform: rotate(180deg);
+}
+
 .pss-editor-crop-options > .checkbox-input {
   min-height: calc(var(--base) * 2);
   align-items: center;
   margin: 0;
-}
-
-.pss-asset-preview {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  flex-direction: column;
-  margin-block: var(--base);
-  padding-block-end: 3rem;
-  background: var(--theme-elevation-50);
-}
-
-.pss-asset-preview--fit-viewport {
-  height: max(
-    180px,
-    calc(var(--pss-detail-preview-height, 60svh) - var(--pss-preview-footer, 0px))
-  );
-}
-
-.pss-asset-preview--image-detail {
-  --pss-preview-footer: calc(var(--base) * 5);
-}
-
-@media (max-width: 767px) {
-  .pss-asset-preview--image-detail {
-    --pss-preview-footer: calc(var(--base) * 7);
-  }
-}
-
-.pss-asset-preview:not(.pss-asset-preview--fit-viewport) {
-  height: min(420px, 55svh);
-  max-height: clamp(180px, 70svh, 42rem);
-}
-
-@media (min-width: 768px) {
-  .pss-asset-preview:not(.pss-asset-preview--fit-viewport) {
-    height: clamp(480px, 68svh, 680px);
-  }
-}
-
-.pss-asset-preview__toolbar {
-  display: flex;
-  height: 3rem;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  padding-inline: calc(var(--base) * 0.5);
-}
-
-.pss-asset-preview__toolbar .btn__icon .stroke {
-  stroke: currentColor;
-}
-
-.pss-asset-preview-body {
-  position: relative;
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  padding: var(--base);
-}
-
-.pss-asset-preview-body:has(> :is(.pss-image-preview-crop, .pss-video-preview)) {
-  container-type: size;
 }
 
 .pss-image-preview-crop,
@@ -425,21 +343,26 @@
   opacity: 1;
 }
 
-.pss-image-preview-unavailable {
-  margin: 0;
-  padding: calc(var(--base) * 0.75) var(--base);
+.pss-file-preview-content {
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--base);
+}
+
+.pss-file-preview-content__name {
+  max-width: min(100%, 36rem);
+  overflow: hidden;
   color: var(--theme-elevation-700);
-  font-size: calc(var(--base) * 0.6);
+  font-size: calc(var(--base) * 0.8);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pss-video-preview {
   position: relative;
   overflow: hidden;
-}
-
-.pss-asset-preview--fit-viewport .pss-asset-preview-body > .pss-video-preview {
-  max-inline-size: 100%;
-  max-block-size: 100%;
 }
 
 /* next-video applies the player class to the video. The theme host also needs a size. */
@@ -466,11 +389,6 @@
   justify-content: center;
   gap: calc(var(--base) * 0.5);
   text-align: center;
-}
-
-.pss-video-preview__message {
-  margin: 0;
-  font-size: calc(var(--base) * 0.6);
 }
 
 .pss-preview-spinner {
@@ -505,14 +423,6 @@
   flex: 1;
 }
 
-.pss-video-editor-loading {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  pointer-events: none;
-  place-items: center;
-}
-
 .pss-video-editor-playback {
   position: absolute;
   inset: 0;
@@ -521,12 +431,6 @@
 
 .pss-video-editor-playback:has([data-video-preview-error], [data-editor-menu-open]) {
   z-index: 3;
-}
-
-.pss-video-editor-retry {
-  position: absolute;
-  top: calc(var(--base) * 0.5);
-  right: var(--edit-upload-cell-spacing);
 }
 
 .pss-video-edit .edit-upload__crop {
@@ -563,6 +467,13 @@
 }
 
 /* Extend the player to the column edges while leaving its picture in the crop frame. */
+/* The player theme assumes controls over dark video. Detached controls sit on the page background. */
+.pss-video-edit[data-detached-controls="true"] media-theme-yt {
+  --media-primary-color: var(--theme-elevation-800);
+  --media-menu-background: var(--theme-elevation-0);
+  --media-control-hover-background: var(--theme-elevation-100);
+}
+
 .pss-video-edit[data-detached-controls="true"] .pss-video-editor-playback {
   --pss-video-media-left: calc((100cqw - var(--pss-video-frame-width)) / 2 + var(--gutter-h));
   --pss-video-media-right: calc(
@@ -625,34 +536,42 @@
   visibility: hidden;
 }
 
-.pss-video-decoder {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .pss-video-poster-frame {
   display: grid;
   box-sizing: border-box;
   width: 100%;
   height: clamp(9rem, 24dvh, 20rem);
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  overflow: hidden;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   padding: calc(var(--base) * 0.65);
   background: var(--theme-elevation-50);
+}
+
+.pss-video-poster-viewport {
+  display: grid;
+  container-type: size;
   place-items: center;
 }
 
+.pss-video-poster-crop {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--pss-poster-ratio, 1)));
+  height: min(100cqh, calc(100cqw / var(--pss-poster-ratio, 1)));
+  overflow: hidden;
+}
+
 .pss-video-poster-preview {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  object-fit: contain;
+  position: absolute;
+  top: var(--pss-poster-top, 0%);
+  left: var(--pss-poster-left, 0%);
+  width: var(--pss-poster-width, 100%);
+  max-width: none;
+  height: var(--pss-poster-height, 100%);
+  max-height: none;
+  object-fit: fill;
+}
+
+.pss-video-poster-preview[hidden] {
+  display: none;
 }
 
 .pss-video-poster-timeline {
@@ -661,21 +580,86 @@
   margin-block-start: calc(var(--base) * 0.35);
 }
 
+.pss-video-poster-timeline {
+  /* Same red and track as the player controls beside the editor. */
+  --pss-poster-accent: var(--media-accent-color, #e50914);
+  --pss-poster-track: color-mix(in srgb, var(--theme-text) 35%, transparent);
+}
+
 .pss-video-poster-timeline__input {
   width: 100%;
   min-width: 0;
+  height: 1.25rem;
   margin: 0;
+  appearance: none;
+  background: transparent;
 }
 
 .pss-video-poster-timeline__input:not(:disabled) {
   cursor: pointer;
 }
 
-.pss-video-poster-timeline__labels {
+.pss-video-poster-timeline__input::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    var(--pss-poster-accent) var(--pss-progress, 0%),
+    var(--pss-poster-track) var(--pss-progress, 0%)
+  );
+}
+
+.pss-video-poster-timeline__input::-moz-range-track {
+  height: 4px;
+  background: var(--pss-poster-track);
+}
+
+.pss-video-poster-timeline__input::-moz-range-progress {
+  height: 4px;
+  background: var(--pss-poster-accent);
+}
+
+/* The handle is always visible: it is what you drag. */
+.pss-video-poster-timeline__input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  appearance: none;
+  border: 0;
+  border-radius: 50%;
+  background: var(--pss-poster-accent);
+}
+
+.pss-video-poster-timeline__input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--pss-poster-accent);
+}
+
+.pss-video-poster-timeline__input:disabled {
+  opacity: 0.5;
+}
+
+.pss-video-poster-timeline__row {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: calc(var(--base) * 0.5);
+}
+
+.pss-video-poster-timeline__time {
+  color: var(--theme-elevation-800);
+  font-family: var(--font-body);
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* The field itself is Payload's own `.edit-upload__input input`; only its width is set here. */
+.pss-video-poster-timeline__field {
+  flex: 0 0 6.5rem;
 }
 
 .pss-asset-edit-upload .edit-upload__sidebar {
@@ -725,103 +709,6 @@
     flex: none;
     border-left: 0;
     border-inline-start: 1px solid var(--theme-elevation-150);
-  }
-}
-
-.pss-file-metadata__url-row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: calc(var(--base) * 0.5);
-}
-
-.pss-file-metadata__url {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--theme-elevation-700);
-  font-size: calc(var(--base) * 0.8);
-  font-weight: 500;
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pss-file-metadata__url:link,
-.pss-file-metadata__url:visited,
-.pss-file-metadata__url:active,
-.pss-file-metadata__url:focus {
-  color: var(--theme-elevation-700);
-}
-
-.pss-file-metadata__url:hover {
-  color: var(--theme-elevation-900);
-}
-
-.pss-file-metadata__copy-url.btn {
-  --btn-icon-size: 1.5rem;
-  display: inline-grid;
-  width: 2rem;
-  height: 2rem;
-  flex: none;
-  place-items: center;
-}
-
-.pss-file-metadata__items {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 2rem;
-  row-gap: calc(var(--base) * 0.5);
-  color: var(--theme-elevation-700);
-  font-size: calc(var(--base) * 0.8);
-}
-
-.pss-file-metadata__url-row + .pss-file-metadata__items {
-  margin-block-start: calc(var(--base) * 0.75);
-}
-
-.pss-file-metadata__item {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--base) * 0.3);
-}
-
-.pss-file-metadata__filename {
-  overflow-wrap: anywhere;
-  color: var(--theme-elevation-900);
-  font-size: calc(var(--base) * 0.8);
-  font-weight: 500;
-}
-
-.pss-asset-metadata {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--base) * 0.5);
-  margin-inline: calc(0px - var(--gutter-h));
-  padding: 0 var(--gutter-h) calc(var(--base) * 0.5);
-}
-
-.pss-file-metadata__skeleton {
-  display: block;
-  border-radius: var(--style-radius-s, 3px);
-  animation: pss-metadata-pulse 1.5s ease-in-out infinite;
-}
-
-.pss-file-metadata__skeleton--wide {
-  width: 16rem;
-  height: 1rem;
-  background: var(--theme-elevation-150);
-}
-
-.pss-file-metadata__skeleton--short {
-  width: 10rem;
-  height: 0.75rem;
-  margin-block-start: calc(var(--base) * 0.5);
-  background: var(--theme-elevation-100);
-}
-
-@keyframes pss-metadata-pulse {
-  50% {
-    opacity: 0.45;
   }
 }
 
@@ -880,24 +767,14 @@
   touch-action: none;
 }
 
-.pss-video-processing__progress {
-  display: grid;
-  gap: calc(var(--base) * 0.5);
-  justify-items: start;
-}
-
-.pss-video-processing__progress progress {
-  width: 100%;
-}
-
-.pss-video-processing__error {
-  color: var(--theme-error-500);
-}
-
-.pss-document-preview__actions {
+.pss-document-preview {
   display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   align-items: center;
-  gap: calc(var(--base) * 0.25);
+  justify-content: center;
 }
 
 .pss-document-preview__pdf,
@@ -945,4 +822,43 @@
 
 .pss-document-preview__notice {
   color: var(--theme-elevation-650);
+}
+
+.pss-video-preview video,
+.pss-video-preview img[slot="poster"] {
+  object-position: var(--pss-video-focal-x, 50%) var(--pss-video-focal-y, 50%);
+}
+
+.pss-video-preview[data-draft-crop] video {
+  object-view-box: var(--pss-video-crop);
+}
+
+.pss-video-draft-focal {
+  position: absolute;
+  z-index: 1;
+  top: clamp(0.75rem, var(--pss-video-focal-y), calc(100% - 0.75rem));
+  left: clamp(0.75rem, var(--pss-video-focal-x), calc(100% - 0.75rem));
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 55%);
+  color: white;
+  pointer-events: none;
+  translate: -50% -50%;
+}
+
+.pss-video-draft-focal::before {
+  content: "+";
+}
+
+/* Media Chrome renders controls outside its slotted video. */
+@supports not (object-view-box: inset(0%)) {
+  .pss-video-preview[data-draft-crop][data-themed-player] video[slot="media"] {
+    object-fit: fill;
+    transform: translate(var(--pss-video-crop-left), var(--pss-video-crop-top))
+      scale(var(--pss-video-crop-scale-x), var(--pss-video-crop-scale-y));
+    transform-origin: top left;
+  }
 }
