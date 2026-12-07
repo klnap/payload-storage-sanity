@@ -130,8 +130,6 @@ Keep original uploads, automatic optimization, native playback, poster extractio
 
 Check both the source track inventory and Mediabunny's conversion result before transforming video. Mediabunny track IDs are enumeration indexes, so use source identities for container relationships. Protect meaningful tracks and notify the editor when an explicit crop omits verified linked timecode metadata.
 
-Apply Changes only records pending edits (crop, focal point, poster timestamp) and updates the unsaved preview. Save executes the required transformation once, through the form preparation lifecycle, and persists the validated result. Use Payload's native submitting feedback during Save and one native error toast on failure. Do not add processing toasts, progress, cancel actions, inline messages or overlays.
-
 Keep image and video processing bounded.
 
 Preserve resource limits, cancellation, error handling, and unsupported-format behavior.
@@ -151,6 +149,26 @@ Do not confuse browser preparation with server-side validation.
 Do not claim universal browser codec support or adaptive streaming.
 
 Keep heavy video processing dynamically isolated from unrelated runtime paths.
+
+### Media editing and submission lifecycle
+
+Opening the media editor is read-only. Apply Changes updates pending form edits and their preview without performing final media transformations.
+
+Save executes the required media preparation through the shared operation planner, execution contract, and browser/server preparation adapters.
+
+Use one shared native Payload toast lifecycle:
+
+- Processing, with a percentage only when reliable progress is available.
+- Uploading, when an actual upload is performed.
+- Native Payload success after successful persistence.
+
+Do not display processing or upload stages for operations that do not require them.
+
+Do not introduce independent processing notifications, duplicate toasts, custom cancellation actions, inline processing messages, or processing overlays.
+
+Preserve internal cancellation, deadlines, stale-result protection, and resource cleanup.
+
+Browser and server engines must implement the same editorial lifecycle and preparation contract.
 
 ## Frontend consumers
 
