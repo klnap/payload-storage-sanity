@@ -92,21 +92,24 @@ export async function verifyFFmpeg() {
       (['ffmpeg', 'ffprobe'] as const).map((tool) => access(binary(tool), constants.X_OK))
     )
     const signal = AbortSignal.timeout(5_000)
-    const [ffmpeg, ffprobe, encoders, protocols] = await Promise.all([
+    const [ffmpeg, ffprobe, encoders, protocols, scale] = await Promise.all([
       execute('ffmpeg', ['-version'], signal),
       execute('ffprobe', ['-version'], signal),
       execute('ffmpeg', ['-hide_banner', '-encoders'], signal),
       execute('ffprobe', ['-hide_banner', '-protocols'], signal),
+      execute('ffmpeg', ['-hide_banner', '-h', 'filter=scale'], signal),
     ])
     if (
       ffmpeg.match(/^ffmpeg version (\S+)/)?.[1] !== ffprobe.match(/^ffprobe version (\S+)/)?.[1] ||
       !/^\s+fd\s*$/m.test(protocols) ||
+      // The video plan scales with reset_sar. An older build would fail on the first operation.
+      !/\breset_sar\b/.test(scale) ||
       !['libx264', 'aac', 'mjpeg'].every((name) => new RegExp(`\\s${name}\\s`).test(encoders))
     )
       throw new Error('Incompatible FFmpeg and ffprobe builds.')
   } catch (cause) {
     throw new Error(
-      'payload-storage-sanity: server video requires matching FFmpeg and ffprobe with the fd protocol, libx264, AAC and MJPEG. Install them in /usr/bin or set PAYLOAD_SANITY_FFMPEG_DIR.',
+      'payload-storage-sanity: server video requires matching FFmpeg and ffprobe with the fd protocol, libx264, AAC, MJPEG and the scale filter option reset_sar. Install them in /usr/bin or set PAYLOAD_SANITY_FFMPEG_DIR.',
       { cause }
     )
   }
