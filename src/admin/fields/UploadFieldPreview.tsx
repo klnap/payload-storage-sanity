@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  Spinner,
   UploadField,
   useConfig,
   useFieldPath,
@@ -70,7 +71,7 @@ export function UploadFieldPreview({
   const docs = usePreviewDocuments(selection, config.routes.api, locale)
   const root = useRef<HTMLDivElement>(null)
 
-  const { rows, tileList } = useUploadRows(root, { disabled, multiple })
+  const { loadingRows, rows, tileList } = useUploadRows(root, { disabled, multiple })
 
   const items = useMemo(() => {
     const assets = selection.map(({ collection, id }) => {
@@ -99,6 +100,13 @@ export function UploadFieldPreview({
       }
     >
       <UploadField {...props} field={{ ...field, displayPreview: false }} readOnly={readOnly} />
+      {loadingRows &&
+        createPortal(
+          <div aria-label={t('general:loading')} role='status'>
+            <Spinner loadingText={null} size='md' />
+          </div>,
+          loadingRows
+        )}
       {items.map(({ row, asset, enabled, media }) => {
         if (!enabled) return null
         const doc = asset?.doc

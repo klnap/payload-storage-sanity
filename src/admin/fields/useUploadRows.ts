@@ -14,6 +14,7 @@ export function useUploadRows(
   { disabled, multiple }: { disabled: boolean; multiple: boolean }
 ) {
   const [rows, setRows] = useState<PreviewRow[]>([])
+  const [loadingRows, setLoadingRows] = useState<HTMLElement | null>(null)
   const [tileList, setTileList] = useState<HTMLElement | null>(null)
   useEffect(() => {
     if (disabled) return
@@ -25,6 +26,9 @@ export function useUploadRows(
       // Payload also puts `.upload` on the inner has-one and has-many cards.
       const cardList = wrapper.querySelector(':scope > .upload > .upload__dropzoneAndUpload')
       if (multiple) {
+        setLoadingRows(
+          cardList?.querySelector<HTMLElement>(':scope > .upload__loadingRows') ?? null
+        )
         setTileList(
           cardList?.querySelector<HTMLElement>('.upload--has-many__draggable-rows') ?? null
         )
@@ -80,5 +84,5 @@ export function useUploadRows(
     sync()
     return () => observer.disconnect()
   }, [disabled, multiple, root])
-  return { rows, tileList }
+  return { loadingRows, rows, tileList }
 }

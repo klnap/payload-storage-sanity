@@ -35,6 +35,17 @@
   padding: 0;
 }
 
+.pss-upload-field-preview--multiple > .upload > .upload__dropzoneAndUpload > .upload__loadingRows {
+  display: grid;
+  min-block-size: calc(var(--base) * 4);
+  place-items: center;
+
+  > .shimmer-effect,
+  ~ .dropzone {
+    display: none;
+  }
+}
+
 .pss-upload-field-preview--multiple
   > .upload
   > .upload__dropzoneAndUpload:has(> .upload--has-many > .upload--has-many__draggable-rows) {
@@ -198,7 +209,7 @@
 .pss-upload-field-preview--multiple
   > .upload
   .upload-field-card:has(> .upload-relationship-details > .pss-upload-field-preview__slot--tile) {
-  --pss-upload-tile-action-size: calc(var(--base) * 1.5);
+  --pss-upload-tile-action-size: max(24px, calc(var(--base) * 1.2));
   --pss-upload-tile-action-inset: calc(var(--base) / 4);
 
   position: relative;
@@ -216,15 +227,20 @@
     block-size: var(--pss-upload-tile-action-size);
     place-items: center;
     border: 0;
-    background: #333;
-    color: white;
+    background: var(--theme-elevation-50);
+    color: var(--theme-elevation-900);
+
+    .btn__icon {
+      inline-size: calc(var(--base) * 0.8);
+      block-size: calc(var(--base) * 0.8);
+    }
 
     .stroke {
       stroke: currentColor;
     }
 
     &:is(:hover, :focus-visible) {
-      background: #141414;
+      background: var(--theme-elevation-150);
     }
   }
 
