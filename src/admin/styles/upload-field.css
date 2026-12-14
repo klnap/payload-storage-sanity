@@ -6,12 +6,30 @@
   margin-block-end: var(--spacing-field);
 }
 
+.pss-upload-field-preview:not(.pss-upload-field-preview--multiple) > .upload .upload-field-card,
+.pss-upload-field-preview--multiple
+  > .upload
+  .upload--has-many:has(> .upload--has-many__draggable-rows) {
+  border: 1px dotted var(--theme-elevation-400);
+  border-radius: var(--style-radius-s);
+  background: transparent;
+}
+
+.pss-upload-field-preview--multiple
+  > .upload
+  .upload--has-many:has(> .upload--has-many__draggable-rows) {
+  padding: var(--base);
+}
+
 .pss-upload-field-preview
   > .upload
-  .upload-field-card:has(
-    > .upload-relationship-details
-      > :is(.pss-upload-field-preview__slot--cover, .pss-upload-field-preview__slot--tile)
-  ) {
+  .upload-field-card:has(> .upload-relationship-details > .pss-upload-field-preview__slot--cover) {
+  padding: 0;
+}
+
+.pss-upload-field-preview
+  > .upload
+  .upload-field-card:has(> .upload-relationship-details > .pss-upload-field-preview__slot--tile) {
   border: 0;
   border-radius: 0;
   padding: 0;
@@ -249,15 +267,8 @@
   > .pss-asset-preview {
     margin-block: 0;
     padding: 0;
-    border-inline: 0;
-    border-block-color: var(--theme-elevation-100);
-    border-radius: 0;
-    background: var(--theme-bg);
-  }
-
-  > .pss-asset-preview:has(> .pss-upload-field-preview__thumbnail > img) {
-    border: 1px dotted var(--theme-elevation-400);
-    border-radius: var(--style-radius-s);
+    border: 0;
+    background: transparent;
   }
 
   &.pss-upload-field-preview__slot--compact > .pss-asset-preview {
