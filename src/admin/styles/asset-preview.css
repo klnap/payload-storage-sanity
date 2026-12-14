@@ -111,6 +111,7 @@
 }
 
 .pss-detail-preview .pss-asset-preview {
+  --pss-preview-border: var(--theme-elevation-100);
   --pss-toolbar-height: calc(var(--base) * 2);
 
   width: auto;

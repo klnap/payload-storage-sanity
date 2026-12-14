@@ -98,7 +98,7 @@
   display: block;
   margin-block-start: var(--base);
   margin-inline: calc(-1 * var(--gutter-h));
-  border-block-end: 1px solid var(--theme-elevation-150);
+  border-block-end: 1px solid var(--theme-elevation-100);
   content: "";
 }
 
