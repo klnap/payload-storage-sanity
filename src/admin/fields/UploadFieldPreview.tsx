@@ -196,7 +196,18 @@ export function UploadFieldPreview({
             {row.openIconSlot &&
               createPortal(
                 <>
-                  <ExternalLinkIcon className='pss-upload-field-preview__open' />
+                  {multiple ? (
+                    <svg
+                      aria-hidden='true'
+                      className='pss-upload-field-preview__open'
+                      fill='none'
+                      viewBox='0 0 20 20'
+                    >
+                      <path className='stroke' d='M5 15 15 5M6 5h9v9' />
+                    </svg>
+                  ) : (
+                    <ExternalLinkIcon className='pss-upload-field-preview__open' />
+                  )}
                   <span className='pss-gallery-visually-hidden'>
                     {t('general:open')} {row.filename}
                   </span>

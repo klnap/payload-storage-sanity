@@ -176,16 +176,16 @@
     grid-area: 1 / 4;
   }
 
-  &:has(> .pss-upload-field-preview__slot--cover) {
-    --pss-upload-cover-toolbar: calc(var(--base) * 2);
-  }
-
   &:has(> :is(.pss-upload-field-preview__slot--cover, .pss-upload-field-preview__slot--tile)) {
     position: relative;
 
     > .upload-relationship-details__imageAndDetails {
       display: none;
     }
+  }
+
+  &:has(> .pss-upload-field-preview__slot--cover) {
+    --pss-upload-cover-toolbar: calc(var(--base) * 2);
 
     .upload-relationship-details__edit,
     .upload-relationship-details__remove {
@@ -209,22 +209,27 @@
 .pss-upload-field-preview--multiple
   > .upload
   .upload-field-card:has(> .upload-relationship-details > .pss-upload-field-preview__slot--tile) {
-  --pss-upload-tile-action-size: max(24px, calc(var(--base) * 1.2));
-  --pss-upload-tile-action-inset: calc(var(--base) / 4);
-
   position: relative;
 
   > .upload-relationship-details {
     container-type: normal;
   }
 
-  :is(.upload-relationship-details__edit, .upload-relationship-details__remove) {
+  .upload-relationship-details__actions {
     position: absolute;
     z-index: 2;
-    inset-block-start: var(--pss-upload-tile-action-inset);
+    inset-block-start: calc(var(--base) / 3);
+    inset-inline-end: calc(var(--base) / 3);
+    display: flex;
+    gap: 0;
+    border-radius: var(--style-radius-s);
+    background: var(--theme-elevation-50);
+  }
+
+  :is(.upload-relationship-details__edit, .upload-relationship-details__remove) {
     display: grid;
-    inline-size: var(--pss-upload-tile-action-size);
-    block-size: var(--pss-upload-tile-action-size);
+    inline-size: 24px;
+    block-size: 24px;
     place-items: center;
     border: 0;
     padding: 0;
@@ -236,15 +241,16 @@
       block-size: 20px;
       padding: 0;
       border: 0;
-      border-radius: var(--style-radius-s);
-      background: var(--theme-elevation-50);
     }
 
     .stroke {
       stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
 
-    &:is(:hover, :focus-visible) .btn__icon {
+    &:is(:hover, :focus-visible) {
       background: var(--theme-elevation-150);
     }
   }
@@ -264,18 +270,9 @@
     }
   }
 
-  .upload-relationship-details__edit {
-    inset-inline-start: var(--pss-upload-tile-action-inset);
-  }
-
-  .upload-relationship-details__remove {
-    inset-inline-end: var(--pss-upload-tile-action-inset);
-  }
-
   @media (hover: hover) and (pointer: fine) {
     /* A pointer drag can leave focus on the handle after the pointer exits. */
-    &:not(:hover, :has(:focus-visible))
-      :is(.upload-relationship-details__edit, .upload-relationship-details__remove) {
+    &:not(:hover, :has(:focus-visible)) .upload-relationship-details__actions {
       opacity: 0;
       pointer-events: none;
     }
