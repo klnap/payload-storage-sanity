@@ -94,16 +94,12 @@
   margin-block-end: var(--base);
 }
 
-.pss-asset-title:has(+ .pss-asset-upload--empty) {
-  position: relative;
-
-  &::after {
-    position: absolute;
-    inset-block-end: calc(-0.5 * var(--base));
-    inset-inline: calc(-1 * var(--gutter-h));
-    border-block-end: 1px solid var(--theme-elevation-150);
-    content: "";
-  }
+.pss-asset-title:has(+ .pss-asset-upload--empty)::after {
+  display: block;
+  margin-block-start: var(--base);
+  margin-inline: calc(-1 * var(--gutter-h));
+  border-block-end: 1px solid var(--theme-elevation-150);
+  content: "";
 }
 
 .pss-audio-preview-content {
