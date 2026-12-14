@@ -35,7 +35,12 @@ export function toSanityImageProps(value: unknown, opts: ToSanityImagePropsOptio
         fallback: opts.placeholderFallback,
       })
     : undefined
-  const hasBlur = Boolean(blurDataURL)
+  // Sanity already supplies a tiny JPEG. Let Next paint it without an SVG blur filter.
+  const placeholder: 'empty' | 'blur' | `data:image/${string}` = !blurDataURL
+    ? 'empty'
+    : asset.lqip?.trim() && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(blurDataURL)
+      ? (blurDataURL as `data:image/${string}`)
+      : 'blur'
 
   const width = asset.width
   const height = asset.height
@@ -52,7 +57,7 @@ export function toSanityImageProps(value: unknown, opts: ToSanityImagePropsOptio
         }),
     fill,
     style: Object.keys(style).length > 0 ? style : undefined,
-    placeholder: hasBlur ? ('blur' as const) : ('empty' as const),
-    blurDataURL: hasBlur ? blurDataURL : undefined,
+    placeholder,
+    blurDataURL,
   }
 }

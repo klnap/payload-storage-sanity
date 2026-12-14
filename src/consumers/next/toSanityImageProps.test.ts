@@ -84,6 +84,26 @@ describe('toSanityImageProps', () => {
     expect(props?.alt).toBe('Fallback')
   })
 
+  test('paints the Sanity JPEG directly for both intrinsic and fill images', () => {
+    const asset = {
+      ...assetFields,
+      id: 1,
+      url: 'https://cdn.sanity.io/images/demo/production/photo.jpg',
+      alt: '',
+      focalX: 50,
+      focalY: 50,
+      width: 1280,
+      height: 1600,
+      lqip: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+    }
+    for (const fill of [false, true]) {
+      const props = toSanityImageProps(asset, { fill, placeholderFallback: false })
+      expect(props?.placeholder).toBe(asset.lqip)
+      expect(props?.blurDataURL).toBe(asset.lqip)
+    }
+    expect(toSanityImageProps(asset, { disablePlaceholder: true })?.placeholder).toBe('empty')
+  })
+
   test('uses blur placeholder fallback when lqip is missing but url is present', () => {
     const props = toSanityImageProps({
       ...assetFields,
