@@ -39,6 +39,12 @@ Install the package in your existing Payload application.
 npm install @klnap/payload-storage-sanity
 ```
 
+or
+
+```bash
+bun add @klnap/payload-storage-sanity
+```
+
 The package installs the Sanity SDK, image URL builder, next-video and player.style. Keep your Payload packages on the same exact version. Check [host requirements](#deployment-and-compatibility) before installing on a pinned project.
 
 ## Quick start
@@ -82,7 +88,15 @@ npx payload generate:types
 npx payload migrate:create
 ```
 
-Apply the reviewed migration with `npx payload migrate` before deploying. Open **Media**, upload an image and save it. To edit stored files in the browser, allow the exact Admin origin in [Sanity CORS settings](https://www.sanity.io/manage).
+or
+
+```bash
+bunx payload generate:importmap
+bunx payload generate:types
+bunx payload migrate:create
+```
+
+Apply the reviewed migration with `npx payload migrate` or `bunx payload migrate` before deploying. Open **Media**, upload an image and save it. To edit stored files in the browser, allow the exact Admin origin in [Sanity CORS settings](https://www.sanity.io/manage).
 
 > **Public delivery** — Anyone with a direct Sanity asset URL can read the file, even in a private dataset. Use a different delivery model for confidential files.
 
@@ -192,7 +206,15 @@ Run the initializer in the application, then follow the generated Worker’s set
 npm exec -- payload-storage-sanity init cloudflare-worker
 ```
 
+or
+
+```bash
+bunx payload-storage-sanity init cloudflare-worker
+```
+
 The default directory is `workers/payload-sanity-storage`. Use `--dir` or `--name` to customize it and `--no-local-secrets` to manage secrets yourself. Configure `SANITY_API_TOKEN` on the Worker and the same random `SANITY_UPLOAD_SECRET` of at least 32 UTF-8 bytes on both servers. Payload and the Worker may use different Sanity tokens. Set `SANITY_UPLOAD_WORKER_URL` on Payload to the deployed Worker origin.
+
+From the generated Worker directory, install dependencies with `npm install` or `bun install`. Sign in with `npx wrangler login` or `bunx wrangler login` and prepare `.env.deploy` as described in the generated README. Deploy with `npm run deploy` or `bun run deploy`. Both scripts call `bunx` to run Wrangler, so deployment requires Bun even when using npm.
 
 The Worker uses `@klnap/payload-storage-sanity/cloudflare`. Optional bindings are `SANITY_API_VERSION` and `ALLOW_LOCAL_HTTP` for loopback development. The CLI also supports `deploy cloudflare` with `--env` and either `--secrets-file` or `--secrets-from-env`.
 
@@ -224,7 +246,10 @@ export default buildConfig({
   serverURL: process.env.PAYLOAD_SERVER_URL!,
   localization: {
     defaultLocale: 'en',
-    locales: [{ code: 'en', label: 'English' }],
+    locales: [
+      { code: 'en', label: 'English' },
+      { code: 'pl', label: 'Polish' },
+    ],
   },
   plugins: [
     // Existing plugins
@@ -515,7 +540,7 @@ Align the database adapter and other Payload packages with the host version. If 
 
 Import `sanityStorage` from `@klnap/payload-storage-sanity/server` in a Node.js process. Browser-only applications can use the root import and skip native dependencies.
 
-- **Images** — Run `npm install --save-exact sharp@0.35.5` for the deployment platform. Avoid a second resizing or conversion step in the Payload upload configuration.
+- **Images** — Run `npm install --save-exact sharp@0.35.5` or `bun add --exact sharp@0.35.5` for the deployment platform. Avoid a second resizing or conversion step in the Payload upload configuration.
 - **Video and posters** — Install matching FFmpeg and ffprobe binaries in one trusted directory. FFmpeg 8 or later is recommended. Check for seekable `fd` support, `libx264`, AAC, MJPEG and the scale filter’s `reset_sar` option. Video alone needs no Sharp. On POSIX, discovery checks `/usr/bin` and trusted absolute `PATH` directories. Set `PAYLOAD_SANITY_FFMPEG_DIR` to an administrator-controlled absolute directory to override discovery. Windows requires this setting.
 
 For serverless deployments, package the executables and shared libraries, allow writable temporary storage and check memory, request size and execution time. External uploads bypass the Payload request body limit for file bytes. Server processing still needs time to download, transform and upload them. Processing sessions protect assets for five minutes. Reconcile cleanup after that window and plan housekeeping for abandoned transfers.
@@ -523,6 +548,8 @@ For serverless deployments, package the executables and shared libraries, allow 
 ## Upgrading
 
 For **0.6.x → 0.7.0**, remove `admin.videoPlayer` from both plugin and collection options. Replace imports from `@klnap/payload-storage-sanity/admin/video` and uses of `AssetUploadNextVideo` with `AssetUpload` from `@klnap/payload-storage-sanity/admin`. Remove the `VideoPlayer` prop. The package now installs the Sanity client and player dependencies directly.
+
+If you use sync, configure the [native Sanity webhook](#sync-from-sanity). Custom senders using seconds and hexadecimal signatures must switch to milliseconds and unpadded base64url.
 
 Regenerate the import map and types using the [quick start](#quick-start) commands. The player change alone needs no database migration. If upgrading from before 0.6 with external uploads, migrate the upload session schema even if you keep browser processing. It adds the `processing` kind and indexes for `assetId`, `processingSourceAssetId` and `processingPosterAssetId`.
 
