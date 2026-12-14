@@ -106,9 +106,13 @@ Play supported audio directly in the document. PDFs open in the browser’s embe
 
 The plugin adds `alt` unless the collection already defines it. With Payload localization, editors enter text per locale, such as `alt.en` and `alt.pl`. Without localization, `alt` is a plain text field. Use [localized fields](#configuration) for captions, credits and other editorial text.
 
+![English and Polish alt text for Alpine Reflections in the Asset tab](./docs/assets/localized-fields.png)
+
 ### References
 
 The **References** tab lists **Collection / Global**, **Document**, **Field** and **Status**. The first column pairs a Collection or Global badge with its label. Follow a document name to the record or global. Field labels replace raw paths when available. Search by title, label, field path or ID, and sort by any visible column. Status badges distinguish published, draft and historical references.
+
+![References tab showing the published Frontend Playground global using this image in its Gallery field](./docs/assets/media-references.png)
 
 Editors see only records they can read. [Deletion protection](#asset-lifecycle-and-synchronization) checks all supported references, including those hidden from the current user.
 

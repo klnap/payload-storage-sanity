@@ -15,6 +15,8 @@ const requiredFiles = [
   'package/docs/assets/media-gallery.png',
   'package/docs/assets/media-field.png',
   'package/docs/assets/pdf-preview.png',
+  'package/docs/assets/localized-fields.png',
+  'package/docs/assets/media-references.png',
   'package/docs/assets/image-editor.png',
   'package/docs/assets/video-player.png',
   'package/docs/assets/video-editor.png',
