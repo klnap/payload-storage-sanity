@@ -121,11 +121,13 @@ export function resolveDocumentPreview({
   return {
     filename,
     previewSrc,
-    downloadSrc: links?.download ?? localSrc,
+    downloadSrc: format === 'pdf' ? undefined : (links?.download ?? localSrc),
     format: format || undefined,
     show: Boolean(previewSrc && format),
     /** Cross-origin previews can also be opened in a new tab. */
     openHref:
-      links && origin && new URL(links.preview).origin !== origin ? links.preview : undefined,
+      format !== 'pdf' && links && origin && new URL(links.preview).origin !== origin
+        ? links.preview
+        : undefined,
   }
 }

@@ -34,10 +34,8 @@ const strings = {
   documentPreviewLoading: 'Loading document preview',
   documentPreviewTruncated: 'Showing part of this file. Download it to view the full contents.',
   documentPreviewEmpty: 'This file is empty.',
-  documentPreviewUnsupportedPdf:
-    'PDF preview is unavailable here. Open or download the file using the toolbar.',
-  documentPreviewUnavailable:
-    'Could not load the document preview. Use the toolbar to open or download the file.',
+  documentPreviewUnsupportedPdf: 'PDF preview is unavailable here.',
+  documentPreviewUnavailable: 'Could not load the document preview.',
   imageProcessingError: '{{reason}}',
   videoCancelProcessing: 'Cancel processing',
   nativeProcessingBusy: 'The server is processing other media. Try again shortly.',
@@ -391,10 +389,8 @@ export const sanityStoragePluginTranslations = {
       documentPreviewLoading: 'Wczytywanie podglądu dokumentu',
       documentPreviewTruncated: 'Wyświetlono część pliku. Pobierz go, aby zobaczyć całą zawartość.',
       documentPreviewEmpty: 'Ten plik jest pusty.',
-      documentPreviewUnsupportedPdf:
-        'Podgląd PDF jest tutaj niedostępny. Otwórz lub pobierz plik z paska narzędzi.',
-      documentPreviewUnavailable:
-        'Nie udało się wczytać podglądu dokumentu. Otwórz lub pobierz plik z paska narzędzi.',
+      documentPreviewUnsupportedPdf: 'Podgląd PDF jest tutaj niedostępny.',
+      documentPreviewUnavailable: 'Nie udało się wczytać podglądu dokumentu.',
       videoCancelProcessing: 'Anuluj przetwarzanie',
       nativeProcessingBusy: 'Serwer przetwarza inne pliki. Spróbuj ponownie za chwilę.',
       nativeProcessingFailed:

@@ -1,3 +1,9 @@
+.pss-detail-preview .pss-asset-preview:has(.pss-document-preview) > .pss-asset-preview__toolbar {
+  position: static;
+  flex: none;
+  padding-block-end: 0;
+}
+
 .pss-document-preview {
   display: flex;
   width: 100%;
