@@ -4,7 +4,7 @@
 [![CI](https://github.com/klnap/payload-storage-sanity/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/klnap/payload-storage-sanity/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
-Manage and edit media in Payload CMS. Payload owns the documents, permissions, relationships and editorial workflow. Sanity stores the files and delivers them through its CDN. The plugin adds a media gallery, image and video processing, asset cleanup and frontend components. You can use it without Sanity Studio.
+Manage and edit media in Payload CMS with Sanity storage and CDN delivery. Payload owns the media documents, permissions, relationships and editorial workflows. The plugin adds a gallery, image and video editors, automatic processing, asset cleanup and frontend components. Sanity Studio is optional.
 
 **Contents**<br>
 [Features](#features) · [Installation](#installation) · [Quick start](#quick-start) · [Media management](#media-management) · [Image editing](#image-editing) · [Video editing](#video-editing)<br>
@@ -44,10 +44,11 @@ export const storage = sanityStorage({
   dataset: process.env.SANITY_DATASET!,
   token: process.env.SANITY_API_TOKEN!,
   collections: { media: true },
+  deleteSanityAssets: false,
 })
 ```
 
-This setup uses browser processing, internal uploads and automatic remote cleanup. **Cleanup requires PostgreSQL and a dataset managed by coordinated writers.** Set `deleteSanityAssets: false` for another database adapter, shared assets or uncertain ownership.
+This example uses browser processing and internal uploads. It turns off automatic cleanup so you can start without PostgreSQL. Replacing or deleting a Payload file leaves the original asset in Sanity. The plugin defaults to `deleteSanityAssets: true`, which requires PostgreSQL and coordinated control of the dataset.
 
 The plugin registers its Admin stylesheet automatically. Generate the Admin import map and Payload types, then create and review your [database migration](https://payloadcms.com/docs/database/migrations).
 
@@ -83,7 +84,7 @@ The plugin adds `alt` unless the collection already defines it. With Payload loc
 
 ### References
 
-The **References** tab lists **Collection / Global**, **Document**, **Field** and **Status**. Follow a document name to its collection record or global. Search by title, label, field path or ID, and sort by any visible column. Status badges distinguish published, draft and historical references.
+The **References** tab lists **Collection / Global**, **Document**, **Field** and **Status**. The first column pairs a Collection or Global badge with its label. Follow a document name to the record or global. Field labels replace raw paths when available. Search by title, label, field path or ID, and sort by any visible column. Status badges distinguish published, draft and historical references.
 
 Editors see only records they can read. [Deletion protection](#asset-lifecycle-and-synchronization) checks all supported references, including those hidden from the current user.
 
@@ -284,7 +285,7 @@ The `admin` switches `gallery`, `titleInput` and `uploadBusyShield` default to `
 
 `admin.previewSize` controls upload field previews. Choose `'small'` (150 × 150, default), `'medium'` (320 × 320), `'large'` (1600 × 1000 with a tall cover) or positive integer `{ width, height }` in pixels. An individual upload field can set `custom.sanityStorage.previewSize`.
 
-`admin.usage` defaults to `true`. With an authorized Sanity token, `GET /api/sanity-storage/usage` reports usage for the **whole project**. For a custom list action, render `SanityUsageAction` from `@klnap/payload-storage-sanity/admin` with the project ID, access callback and Payload list context. Set `usage: false` to disable the endpoint.
+`admin.usage` defaults to `true`. With an authorized Sanity token, `GET /api/sanity-storage/usage` reports usage for the **whole project**. The plugin adds no usage widget to the dashboard or media toolbar. For a custom list action, render `SanityUsageAction` from `@klnap/payload-storage-sanity/admin` with the project ID, access callback and Payload list context. Set `usage: false` to disable the endpoint.
 
 By default, the user must be signed in, have Admin access and have unconditional read access to at least one managed collection. A row filter is insufficient. Supply `usage.access({ req })` returning a boolean or promise to replace that rule. No plan or quotas are assumed. Specify `plan` (`'free'` or `'growth'`) or override `quotas.assets` and `quotas.bandwidth` with `{ bytes, behavior? }`. Behavior can be `'hard-limit'` or `'billable-overage'`.
 
@@ -430,8 +431,10 @@ If Sanity may have received a deletion but the outcome is unknown, the plugin bl
 | Node.js | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` |
 | `payload`, `@payloadcms/ui`, `@payloadcms/plugin-cloud-storage` | `>=3.94.1 <4`, all at the same exact version |
 | `react` and `react-dom` | `^19.3.1` |
-| Next.js | `>=16.4.5 <17`, optional peer for Next.js integrations |
+| Next.js | `>=16.4.5 <17`, optional direct peer |
 | Sharp | `^0.35.5`, optional peer for server images |
+
+Although this package marks Next.js as optional, both `@payloadcms/ui` and `next-video` require it as a peer. Use the supported Next.js range above in the host application. The framework-independent `/consumers` entrypoint runs without importing Next.js.
 
 Align the database adapter and other Payload packages with the host version. If npm selects a newer cloud storage plugin for an older pinned Payload host within the supported range, add this override to the application’s root `package.json` and reinstall.
 
