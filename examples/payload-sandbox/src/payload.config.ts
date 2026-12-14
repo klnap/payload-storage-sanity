@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { sanityStorage } from '@klnap/payload-storage-sanity'
+import { sanityStorage } from '@klnap/payload-storage-sanity/server'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
@@ -59,7 +59,7 @@ export default buildConfig({
           ],
         },
       },
-      // Exercise the default media policy with either upload transport.
+      processing: process.env.PAYLOAD_SANITY_PROCESSING === 'server' ? 'server' : 'browser',
       optimization: {},
       admin: { videoPlayer: 'next-video', previewSize: 'medium' },
       uploadMaxSize: { default: 100 * 1024 * 1024 },

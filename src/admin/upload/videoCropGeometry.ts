@@ -1,5 +1,5 @@
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
-import { MediaError } from '../mediaError'
+import { MediaError } from '@/core/processing/error'
 export type VideoCropRect = { left: number; top: number; width: number; height: number }
 const MAX_VIDEO_PROCESS_PIXELS = 9_000_000
 
@@ -16,6 +16,29 @@ export function resolveVideoEditorCrop(
   const height = Math.min(Math.round(crop.height * scaleY), sourceHeight - top)
   if (left === 0 && top === 0 && width === sourceWidth && height === sourceHeight) return undefined
   return { left, top, width, height }
+}
+
+export function posterPreviewLayout(
+  crop: VideoCropRect | undefined,
+  video: Pick<VideoCropRect, 'width' | 'height'>
+) {
+  const { left, top, width, height } = crop ?? { left: 0, top: 0, ...video }
+  return {
+    ratio: width / height,
+    width: (video.width / width) * 100,
+    height: (video.height / height) * 100,
+    left: (-left / width) * 100,
+    top: (-top / height) * 100,
+  }
+}
+
+export function videoCropInsets(rect: VideoCropRect, width: number, height: number) {
+  return [
+    (rect.top / height) * 100,
+    ((width - rect.left - rect.width) / width) * 100,
+    ((height - rect.top - rect.height) / height) * 100,
+    (rect.left / width) * 100,
+  ]
 }
 
 export function normalizeVideoCrop(

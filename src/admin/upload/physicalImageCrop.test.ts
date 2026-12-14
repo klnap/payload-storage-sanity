@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import { prepareImageFile } from './imageOptimization'
 import {
-  createPhysicallyCroppedImage,
   hasPhysicalImageCrop,
   remapFocalPointToCrop,
+  renderRasterImage,
   resolvePhysicalImageCrop,
 } from './physicalImageCrop'
 
@@ -11,26 +12,23 @@ describe('physical image crop geometry', () => {
     const controller = new AbortController()
     controller.abort()
     await expect(
-      createPhysicallyCroppedImage(
-        new Blob(),
-        'source.png',
-        {
-          unit: '%',
-          x: 0,
-          y: 0,
-          width: 50,
-          height: 50,
-        },
-        controller.signal
-      )
+      prepareImageFile({
+        source: new File([], 'source.png', { type: 'image/png' }),
+        crop: { unit: '%', x: 0, y: 0, width: 50, height: 50 },
+        maxLongEdge: Infinity,
+        maxOutputBytes: Infinity,
+        signal: controller.signal,
+      })
     ).rejects.toMatchObject({ name: 'AbortError' })
   })
 
   test('discards and closes a decoded image when cancellation arrives during decoding', async () => {
-    const header = new Uint8Array(24)
+    const header = new Uint8Array(36)
     header.set([0x89, 0x50, 0x4e, 0x47], 0)
     new DataView(header.buffer).setUint32(16, 2)
     new DataView(header.buffer).setUint32(20, 2)
+    new DataView(header.buffer).setUint32(8, 4)
+    header.set([0x49, 0x45, 0x4e, 0x44], 28) // IEND, with zero length
     const original = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap')
     let resolveBitmap: ((bitmap: ImageBitmap) => void) | undefined
     let markDecodeStarted: (() => void) | undefined
@@ -49,11 +47,16 @@ describe('physical image crop geometry', () => {
     })
     const controller = new AbortController()
     try {
-      const result = createPhysicallyCroppedImage(
+      const result = renderRasterImage(
         new Blob([header], { type: 'image/png' }),
         'source.png',
-        { unit: '%', x: 0, y: 0, width: 50, height: 50 },
-        controller.signal
+        'image/png',
+        {
+          crop: { unit: '%', x: 0, y: 0, width: 50, height: 50 },
+          signal: controller.signal,
+          maxPixels: 50_000_000,
+          quality: 1,
+        }
       )
       await decodeStarted
       controller.abort()
@@ -76,14 +79,14 @@ describe('physical image crop geometry', () => {
     const png = new Uint8Array(24)
     png.set([0x89, 0x50, 0x4e, 0x47], 0)
     await expect(
-      createPhysicallyCroppedImage(new Blob([png], { type: 'image/jpeg' }), 'source.jpg', {
-        unit: '%',
-        x: 0,
-        y: 0,
-        width: 50,
-        height: 50,
+      prepareImageFile({
+        source: new File([png], 'source.jpg', { type: 'image/jpeg' }),
+        crop: { unit: '%', x: 0, y: 0, width: 50, height: 50 },
+        maxLongEdge: Infinity,
+        maxOutputBytes: Infinity,
+        signal: new AbortController().signal,
       })
-    ).rejects.toThrow('does not match its declared MIME type')
+    ).rejects.toThrow('does not match the selected file type')
   })
 
   test('rejects decoded pixel bombs from image headers before decoding', async () => {
@@ -93,14 +96,14 @@ describe('physical image crop geometry', () => {
     view.setUint32(16, 100_000)
     view.setUint32(20, 100_000)
     await expect(
-      createPhysicallyCroppedImage(new Blob([png], { type: 'image/png' }), 'large.png', {
-        unit: '%',
-        x: 0,
-        y: 0,
-        width: 50,
-        height: 50,
+      prepareImageFile({
+        source: new File([png], 'large.png', { type: 'image/png' }),
+        crop: { unit: '%', x: 0, y: 0, width: 50, height: 50 },
+        maxLongEdge: Infinity,
+        maxOutputBytes: Infinity,
+        signal: new AbortController().signal,
       })
-    ).rejects.toThrow('too large to crop safely')
+    ).rejects.toThrow('64 megapixels')
   })
 
   test('resolves percent crops against decoded, orientation-adjusted dimensions', () => {

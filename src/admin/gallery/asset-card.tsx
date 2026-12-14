@@ -1,10 +1,12 @@
-import { CheckboxInput, Link, Tooltip } from '@payloadcms/ui'
+import { CheckboxInput, Link } from '@payloadcms/ui'
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { FileTypeIcon } from '../file-type/FileTypeIcon'
+import { AssetPreview } from '../upload/preview/AssetPreview'
 import { useMediaTranslation } from '../useMediaTranslation'
 import type { presentMedia } from './asset'
-import { justifiedRatio, maxTileWidth, type TileSize, targetHeight, tileRatio } from './justified'
+import { hasLetterbox } from '../upload/preview/ambientBackdrop'
+import { layoutRatio, maxTileWidth, type TileSize, targetHeight, tileRatio } from './justified'
 
 type Media = ReturnType<typeof presentMedia>
 export type GalleryLayout = 'justified' | 'grid'
@@ -23,6 +25,7 @@ function FileFooter({ className, label }: { className: string; label: string }) 
 }
 
 function Preview({
+  backdrop,
   extension,
   family,
   kind,
@@ -30,6 +33,7 @@ function Preview({
   src,
   onRatio,
 }: Pick<Media, 'family' | 'kind' | 'lqip'> & {
+  backdrop?: string
   extension?: string
   src?: string
   onRatio?: (source: string, ratio: number) => void
@@ -39,21 +43,18 @@ function Preview({
   const [loaded, setLoaded] = useState(false)
   const available = src && !failed
   return (
-    <span
-      aria-hidden='true'
-      className={`pss-gallery-card__preview${available ? '' : ' pss-gallery-card__preview--unavailable'}`}
-    >
+    <AssetPreview.ThumbnailSurface backdrop={backdrop} className='pss-gallery-card__surface'>
       {available ? (
         <>
           {lqip && !loaded && (
-            <img
+            <AssetPreview.Image
               alt=''
               className='pss-gallery-card__image pss-gallery-card__image--placeholder'
               decoding='async'
               src={lqip}
             />
           )}
-          <img
+          <AssetPreview.Image
             alt=''
             className='pss-gallery-card__image'
             decoding='async'
@@ -73,7 +74,7 @@ function Preview({
       ) : (
         <FileArtwork extension={extension} family={family} />
       )}
-    </span>
+    </AssetPreview.ThumbnailSurface>
   )
 }
 
@@ -104,8 +105,6 @@ export function MediaCard({
 }: Props) {
   const mt = useMediaTranslation()
   const checkboxLabelId = useId()
-  const [pointerOver, setPointerOver] = useState(false)
-  const [actionFocused, setActionFocused] = useState(false)
   const [failedPreviewUrl, setFailedPreviewUrl] = useState<string>()
   const previewFailed = Boolean(media.videoUrl && failedPreviewUrl === media.videoUrl)
   const previewVideo = useRef<HTMLVideoElement>(null)
@@ -125,9 +124,9 @@ export function MediaCard({
     if (!previewing) clearPreview()
     return clearPreview
   }, [clearPreview, previewing])
-  const isVideo = media.kind === 'video'
-  const ratio =
-    layout === 'justified' && !isVideo ? justifiedRatio(media.ratio) : tileRatio(media.ratio)
+  const ratio = layout === 'justified' ? layoutRatio(media.ratio) : tileRatio(media.ratio)
+  // Grid tiles are 4:3; justified tiles only letterbox once the ratio is clamped.
+  const showBackdrop = hasLetterbox(media.ratio, layout === 'justified' ? ratio : 4 / 3)
   // Files are identified without hover, so their filename is always visible.
   const name = media.format ? `${media.label}, ${media.format}` : media.label
   const stopPreview = () => {
@@ -137,6 +136,7 @@ export function MediaCard({
   const content = (
     <>
       <Preview
+        backdrop={showBackdrop ? media.backdrop : undefined}
         extension={media.extension}
         family={media.family}
         key={media.kind === 'video' ? media.poster : media.thumbnail}
@@ -146,7 +146,7 @@ export function MediaCard({
         src={media.kind === 'video' ? media.poster : media.thumbnail}
       />
       {media.kind === 'video' && previewing && !previewFailed && media.videoUrl ? (
-        <video
+        <AssetPreview.NativeVideo
           aria-hidden='true'
           className='pss-gallery-card__video-preview'
           key={media.videoUrl}
@@ -213,11 +213,9 @@ export function MediaCard({
     <li
       className={`pss-gallery-card${layout === 'grid' ? ' pss-gallery-card--grid' : ''}${selection?.checked ? ' pss-gallery-card--selected' : ''}${layout === 'justified' && !size ? ' pss-gallery-card--unsized' : ''}`}
       onPointerEnter={(event) => {
-        if (event.pointerType !== 'touch') setPointerOver(true)
         if (event.pointerType !== 'touch') onPreviewEnter?.()
       }}
       onPointerLeave={() => {
-        setPointerOver(false)
         stopPreview()
       }}
       style={
@@ -235,8 +233,6 @@ export function MediaCard({
           className='pss-gallery-card__action'
           href={href}
           prefetch={false}
-          onBlur={() => setActionFocused(false)}
-          onFocus={() => setActionFocused(true)}
         >
           {content}
         </Link>
@@ -244,9 +240,7 @@ export function MediaCard({
         <button
           aria-label={mt(K.galleryChooseAsset, { name })}
           className='pss-gallery-card__action'
-          onBlur={() => setActionFocused(false)}
           onClick={onActivate}
-          onFocus={() => setActionFocused(true)}
           type='button'
         >
           {content}
@@ -254,14 +248,6 @@ export function MediaCard({
       ) : (
         <span className='pss-gallery-card__action'>{content}</span>
       )}
-      <Tooltip
-        className='pss-gallery-card__tooltip'
-        delay={400}
-        show={pointerOver || actionFocused}
-        staticPositioning
-      >
-        {media.label}
-      </Tooltip>
       {selection && (
         <CheckboxInput
           checked={selection.checked}

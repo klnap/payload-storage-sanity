@@ -251,33 +251,18 @@
 
     height: clamp(160px, calc(var(--pss-upload-cover-height) * 0.8), 45svh);
     padding-block-end: var(--pss-upload-cover-spacing);
-
-    > .pss-asset-preview__toolbar {
-      height: var(--pss-upload-cover-spacing);
-    }
   }
 }
 
 .pss-upload-field-preview__slot--tile {
   block-size: var(--pss-upload-tile-height, auto);
   min-block-size: var(--pss-upload-tile-min);
-  background: var(--theme-elevation-100);
 }
 
 .pss-upload-field-preview__thumbnail {
-  --pss-upload-preview-padding: 0px;
-
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
-  overflow: hidden;
-  padding: var(--pss-upload-preview-padding);
   border-radius: var(--style-radius-s);
-  background: var(--theme-elevation-100);
 
-  > .thumbnail {
+  > :is(.thumbnail, .pss-upload-field-preview__video-content > .thumbnail) {
     display: grid;
     inline-size: 100%;
     block-size: 100%;
@@ -286,9 +271,9 @@
   }
 
   img {
-    inline-size: 100%;
-    block-size: 100%;
-    object-fit: contain;
+    display: block;
+    max-inline-size: 100%;
+    max-block-size: 100%;
   }
 
   .thumbnail > svg {
@@ -299,19 +284,23 @@
   }
 }
 
-.pss-upload-field-preview__thumbnail--visual {
-  --pss-upload-preview-padding: min(calc(var(--base) / 2), 8%);
-}
-
 .pss-upload-field-preview__video {
   position: absolute;
-  inset: var(--pss-upload-preview-padding);
-  inline-size: calc(100% - 2 * var(--pss-upload-preview-padding));
-  block-size: calc(100% - 2 * var(--pss-upload-preview-padding));
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
   background: var(--theme-elevation-100);
   object-fit: contain;
   opacity: 0;
   pointer-events: none;
+}
+
+.pss-upload-field-preview__video-content {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
 }
 
 .pss-upload-field-preview__video[data-playing="true"] {
@@ -320,31 +309,33 @@
 
 .pss-upload-field-preview__slot--cover {
   .pss-upload-field-preview__thumbnail {
-    --pss-upload-preview-padding: 0px;
-
     inset: var(--base);
-    background: transparent;
-  }
-
-  .pss-upload-field-preview__video {
-    background: var(--theme-elevation-50);
   }
 }
 
 .pss-upload-field-preview__slot--tile .pss-upload-field-preview__thumbnail {
-  --pss-upload-preview-padding: 0px;
-
   border-radius: 0;
-  background: transparent;
 
   :is(img, .pss-upload-field-preview__video) {
+    inline-size: 100%;
+    block-size: 100%;
     object-fit: cover;
   }
 }
 
+/* Tiles are cover-fitted, so nothing is letterboxed and the backdrop is never fetched. */
+.pss-upload-field-preview__slot--tile .pss-ambient-backdrop {
+  display: none;
+}
+
+.pss-upload-field-preview__slot--tiny-media .pss-upload-field-preview__thumbnail img {
+  inline-size: auto;
+  block-size: auto;
+}
+
 .pss-upload-field-preview__slot--tiny-media
   .pss-upload-field-preview__thumbnail
-  :is(img, .pss-upload-field-preview__video) {
+  .pss-upload-field-preview__video {
   object-fit: scale-down;
   object-position: center;
 }

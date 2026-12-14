@@ -15,7 +15,12 @@ export const sanityUploadSessionCollection: CollectionConfig = {
   },
   fields: [
     { name: 'id', type: 'text', required: true },
-    { name: 'kind', type: 'select', options: ['claim', 'finalization'], required: true },
+    {
+      name: 'kind',
+      type: 'select',
+      options: ['claim', 'finalization', 'processing'],
+      required: true,
+    },
     { name: 'nonce', type: 'text', required: true, index: true },
     { name: 'subject', type: 'text', required: true },
     { name: 'collection', type: 'text', required: true },
@@ -33,7 +38,9 @@ export const sanityUploadSessionCollection: CollectionConfig = {
     { name: 'maxSize', type: 'number', required: true },
     { name: 'issuedAt', type: 'number', required: true },
     { name: 'expiresAt', type: 'number', required: true },
-    { name: 'assetId', type: 'text' },
+    { name: 'assetId', type: 'text', index: true },
+    { name: 'processingSourceAssetId', type: 'text', index: true },
+    { name: 'processingPosterAssetId', type: 'text', index: true },
     { name: 'result', type: 'json' },
   ],
 }

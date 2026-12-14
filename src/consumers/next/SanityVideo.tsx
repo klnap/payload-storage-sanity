@@ -1,13 +1,13 @@
 'use client'
 
+import type { StaticImageData } from 'next/image'
 import type BackgroundPlayer from 'next-video/background-player'
 import type Player from 'next-video/player'
-import type { StaticImageData } from 'next/image'
-import { Children, lazy, type ComponentProps, isValidElement, type ReactNode } from 'react'
+import { Children, type ComponentProps, isValidElement, lazy, type ReactNode } from 'react'
 import type { Asset } from '@/consumers/assets'
 import { focalObjectPosition } from '@/consumers/image/focalObjectPosition'
-import { mediaTypeFromMimeType } from '@/core/asset-kind'
 import { buildSanityVideoPosterUrl, buildSanityVideoUrl } from '@/consumers/video'
+import { mediaTypeFromMimeType } from '@/core/asset-kind'
 import { SanityImage, type SanityImageProps } from './SanityImage/SanityImage'
 import { SanityVideoPlayer } from './SanityVideoPlayer'
 

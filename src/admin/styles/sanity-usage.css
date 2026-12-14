@@ -136,3 +136,9 @@
   gap: calc(var(--base) * 0.35);
   margin-inline-start: auto;
 }
+
+.pss-sanity-usage__loading {
+  display: grid;
+  min-height: calc(100dvh - var(--base) * 7);
+  place-items: center;
+}

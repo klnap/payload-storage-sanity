@@ -1,3 +1,4 @@
+export { fetchSanityOriginalImage } from './availability/fetchSanityOriginalImage'
 export { fetchSanityUpstreamAsset } from './availability/fetchSanityUpstream'
 export {
   isSanityCompatibleHost,

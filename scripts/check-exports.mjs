@@ -7,6 +7,7 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 
 const subpaths = [
   '.',
+  './server',
   './admin',
   './client',
   './folders',

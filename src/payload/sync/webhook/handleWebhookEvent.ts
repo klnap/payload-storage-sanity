@@ -1,21 +1,21 @@
 import type { SanityClient } from '@sanity/client'
 import type { Payload } from 'payload'
 import { isPayloadDocumentId, type PayloadDocumentId } from '@/core/contracts'
+import type { PayloadMediaDraft } from '@/payload/document/payloadAsset'
+import { getSanityAssetFromMedia } from '@/sanity/assets'
+import { mergeMediaSync } from '../../../assets/sync/assetSync'
+import { findAllMediaBySanityAssetId } from '../../usage/scan/findAllAssetBySanityAssetId'
+import { fetchSanityAssetSafe, mediaPatchFromSanityAsset } from '../fetch/fetchAsset'
+import { createSanityAssetFetchCache } from '../fetch/sanityAssetCache'
+import { markMediaBySanityAssetId } from '../markAsset'
+import { writeSyncForAsset } from '../writeSyncForAsset'
+import { deleteSanityAssetRowsAtomically } from './deleteAssetAtomically'
+import type { SanityWebhookPayload } from './parseWebhookPayload'
 import {
   collectWebhookAssetIds,
   isSanityAssetId,
   webhookMatchesProject,
 } from './parseWebhookPayload'
-import { createSanityAssetFetchCache } from '../fetch/sanityAssetCache'
-import { fetchSanityAssetSafe, mediaPatchFromSanityAsset } from '../fetch/fetchAsset'
-import { markMediaBySanityAssetId } from '../markAsset'
-import { mergeMediaSync } from '../../../assets/sync/assetSync'
-import type { SanityWebhookPayload } from './parseWebhookPayload'
-import type { PayloadMediaDraft } from '@/payload/document/payloadAsset'
-import { getSanityAssetFromMedia } from '@/sanity/assets'
-import { findAllMediaBySanityAssetId } from '../../usage/scan/findAllAssetBySanityAssetId'
-import { writeSyncForAsset } from '../writeSyncForAsset'
-import { deleteSanityAssetRowsAtomically } from './deleteAssetAtomically'
 
 export type HandleSanityWebhookArgs = {
   payload: Payload

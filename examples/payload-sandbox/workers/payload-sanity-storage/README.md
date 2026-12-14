@@ -1,7 +1,36 @@
-# Payload Sanity upload Worker
+# Cloudflare upload Worker
 
-Optional Cloudflare Worker transport example. It uses the package upload protocol; Payload authorizes uploads and finalizes media records. The Worker does not replace Payload access control.
+Optional local example of the package's external upload transport.
 
-Install workspace dependencies with `bun install`. Configure a private Sanity write token and a separate shared `SANITY_UPLOAD_SECRET` for Payload and Wrangler. Run `bun run dev` with Wrangler locally and set `SANITY_UPLOAD_WORKER_URL=http://127.0.0.1:8787` in the Payload environment. Never expose either secret to browser bundles.
+Payload authorizes uploads and finalizes media records. The Worker transfers the authorized bytes to Sanity.
 
-A hosted deployment requires a disposable Cloudflare account and explicit authorization. Local workerd behavior does not prove hosted Worker behavior. See the package's upload transport implementation and Cloudflare's current limits before selecting this transport.
+Install workspace dependencies from the package root:
+
+```bash
+bun install
+```
+
+Configure the Worker's private Sanity write token and upload signing secret.
+
+Use the same `SANITY_UPLOAD_SECRET` in Payload and the Worker. Payload and the Worker may use separate Sanity API tokens.
+
+Run from this Worker directory:
+
+```bash
+bun run dev
+```
+
+Configure the Payload sandbox:
+
+```dotenv
+SANITY_UPLOAD_WORKER_URL=http://127.0.0.1:8787
+SANITY_UPLOAD_SECRET=your-private-shared-secret
+```
+
+Keep local HTTP restricted to the supported loopback development configuration.
+
+Never expose Sanity write tokens or the signing secret to browser bundles.
+
+Local Wrangler/workerd execution does not establish hosted Cloudflare behavior.
+
+See the [package README](../../../../README.md#upload-transports) for the current transport configuration, CLI, protocol, and deployment contract.

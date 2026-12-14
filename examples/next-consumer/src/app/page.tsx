@@ -1,7 +1,13 @@
-import { SanityImage, SanityVideo } from '@klnap/payload-storage-sanity/consumers/next'
+import {
+  SanityImage,
+  SanityImageOrVideo,
+  SanityVideo,
+} from '@klnap/payload-storage-sanity/consumers/next'
 import { readPlaygroundMedia } from './media'
 
 type PlaygroundDocument = {
+  imageForRenderer?: unknown
+  videoForRenderer?: unknown
   image?: unknown
   video?: unknown
 }
@@ -21,10 +27,17 @@ async function getPlayground(): Promise<PlaygroundDocument> {
 
   const value: unknown = await response.json()
   if (!isRecord(value)) throw new Error('Payload returned an invalid playground document')
-  return { image: value.image, video: value.video }
+  return {
+    imageForRenderer: value.imageForRenderer,
+    videoForRenderer: value.videoForRenderer,
+    image: value.image,
+    video: value.video,
+  }
 }
 
 export default async function HomePage() {
+  const processingLabel =
+    process.env.PAYLOAD_SANITY_PROCESSING === 'server' ? 'Server processing' : 'Browser processing'
   let playground: PlaygroundDocument | null = null
   let unavailable = false
 
@@ -39,7 +52,7 @@ export default async function HomePage() {
   return (
     <main className='page'>
       <header className='intro'>
-        <h1>Frontend Playground</h1>
+        <h1>{processingLabel}</h1>
         <a
           href={
             new URL(
@@ -88,7 +101,7 @@ export default async function HomePage() {
             <div className='hero-frame image-background'>
               {image ? (
                 <>
-                  <SanityImage asset={image} fill sizes='(max-width: 760px) 100vw, 1100px' />
+                  <SanityImageOrVideo asset={image} fill sizes='(max-width: 760px) 100vw, 1100px' />
                   <p className='image-background-caption'>Text over a background image</p>
                 </>
               ) : (
@@ -103,17 +116,21 @@ export default async function HomePage() {
             </div>
             <div className='hero-frame video-background'>
               {video ? (
-                <SanityVideo
+                <SanityImageOrVideo
                   asset={video}
-                  aria-label='Background video preview'
-                  autoPlay
-                  className='background-player'
-                  loop
-                  mode='background'
-                  muted
-                  objectFit='cover'
-                  playsInline
-                  preload='metadata'
+                  fill
+                  sizes='(max-width: 760px) 100vw, 1100px'
+                  video={{
+                    'aria-label': 'Background video preview',
+                    autoPlay: true,
+                    className: 'background-player',
+                    loop: true,
+                    mode: 'background',
+                    muted: true,
+                    objectFit: 'cover',
+                    playsInline: true,
+                    preload: 'metadata',
+                  }}
                 />
               ) : (
                 <div className='missing-media'>Select a video in Payload</div>

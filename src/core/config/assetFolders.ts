@@ -1,5 +1,5 @@
-import type { MediaType } from './uploadClassification'
 import { parseSanityAssetFolderPath } from './sanityFolderPath'
+import type { MediaType } from './uploadClassification'
 
 export type SanityMediaFolderKey = MediaType | 'poster'
 export type SanityMediaFolders = Partial<Record<SanityMediaFolderKey, string | false>>

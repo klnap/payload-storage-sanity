@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { justify, justifyRows } from './justified'
+import { justify, justifyRows, layoutRatio } from './justified'
 
 test('fills complete rows with 4px gaps and leaves the final row at its natural size', () => {
   expect(justify([1, 1, 1, 0.5], 549.9)).toEqual([
@@ -27,8 +27,12 @@ test('returns explicit justified row groups without changing tile order', () => 
   expect(rows.flat()).toEqual(justify([1, 1, 1, 0.5], 549.9))
 })
 
-test('keeps the aspect ratio provided for a video wider than the image tile limit', () => {
-  expect(justify([4], 800)).toEqual([{ width: 520, height: 130, marginInlineEnd: 280 }])
+test('bounds layout ratios to 1:2..2:1 for every media kind', () => {
+  expect(layoutRatio(0.1)).toBe(0.5)
+  expect(layoutRatio(8)).toBe(2)
+  expect(layoutRatio(1.5)).toBe(1.5)
+  expect(justify([8], 800)).toEqual(justify([2], 800))
+  expect(justify([0.125], 800)).toEqual(justify([0.5], 800))
 })
 
 test('handles invalid metadata, extreme images, and containers narrower than the gap', () => {
@@ -54,4 +58,20 @@ test('handles invalid metadata, extreme images, and containers narrower than the
   }
 
   expect(justify(ratios, 0)).toEqual([])
+})
+
+test('keeps mixed ratios in order across rows and leaves the final row at natural size', () => {
+  const ratios = [8, 0.125, 1.5, 1, 2, 0.5, 1, 1.3, 0.8]
+  for (const width of [320, 700, 1200]) {
+    const rows = justifyRows(ratios, width)
+    expect(rows.flat()).toHaveLength(ratios.length)
+    for (const row of rows) {
+      expect(new Set(row.map((tile) => tile.height)).size).toBe(1)
+      const used = row.reduce((sum, tile) => sum + tile.width, 0) + 4 * (row.length - 1)
+      expect(used).toBeLessThanOrEqual(width)
+    }
+    const last = rows.at(-1)?.at(-1)
+    expect(last?.height).toBeLessThanOrEqual(240)
+    expect(last?.marginInlineEnd).toBeUndefined()
+  }
 })

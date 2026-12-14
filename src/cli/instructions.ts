@@ -43,7 +43,7 @@ export function workerReadme(name: string): string {
     `The Worker accepts uploads at \`${SANITY_STORAGE_PATHS.workerUpload}\`.`,
     'Payload also needs its own reachable `serverURL` so the Worker can claim each upload.',
     'Use a distinct secrets file per environment, such as `.env.deploy.staging` with `bun run deploy:staging`.',
-    'See the [storage and upload transport guide](https://github.com/klnap/payload-storage-sanity/blob/main/docs/operations.md)',
+    'See the [package README](https://github.com/klnap/payload-storage-sanity#upload-transports)',
     'for updates, rotation, and troubleshooting.',
     '',
   ].join('\n')

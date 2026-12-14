@@ -4,7 +4,9 @@ import { SANITY_STORAGE_I18N_KEYS as K, type SanityStorageI18nKey } from '@/core
 import { englishMediaText } from '@/core/i18n/translate'
 import { isSanityCompatibleHost } from '@/sanity/cdn'
 import { DEFAULT_VIDEO_RATIO, resolveVideoDimensions } from '../videoDimensions'
-import { getSanityLqip } from './lqip'
+import { safeMediaUrl } from '../mediaUrl'
+import { resolveAmbientBackdrop } from '../upload/preview/ambientBackdrop'
+import { getSanityHasAlpha, getSanityLqip } from './lqip'
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\.[\w-]+)?$/i
 export type MediaFamily =
@@ -117,25 +119,12 @@ function altText(value: unknown, locale: string | undefined) {
   return ''
 }
 
-function mediaURL(value: unknown) {
-  const url = text(value)
-  if (!url || /[\p{Cc}\\]/u.test(url)) return undefined
-  if (url.startsWith('/') && !url.startsWith('//')) return url
-  if (!/^https?:\/\//i.test(url)) return undefined
-  try {
-    const parsed = new URL(url)
-    return !parsed.username && !parsed.password ? url : undefined
-  } catch {
-    return undefined
-  }
-}
-
 function lqipURL(doc: Record<string, unknown>, imageURL?: string) {
   const value = text(doc.lqip) || getSanityLqip(doc)
 
   if (/^data:image\/(?:avif|gif|jpeg|png|webp);base64,[a-z0-9+/]+=*$/i.test(value)) return value
 
-  const thumbnail = mediaURL(imageURL)
+  const thumbnail = safeMediaUrl(imageURL)
   if (!thumbnail) return undefined
 
   try {
@@ -211,8 +200,8 @@ export function presentMedia(
   const filename = text(doc.filename)
   const originalName = sanityOriginalFilename(doc)
   const alt = altText(doc.alt, locale)
-  const thumbnail = mediaURL(doc.thumbnailURL)
-  const original = mediaURL(doc.url)
+  const thumbnail = safeMediaUrl(doc.thumbnailURL)
+  const original = safeMediaUrl(doc.url)
   const mime = text(doc.mimeType).toLowerCase()
   const candidate = `${filename} ${original?.split(/[?#]/, 1)[0] ?? ''}`
   const fallbackName = filename || originalName || urlFilename(original) || urlFilename(thumbnail)
@@ -261,10 +250,22 @@ export function presentMedia(
       : undefined
   const posterUrl =
     posterAsset && typeof posterAsset === 'object'
-      ? safeImageUrl(mediaURL(Reflect.get(posterAsset, 'url')), cdnBaseUrl)
+      ? safeImageUrl(safeMediaUrl(Reflect.get(posterAsset, 'url')), cdnBaseUrl)
       : undefined
   const posterTimestamp =
     poster && typeof poster === 'object' ? Reflect.get(poster, 'timestamp') : undefined
+
+  const backdrop =
+    kind === 'image' || kind === 'video'
+      ? resolveAmbientBackdrop({
+          kind,
+          lqip,
+          image: thumbnail ?? original,
+          poster: posterUrl,
+          mime,
+          hasAlpha: isSVG ? true : getSanityHasAlpha(doc),
+        })
+      : undefined
 
   return {
     kind,
@@ -285,6 +286,7 @@ export function presentMedia(
       ? { posterTimestamp }
       : {}),
     ...(lqip ? { lqip } : {}),
+    ...(backdrop ? { backdrop } : {}),
   }
 }
 

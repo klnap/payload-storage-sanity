@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto'
 
 import type { SanityClient } from '@sanity/client'
 import type { CollectionConfig, FileData, PayloadRequest, TypeWithID } from 'payload'
+import { resolvePublicUrl } from '@/assets/delivery'
+import type { SanityMediaDocument } from '@/assets/document'
+import type { WithMediaSync } from '@/assets/sync/assetSync'
+import { readMediaSync } from '@/assets/sync/assetSync'
 import type { SanityMediaFolderOption, SanityMediaFolders } from '@/core/config'
 import { resolveSanityMediaFolder } from '@/core/config'
 import { isPayloadDocumentId, type JsonObject } from '@/core/contracts'
-import { readMediaSync } from '@/assets/sync/assetSync'
-import type { WithMediaSync } from '@/assets/sync/assetSync'
-import { resolvePublicUrl } from '@/assets/delivery'
-import type { SanityMediaDocument } from '@/assets/document'
 import type { PayloadMediaDraft } from '@/payload/document/payloadAsset'
 import {
   SANITY_STORAGE_DEDUPE_CONTEXT_KEY,

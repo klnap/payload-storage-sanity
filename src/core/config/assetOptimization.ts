@@ -15,14 +15,18 @@ export type VideoOptimizationOptions = Partial<typeof videoDefaults & { bitrate:
 
 export type ResolvedVideoOptimization = false | (typeof videoDefaults & { bitrate?: number })
 
-const imageDefaults = { maxLongEdge: 4096 }
-export type ImageOptimizationOptions = Partial<typeof imageDefaults>
-export type ResolvedImageOptimization = false | typeof imageDefaults
+export const IMAGE_OPTIMIZATION_DEFAULTS = { maxLongEdge: 3840 }
+export type ImageOptimizationOptions = Partial<
+  typeof IMAGE_OPTIMIZATION_DEFAULTS & { quality: number }
+>
+export type ResolvedImageOptimization =
+  | false
+  | (typeof IMAGE_OPTIMIZATION_DEFAULTS & { quality?: number })
 
 export type AssetOptimizationOptions =
   | false
   | {
-      /** Override the image edge limit. Use false to keep original uploads. */
+      /** Override the image edge limit or JPEG and WebP encoding quality (1–100). Use false to keep original uploads. */
       image?: false | ImageOptimizationOptions
       /** Override individual video limits. Use false to keep original uploads. */
       video?: false | VideoOptimizationOptions
@@ -77,10 +81,16 @@ export function resolveAssetOptimization(options: unknown, useDefaults = true) {
 
 function resolveImageOptimization(image: unknown, useDefault: boolean): ResolvedImageOptimization {
   if (image === false || (image === undefined && !useDefault)) return false
-  const settings = image === undefined ? {} : object(image, '.image', ['maxLongEdge'])
+  const settings = image === undefined ? {} : object(image, '.image', ['maxLongEdge', 'quality'])
+  const quality =
+    settings.quality === undefined ? undefined : number(settings.quality, '.image.quality', 1)
+  if (quality !== undefined && quality > 100) invalid('.image.quality', 'an integer from 1 to 100')
   return {
+    ...(quality === undefined ? {} : { quality }),
     maxLongEdge: number(
-      settings.maxLongEdge === undefined ? imageDefaults.maxLongEdge : settings.maxLongEdge,
+      settings.maxLongEdge === undefined
+        ? IMAGE_OPTIMIZATION_DEFAULTS.maxLongEdge
+        : settings.maxLongEdge,
       '.image.maxLongEdge',
       1
     ),

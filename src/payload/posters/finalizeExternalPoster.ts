@@ -2,13 +2,13 @@ import type { SanityClient } from '@sanity/client'
 import type { PayloadRequest } from 'payload'
 import { hasPosterSignature, isOutsideVideoDuration } from '@/assets/poster'
 import { classifyMedia } from '@/core/config'
+import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
+import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
 import {
   authorizeUploadRequest,
   SANITY_POSTER_MAX_SIZE_BYTES,
 } from '@/payload/upload-transport/endpoints'
 import { readSanityAssetSignature } from '@/payload/upload-transport/readAssetSignature'
-import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
-import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
 import {
   SANITY_UPLOAD_FINALIZATION_SUFFIX,
   SANITY_UPLOAD_SESSION_COLLECTION,
@@ -81,7 +81,7 @@ async function validateImageAsset(
   ) {
     throw new Error('Sanity poster asset does not match its upload.')
   }
-  const signature = await readSanityAssetSignature(asset, cdnBaseUrl)
+  const signature = await readSanityAssetSignature(client, asset, cdnBaseUrl)
   const classification = classifyMedia({
     mimeType: expectedMimeType ?? asset.mimeType,
     filename: asset.originalFilename ?? 'poster',

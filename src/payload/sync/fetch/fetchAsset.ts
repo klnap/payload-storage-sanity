@@ -1,9 +1,9 @@
 import type { SanityClient } from '@sanity/client'
-import type { FetchSanityAssetResult } from './fetchAssetResult'
-import type { SanityAssetFetchCache } from './sanityAssetCache'
 import type { JsonValue } from '@/core/contracts'
 import { type SanityAsset, toPersistedSanityAssetDocument } from '@/sanity/assets'
 import { parseSanityAsset } from '@/sanity/client'
+import type { FetchSanityAssetResult } from './fetchAssetResult'
+import type { SanityAssetFetchCache } from './sanityAssetCache'
 
 type SanityHttpError = Error & {
   statusCode?: number

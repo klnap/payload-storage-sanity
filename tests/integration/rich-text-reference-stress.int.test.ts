@@ -16,6 +16,7 @@ import {
 } from 'payload'
 import { Client } from 'pg'
 import { sanityStorage } from '../../src/payload/plugin'
+import { dropDatabase } from '../helpers/dropDatabase'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
 process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = 'true'
@@ -178,8 +179,7 @@ describe.skipIf(!baseUrl)('rich-text reference storm (postgres, real plugin)', (
   afterAll(async () => {
     const admin = new Client({ connectionString: adminUrl.replace(/\/[^/]*$/, '/postgres') })
     await admin.connect()
-    for (const database of created)
-      await admin.query(`drop database if exists "${database}" with (force)`)
+    for (const database of created) await dropDatabase(admin, database)
     await admin.end()
   })
 

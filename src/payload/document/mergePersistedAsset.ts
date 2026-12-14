@@ -1,5 +1,5 @@
-import type { JsonObject } from '@/core/contracts'
 import type { SanityPersistedAssetGroup } from '@/assets/document'
+import type { JsonObject } from '@/core/contracts'
 import { getSanityAssetFromMedia } from '@/sanity/assets'
 
 const ASSET_PRESERVE_KEYS = [

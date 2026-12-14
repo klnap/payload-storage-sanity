@@ -13,20 +13,16 @@ import {
 } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ScaffoldError } from './errors.js'
-import { workerReadme } from './instructions.js'
-import { assertWorkerName, effectiveEnvironmentName, effectiveWorkerNames } from './naming.js'
-import { stripJsonc } from './wranglerConfig.js'
+import { templates } from './projectTemplates.js'
+import { assertNoNameConflict, ignoredDirectories } from './workerNameConflicts.js'
+import { assertWorkerName, effectiveWorkerNames } from './naming.js'
 
 export const DEFAULT_WORKER_NAME = 'payload-sanity-storage'
 export const DEFAULT_DIRECTORY = 'workers/payload-sanity-storage'
 export const MANIFEST_FILE = 'payload-sanity-storage.manifest.json'
-const GITIGNORE =
-  'node_modules/\n.wrangler/\n.dev.vars*\n!.dev.vars.example\n.env*\n!.env.example\n'
-const PACKAGE_NAME = '@klnap/payload-storage-sanity'
 const LOCK_STALE_MS = 10 * 60 * 1000
 const PAYLOAD_CONFIG = /^payload\.config\.(ts|js|mts|mjs|cts|cjs)$/
 const PERMISSION_CODES = new Set(['EACCES', 'EPERM', 'EROFS'])
-const ignoredDirectories = new Set(['.git', '.next', '.turbo', '.wrangler', 'node_modules'])
 
 type Manifest = {
   schemaVersion: 1
@@ -64,47 +60,6 @@ const packageVersion = async (): Promise<string> => {
   const pkg = JSON.parse(await readFile(packagePath, 'utf8')) as { version: string }
   return pkg.version
 }
-
-const templates = (name: string, version: string): Record<string, string> => ({
-  'src/index.ts': `export { default } from "${PACKAGE_NAME}/cloudflare";\n`,
-  'wrangler.jsonc': `${JSON.stringify(
-    {
-      $schema: './node_modules/wrangler/config-schema.json',
-      name,
-      main: 'src/index.ts',
-      compatibility_date: '2026-01-01',
-      workers_dev: true,
-      secrets: { required: ['SANITY_API_TOKEN', 'SANITY_UPLOAD_SECRET'] },
-      env: {
-        staging: { secrets: { required: ['SANITY_API_TOKEN', 'SANITY_UPLOAD_SECRET'] } },
-        production: { secrets: { required: ['SANITY_API_TOKEN', 'SANITY_UPLOAD_SECRET'] } },
-      },
-    },
-    null,
-    2
-  )}\n`,
-  'package.json': `${JSON.stringify(
-    {
-      name,
-      private: true,
-      type: 'module',
-      scripts: {
-        dev: 'wrangler dev --var ALLOW_LOCAL_HTTP:true',
-        deploy: 'payload-storage-sanity deploy cloudflare',
-        'deploy:staging': 'payload-storage-sanity deploy cloudflare --env staging',
-        'deploy:production': 'payload-storage-sanity deploy cloudflare --env production',
-      },
-      dependencies: { [PACKAGE_NAME]: version },
-      devDependencies: { wrangler: '4.168.0' },
-    },
-    null,
-    2
-  )}\n`,
-  '.dev.vars.example':
-    '# Local Worker secrets. Init creates a private .dev.vars with a generated signing secret.\nSANITY_API_TOKEN=\nSANITY_UPLOAD_SECRET=\n',
-  '.gitignore': GITIGNORE,
-  'README.md': workerReadme(name),
-})
 
 const lstatOrNull = async (path: string) => {
   try {
@@ -243,153 +198,6 @@ const manifestFor = async (path: string): Promise<Manifest | null> => {
   )
 }
 
-const wranglerNames = (value: unknown): string[] => {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('Wrangler config must be an object')
-  const config = value as { name?: unknown; env?: unknown }
-  if (typeof config.name !== 'string' || config.name.length === 0)
-    throw new Error('Wrangler config has no valid top-level name')
-  const names = [config.name]
-  if (config.env === undefined) return names
-  if (!config.env || typeof config.env !== 'object' || Array.isArray(config.env))
-    throw new Error('Wrangler env must be an object')
-  for (const [environment, raw] of Object.entries(config.env)) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
-      throw new Error(`Wrangler env.${environment} must be an object`)
-    const configuredName = (raw as { name?: unknown }).name
-    if (
-      configuredName !== undefined &&
-      (typeof configuredName !== 'string' || configuredName.length === 0)
-    )
-      throw new Error(`Wrangler env.${environment}.name must be a non-empty string`)
-    names.push(effectiveEnvironmentName(config.name, environment, configuredName))
-  }
-  return names
-}
-
-const tomlNames = (source: string): string[] => {
-  let base: string | undefined
-  const environments = new Map<string, string | undefined>()
-  let environment: string | undefined
-  let topLevel = true
-  for (const original of source.split(/\r?\n/)) {
-    let line = ''
-    let quote: string | undefined
-    let escaped = false
-    for (const char of original) {
-      if (quote) {
-        line += char
-        if (escaped) escaped = false
-        else if (char === '\\' && quote === '"') escaped = true
-        else if (char === quote) quote = undefined
-      } else if (char === '"' || char === "'") {
-        quote = char
-        line += char
-      } else if (char === '#') break
-      else line += char
-    }
-    if (quote) throw new Error('Unterminated TOML string')
-    const trimmed = line.trim()
-    if (!trimmed) continue
-    const section = /^\[env\.(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\]$/.exec(trimmed)
-    if (section) {
-      environment = section[1] ?? section[2] ?? section[3]
-      if (!environment) throw new Error('Empty Wrangler environment name')
-      topLevel = false
-      if (!environments.has(environment)) environments.set(environment, undefined)
-      continue
-    }
-    if (/^\[/.test(trimmed)) {
-      if (!/^\[{1,2}[A-Za-z0-9_.-]+\]{1,2}$/.test(trimmed))
-        throw new Error('Malformed TOML section')
-      environment = undefined
-      topLevel = false
-      continue
-    }
-    if (!trimmed.includes('=')) throw new Error('Malformed TOML assignment')
-    const assignment = /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/.exec(trimmed)
-    if (!assignment || assignment[2]!.length === 0) throw new Error('Malformed TOML assignment')
-    if (assignment[1] !== 'name') continue
-    if (!environment && !topLevel) continue
-    const raw = assignment[2]!
-    let name: string
-    if (raw.startsWith('"')) name = JSON.parse(raw) as string
-    else if (raw.startsWith("'") && raw.endsWith("'")) name = raw.slice(1, -1)
-    else throw new Error('Wrangler name must be a string')
-    if (!name) throw new Error('Wrangler name must not be empty')
-    if (environment) environments.set(environment, name)
-    else base = name
-  }
-  if (!base) throw new Error('Wrangler config has no valid top-level name')
-  return [
-    base,
-    ...[...environments].map(([key, name]) => effectiveEnvironmentName(base!, key, name)),
-  ]
-}
-
-const assertNoNameConflict = async (
-  root: string,
-  directory: string,
-  names: string[]
-): Promise<void> => {
-  const scan = async (current: string): Promise<void> => {
-    if (current === directory) return
-    const entries = await readdir(current, { withFileTypes: true })
-    for (const entry of entries) {
-      const path = join(current, entry.name)
-      if (entry.isSymbolicLink()) continue
-      if (entry.isDirectory()) {
-        if (!ignoredDirectories.has(entry.name)) await scan(path)
-        continue
-      }
-      if (!entry.isFile() || !entry.name.endsWith('.manifest.json')) continue
-      let manifest: { name?: unknown; effectiveNames?: unknown }
-      try {
-        manifest = JSON.parse(await readFile(path, 'utf8')) as typeof manifest
-      } catch {
-        continue
-      }
-      const existingNames = [
-        ...(typeof manifest.name === 'string' ? [manifest.name] : []),
-        ...(Array.isArray(manifest.effectiveNames)
-          ? manifest.effectiveNames.filter((name): name is string => typeof name === 'string')
-          : []),
-      ]
-      const collision = existingNames.find((name) => names.includes(name))
-      if (collision) {
-        throw new ScaffoldError(
-          'WORKER_NAME_CONFLICT',
-          `Effective Worker name "${collision}" is already initialized in ${dirname(path)}. Choose another --name.`
-        )
-      }
-    }
-    for (const entry of entries) {
-      if (!entry.isFile() || !/^wrangler\.(jsonc|json|toml)$/.test(entry.name)) continue
-      const path = join(current, entry.name)
-      try {
-        const source = await readFile(path, 'utf8')
-        const existingNames = entry.name.endsWith('.toml')
-          ? tomlNames(source)
-          : wranglerNames(JSON.parse(stripJsonc(source)))
-        const collision = existingNames.find((name) => names.includes(name))
-        if (collision) {
-          throw new ScaffoldError(
-            'WORKER_NAME_CONFLICT',
-            `Effective Worker name "${collision}" is already configured in ${dirname(path)}. Choose another --name.`
-          )
-        }
-      } catch (error) {
-        if (error instanceof ScaffoldError) throw error
-        throw new ScaffoldError(
-          'LOCAL_CONFIG_UNREADABLE',
-          `Could not safely read Wrangler config ${path}. Fix or inspect it before initializing.`
-        )
-      }
-    }
-  }
-  await scan(root)
-}
-
 const lockStartedAt = (text: string): number | undefined => {
   try {
     const time = Date.parse((JSON.parse(text) as { startedAt?: string }).startedAt ?? '')
@@ -484,6 +292,149 @@ const normalizeError = (error: unknown): unknown => {
   return error
 }
 
+type ProjectPlan = {
+  root: string
+  directory: string
+  manifestPath: string
+  name: string
+  names: string[]
+  version: string
+  files: Record<string, string>
+}
+
+/** Writes every template into an empty target, plus local secrets and the manifest. */
+const scaffoldNewProject = async (
+  plan: ProjectPlan,
+  localSecrets: boolean | undefined,
+  created: Created[]
+): Promise<GenerateCloudflareProjectResult> => {
+  const { root, directory, manifestPath, name, names, version, files } = plan
+  await ensureDirectory(root, directory, created)
+  const hashes: Record<string, string> = {}
+  const written: string[] = []
+  for (const [path, content] of Object.entries(files)) {
+    const file = join(directory, path)
+    await ensureDirectory(directory, dirname(file), created)
+    await writeNew(file, content, created)
+    hashes[path] = sha256(content)
+    written.push(file)
+  }
+  if (
+    localSecrets !== false &&
+    process.env.SANITY_API_TOKEN === undefined &&
+    process.env.SANITY_UPLOAD_SECRET === undefined
+  ) {
+    const secrets = await writeLocalSecrets(directory, created)
+    if (secrets) written.push(secrets)
+  }
+  const manifest: Manifest = {
+    schemaVersion: 1,
+    name,
+    packageVersion: version,
+    effectiveNames: names,
+    files: hashes,
+  }
+  await writeNew(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, created)
+  written.push(manifestPath)
+  return { directory, name, written, customized: [], unchanged: false, legacy: false }
+}
+
+/** Files under `current` that the manifest does not know and that are not local secrets or ignored. */
+const unexpectedFiles = async (
+  directory: string,
+  known: Record<string, string>,
+  current: string
+): Promise<string[]> => {
+  const found: string[] = []
+  for (const entry of await readdir(current, { withFileTypes: true })) {
+    if (ignoredDirectories.has(entry.name) || /^\.(?:dev\.vars|env)(?:\.|$)/.test(entry.name))
+      continue
+    const fullPath = join(current, entry.name)
+    if (entry.isSymbolicLink()) {
+      throw new ScaffoldError(
+        'INVALID_TARGET_PATH',
+        `${fullPath} is a symbolic link; remove it only after checking its target.`
+      )
+    }
+    if (entry.isDirectory()) found.push(...(await unexpectedFiles(directory, known, fullPath)))
+    else if (entry.isFile()) {
+      const key = relative(directory, fullPath).split(sep).join('/')
+      if (key !== MANIFEST_FILE && !(key in known)) found.push(fullPath)
+    }
+  }
+  return found
+}
+
+/**
+ * Restores files the manifest lists but the directory lost, and reports edited or extra files.
+ * Files are never overwritten: an existing file is only reported as customized.
+ */
+const reconcileProject = async (
+  plan: ProjectPlan,
+  previous: Manifest | null,
+  created: Created[]
+): Promise<GenerateCloudflareProjectResult> => {
+  const { directory, manifestPath, name, names, version, files } = plan
+  if (
+    !previous ||
+    previous.name !== name ||
+    JSON.stringify(previous.effectiveNames) !== JSON.stringify(names)
+  ) {
+    throw new ScaffoldError(
+      'DIRECTORY_CONFLICT',
+      `${directory} is not an initialized project for "${name}". Choose another --dir, or rerun without --name to reuse the existing Worker.`
+    )
+  }
+  const existingPaths = Object.keys(previous.files).sort()
+  const legacy = existingPaths.includes('scripts/predeploy.mjs')
+  if (!legacy && existingPaths.join('\0') !== Object.keys(files).sort().join('\0')) {
+    throw new ScaffoldError(
+      'SCAFFOLD_INCOMPLETE',
+      `Manifest ${manifestPath} does not match this scaffold version. Inspect it before recovery.`
+    )
+  }
+  const customized: string[] = []
+  const missing: string[] = []
+  for (const path of existingPaths) {
+    const file = join(directory, path)
+    resolveTarget(directory, path)
+    await assertRealPath(directory, file)
+    const fileInfo = await lstatOrNull(file)
+    if (!fileInfo) {
+      missing.push(path)
+      continue
+    }
+    if (!fileInfo.isFile())
+      throw new ScaffoldError(
+        'SCAFFOLD_INCOMPLETE',
+        `${file} is not a regular file. Inspect it before recovery.`
+      )
+    const current = sha256(await readFile(file))
+    if (current !== previous.files[path]) customized.push(file)
+  }
+  customized.push(...(await unexpectedFiles(directory, previous.files, directory)))
+  if (legacy && missing.length) {
+    throw new ScaffoldError(
+      'SCAFFOLD_INCOMPLETE',
+      `The existing Worker is missing generated files: ${missing.join(', ')}. Restore them from version control before retrying.`
+    )
+  }
+  for (const path of missing) {
+    const file = join(directory, path)
+    await ensureDirectory(directory, dirname(file), created)
+    await writeNew(file, files[path]!, created)
+  }
+  const written = missing.map((path) => join(directory, path))
+  if (missing.length) {
+    const hashes = { ...previous.files }
+    for (const path of missing) hashes[path] = sha256(files[path]!)
+    const updated = { ...previous, packageVersion: version, files: hashes }
+    await writeFile(manifestPath, `${JSON.stringify(updated, null, 2)}\n`)
+    written.push(manifestPath)
+  }
+  return { directory, name, written, customized, unchanged: written.length === 0, legacy }
+}
+
 export const generateCloudflareProject = async (
   options: GenerateCloudflareProjectOptions = {}
 ): Promise<GenerateCloudflareProjectResult> => {
@@ -518,117 +469,19 @@ export const generateCloudflareProject = async (
     const info = await lstatOrNull(directory)
     if (info && !info.isDirectory())
       throw new ScaffoldError('DIRECTORY_CONFLICT', `${directory} exists and is not a directory.`)
-    const previous = info ? await manifestFor(manifestPath) : null
-    const files = templates(name, version)
+    const plan: ProjectPlan = {
+      root,
+      directory,
+      manifestPath,
+      name,
+      names,
+      version,
+      files: templates(name, version),
+    }
     if (!info || (await readdir(directory)).length === 0) {
-      await ensureDirectory(root, directory, created)
-      const hashes: Record<string, string> = {}
-      const written: string[] = []
-      for (const [path, content] of Object.entries(files)) {
-        const file = join(directory, path)
-        await ensureDirectory(directory, dirname(file), created)
-        await writeNew(file, content, created)
-        hashes[path] = sha256(content)
-        written.push(file)
-      }
-      if (
-        options.localSecrets !== false &&
-        process.env.SANITY_API_TOKEN === undefined &&
-        process.env.SANITY_UPLOAD_SECRET === undefined
-      ) {
-        const secrets = await writeLocalSecrets(directory, created)
-        if (secrets) written.push(secrets)
-      }
-      const manifest: Manifest = {
-        schemaVersion: 1,
-        name,
-        packageVersion: version,
-        effectiveNames: names,
-        files: hashes,
-      }
-      await writeNew(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, created)
-      written.push(manifestPath)
-      return { directory, name, written, customized: [], unchanged: false, legacy: false }
+      return await scaffoldNewProject(plan, options.localSecrets, created)
     }
-    if (
-      !previous ||
-      previous.name !== name ||
-      JSON.stringify(previous.effectiveNames) !== JSON.stringify(names)
-    ) {
-      throw new ScaffoldError(
-        'DIRECTORY_CONFLICT',
-        `${directory} is not an initialized project for "${name}". Choose another --dir, or rerun without --name to reuse the existing Worker.`
-      )
-    }
-    const existingPaths = Object.keys(previous.files).sort()
-    const legacy = existingPaths.includes('scripts/predeploy.mjs')
-    if (!legacy && existingPaths.join('\0') !== Object.keys(files).sort().join('\0')) {
-      throw new ScaffoldError(
-        'SCAFFOLD_INCOMPLETE',
-        `Manifest ${manifestPath} does not match this scaffold version. Inspect it before recovery.`
-      )
-    }
-    const customized: string[] = []
-    const missing: string[] = []
-    for (const path of existingPaths) {
-      const file = join(directory, path)
-      resolveTarget(directory, path)
-      await assertRealPath(directory, file)
-      const fileInfo = await lstatOrNull(file)
-      if (!fileInfo) {
-        missing.push(path)
-        continue
-      }
-      if (!fileInfo.isFile())
-        throw new ScaffoldError(
-          'SCAFFOLD_INCOMPLETE',
-          `${file} is not a regular file. Inspect it before recovery.`
-        )
-      const current = sha256(await readFile(file))
-      if (current !== previous.files[path]) customized.push(file)
-    }
-    const inspectExtras = async (path: string): Promise<string[]> => {
-      const found: string[] = []
-      for (const entry of await readdir(path, { withFileTypes: true })) {
-        if (ignoredDirectories.has(entry.name) || /^\.(?:dev\.vars|env)(?:\.|$)/.test(entry.name))
-          continue
-        const fullPath = join(path, entry.name)
-        if (entry.isSymbolicLink()) {
-          throw new ScaffoldError(
-            'INVALID_TARGET_PATH',
-            `${fullPath} is a symbolic link; remove it only after checking its target.`
-          )
-        }
-        if (entry.isDirectory()) found.push(...(await inspectExtras(fullPath)))
-        else if (entry.isFile()) {
-          const key = relative(directory, fullPath).split(sep).join('/')
-          if (key !== MANIFEST_FILE && !(key in previous.files)) found.push(fullPath)
-        }
-      }
-      return found
-    }
-    customized.push(...(await inspectExtras(directory)))
-    const changed = [...missing]
-    if (legacy && changed.length) {
-      throw new ScaffoldError(
-        'SCAFFOLD_INCOMPLETE',
-        `The existing Worker is missing generated files: ${changed.join(', ')}. Restore them from version control before retrying.`
-      )
-    }
-    for (const path of missing) {
-      const file = join(directory, path)
-      await ensureDirectory(directory, dirname(file), created)
-      await writeNew(file, files[path]!, created)
-    }
-    const written = changed.map((path) => join(directory, path))
-    if (changed.length) {
-      const hashes = { ...previous.files }
-      for (const path of changed) hashes[path] = sha256(files[path]!)
-      const updated = { ...previous, packageVersion: version, files: hashes }
-      await writeFile(manifestPath, `${JSON.stringify(updated, null, 2)}\n`)
-    }
-    if (changed.length) written.push(manifestPath)
-    return { directory, name, written, customized, unchanged: written.length === 0, legacy }
+    return await reconcileProject(plan, await manifestFor(manifestPath), created)
   } catch (error) {
     await rollback(created)
     throw normalizeError(error)

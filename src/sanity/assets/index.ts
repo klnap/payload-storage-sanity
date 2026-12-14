@@ -8,6 +8,7 @@ export type {
   SanityImagePalette,
 } from './asset'
 export { SANITY_IMAGE_METADATA_EXTRACT } from './asset'
+export type { SanityAssetMediaRow, SanityPersistedAssetGroup } from './assetRow'
 export {
   getSanityAssetFromMedia,
   getSanityAssetId,
@@ -17,4 +18,3 @@ export {
   getSanityAssetUrl,
   toPersistedSanityAssetDocument,
 } from './persistedAsset'
-export type { SanityAssetMediaRow, SanityPersistedAssetGroup } from './assetRow'

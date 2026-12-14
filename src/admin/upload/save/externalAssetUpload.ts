@@ -1,5 +1,5 @@
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
-import { MediaError } from '../../mediaError'
+import { MediaError } from '@/core/processing/error'
 
 export type SendExternalAssetFile = (
   endpoint: string,
@@ -30,33 +30,44 @@ export function createExternalAssetUploadHandler(
   async function upload(file: File): Promise<ExternalUploadContext> {
     const mimeType = file.type || 'application/octet-stream'
     const requestStartedAt = performance.now()
-    const ticketResponse = await fetcher(options.ticketURL, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      redirect: 'error',
-      body: JSON.stringify({
-        collection: options.collection,
-        ...(options.documentId == null ? {} : { documentId: options.documentId }),
-        filename: file.name,
-        mimeType,
-        operation: options.documentId == null ? 'create' : 'update',
-        size: file.size,
-      }),
-    })
+    let ticketResponse: Response
+    try {
+      ticketResponse = await fetcher(options.ticketURL, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        redirect: 'error',
+        body: JSON.stringify({
+          collection: options.collection,
+          ...(options.documentId == null ? {} : { documentId: options.documentId }),
+          filename: file.name,
+          mimeType,
+          operation: options.documentId == null ? 'create' : 'update',
+          size: file.size,
+        }),
+      })
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new MediaError(K.uploadRequestAborted)
+      }
+      throw new MediaError(K.externalUploadTicketUnavailable)
+    }
+    if (ticketResponse.status === 413) throw new MediaError(K.externalUploadTooLarge)
     if (!ticketResponse.ok) {
       throw new MediaError(K.externalUploadTicketFailed, { status: String(ticketResponse.status) })
     }
-    const ticket = (await ticketResponse.json()) as {
+    const ticket = (await ticketResponse.json().catch(() => null)) as {
       endpoint?: unknown
       expiresInMs?: unknown
       protocolVersion?: unknown
       ticket?: unknown
-    }
+    } | null
     if (
+      !ticket ||
       ticket.endpoint !== options.endpoint ||
       ticket.protocolVersion !== options.protocolVersion ||
-      typeof ticket.ticket !== 'string'
+      typeof ticket.ticket !== 'string' ||
+      !ticket.ticket.trim()
     ) {
       throw new MediaError(K.externalUploadTicketMismatch)
     }
@@ -64,16 +75,32 @@ export function createExternalAssetUploadHandler(
       headers: { Authorization: `Bearer ${ticket.ticket}`, 'Content-Type': mimeType },
       body: file,
     }
-    const uploadResponse = options.sendFile
-      ? await options.sendFile(options.endpoint, request)
-      : await fetcher(options.endpoint, { ...request, method: 'POST', redirect: 'error' })
+    let uploadResponse: Awaited<ReturnType<SendExternalAssetFile>>
+    try {
+      uploadResponse = options.sendFile
+        ? await options.sendFile(options.endpoint, request)
+        : await fetcher(options.endpoint, { ...request, method: 'POST', redirect: 'error' })
+    } catch (error) {
+      if (error instanceof MediaError && error.key !== K.uploadNetworkUnavailable) throw error
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new MediaError(K.uploadRequestAborted)
+      }
+      const endpoint = URL.parse(options.endpoint)
+      const isLocal =
+        endpoint?.protocol === 'http:' &&
+        ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)
+      throw new MediaError(
+        isLocal ? K.externalUploadLocalUnavailable : K.externalUploadServiceUnavailable
+      )
+    }
+    if (uploadResponse.status === 413) throw new MediaError(K.externalUploadTooLarge)
     if (!uploadResponse.ok) {
       throw new MediaError(K.externalUploadResponseFailed, {
         status: String(uploadResponse.status),
       })
     }
-    const result = (await uploadResponse.json()) as { receipt?: unknown }
-    if (typeof result.receipt !== 'string') {
+    const result = (await uploadResponse.json().catch(() => null)) as { receipt?: unknown } | null
+    if (typeof result?.receipt !== 'string' || !result.receipt.trim()) {
       throw new MediaError(K.externalUploadReceiptMissing)
     }
     const context = {

@@ -18,7 +18,7 @@ import {
 const TICKET_LIFETIME_MS = 5 * 60 * 1_000
 export const SANITY_POSTER_MAX_SIZE_BYTES = 10 * 1024 * 1024
 const MIME_TYPE_PATTERN = /^[!#$%&'*+.^`|~\w-]+\/[!#$%&'*+.^`|~\w-]+$/
-type UploadTicketRequest = {
+export type UploadTicketRequest = {
   collection: string
   documentId?: number | string
   filename: string
@@ -66,7 +66,7 @@ function readBearerToken(req: PayloadRequest): string | null {
   return token.length > 0 ? token : null
 }
 
-function isUploadTicketRequest(value: unknown): value is UploadTicketRequest {
+export function isUploadTicketRequest(value: unknown): value is UploadTicketRequest {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const body = value as Record<string, unknown>
   return (
@@ -142,7 +142,7 @@ export async function authorizeUploadRequest(
   return Boolean(await authorizeUploadTarget(req, body))
 }
 
-function claimData(claims: Awaited<ReturnType<typeof verifySanityUploadTicket>>) {
+export function claimData(claims: Awaited<ReturnType<typeof verifySanityUploadTicket>>) {
   return {
     id: claims.nonce,
     kind: 'claim' as const,

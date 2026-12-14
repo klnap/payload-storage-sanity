@@ -35,3 +35,10 @@ media-controller:not([mediaisfullscreen]) > :is(.yt-gradient-bottom, .mobile-cen
 media-controller:not([mediaisfullscreen])::part(gesture-layer) {
   display: none;
 }
+
+/* Track colors are fixed inside the theme, so they are set here. Payload variables follow light and dark mode. */
+media-controller:not([mediaisfullscreen]) :is(media-time-range, media-volume-range) {
+  --media-range-track-background: var(--theme-elevation-150);
+  --media-time-range-buffered-color: var(--theme-elevation-300);
+  --media-range-track-pointer-background: var(--theme-elevation-400);
+}

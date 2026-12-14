@@ -1,5 +1,4 @@
-/** Reads the optional LQIP from payload-storage-sanity's persisted asset shape. */
-export function getSanityLqip(doc: Record<string, unknown>) {
+function sanityMetadata(doc: Record<string, unknown>) {
   const sanity = doc.sanity
   const asset =
     sanity && typeof sanity === 'object' && !Array.isArray(sanity)
@@ -9,7 +8,20 @@ export function getSanityLqip(doc: Record<string, unknown>) {
     asset && typeof asset === 'object' && !Array.isArray(asset)
       ? Reflect.get(asset, 'metadata')
       : undefined
-  const lqip = metadata && typeof metadata === 'object' ? Reflect.get(metadata, 'lqip') : undefined
+  return metadata && typeof metadata === 'object' ? metadata : undefined
+}
+
+/** Reads the optional LQIP from payload-storage-sanity's persisted asset shape. */
+export function getSanityLqip(doc: Record<string, unknown>) {
+  const metadata = sanityMetadata(doc)
+  const lqip = metadata ? Reflect.get(metadata, 'lqip') : undefined
 
   return typeof lqip === 'string' ? lqip.trim() : ''
+}
+
+/** Reads Sanity's alpha flag; `undefined` means the asset metadata does not say. */
+export function getSanityHasAlpha(doc: Record<string, unknown>) {
+  const metadata = sanityMetadata(doc)
+  const hasAlpha = metadata ? Reflect.get(metadata, 'hasAlpha') : undefined
+  return typeof hasAlpha === 'boolean' ? hasAlpha : undefined
 }

@@ -7,6 +7,7 @@ import { retrySanityAssetCleanup } from '../../src/payload/lifecycle/assetCleanu
 import { SANITY_ASSET_CLEANUP_COLLECTION } from '../../src/payload/lifecycle/assetCleanup/collection'
 import { sanityStorage } from '../../src/payload/plugin'
 import { createSanityClient } from '../../src/sanity/client'
+import { dropDatabase } from '../helpers/dropDatabase'
 import { createSanityFixture, png, pngVariant, uploadFile } from '../helpers/sanityFixture'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
@@ -28,7 +29,7 @@ describe.skipIf(!baseUrl)('asset lifecycle with PostgreSQL and stateful Sanity f
     const admin = new Client({ connectionString: adminUrl.toString() })
     await admin.connect()
     for (const database of createdDatabases) {
-      await admin.query(`drop database if exists "${database}" with (force)`)
+      await dropDatabase(admin, database)
     }
     await admin.end()
   })

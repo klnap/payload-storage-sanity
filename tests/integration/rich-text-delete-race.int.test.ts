@@ -11,6 +11,7 @@ import { BasePayload, buildConfig, type Payload } from 'payload'
 import { Client } from 'pg'
 import { createMediaReferenceIntegrityBeforeDeleteHook } from '@/payload/lifecycle/delete/referenceIntegrity'
 import { applyRichTextReferenceHooks } from '@/payload/lifecycle/reference/richTextReferenceWriteHook'
+import { dropDatabase } from '../helpers/dropDatabase'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -82,7 +83,7 @@ describe.skipIf(!baseUrl)('rich-text reference write vs media delete (postgres)'
     } finally {
       const admin = new Client({ connectionString: adminUrl.replace(/\/[^/]*$/, '/postgres') })
       await admin.connect()
-      await admin.query(`drop database if exists "${databaseName}" with (force)`)
+      await dropDatabase(admin, databaseName)
       await admin.end()
     }
   }, 60_000)

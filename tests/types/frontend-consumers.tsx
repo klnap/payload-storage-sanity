@@ -1,4 +1,4 @@
-import type { Asset as FrameworkAsset, AssetPoster, VideoAsset } from '../../src/consumers'
+import type { AssetPoster, Asset as FrameworkAsset, VideoAsset } from '../../src/consumers'
 import {
   buildSanityImageUrl,
   buildSanityVideoUrl,

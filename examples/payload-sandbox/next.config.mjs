@@ -7,6 +7,7 @@ const sandboxDir = path.dirname(fileURLToPath(import.meta.url))
 
 export default withPayload({
   ...(callbackOrigin?.protocol === 'https:' && { allowedDevOrigins: [callbackOrigin.hostname] }),
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   transpilePackages: ['@klnap/payload-storage-sanity'],
   turbopack: { root: path.resolve(sandboxDir, '../..') },
 })

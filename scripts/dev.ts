@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto'
 import { chmod, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { parseEnv } from 'node:util'
+import { resolveNativeExecutables } from '../src/native/executables'
+import { assertDisposableDataset, effectiveEnvironment } from './devEnvironment'
 
 const root = resolve(import.meta.dir, '..')
 const app = resolve(root, 'examples/payload-sandbox')
@@ -25,6 +27,15 @@ if (!Number.isInteger(appPort) || !Number.isInteger(pgPort) || appPort === pgPor
 const localOrigin = `http://127.0.0.1:${appPort}`
 const databaseURL = `postgres://payload_storage_sanity:payload_storage_sanity@127.0.0.1:${pgPort}/payload_storage_sanity`
 const sandboxEnv = cloudflareTest ? await readCloudflareTestEnv() : await readLocalEnv()
+// Server processing needs FFmpeg and ffprobe: say so before anything starts, not after.
+if (!cloudflareTest && sandboxEnv.PAYLOAD_SANITY_PROCESSING === 'server') {
+  await resolveNativeExecutables(sandboxEnv).catch((cause: Error) => {
+    throw new Error(
+      `${cause.message} PAYLOAD_SANITY_PROCESSING=server needs FFmpeg and ffprobe: install them, or set PAYLOAD_SANITY_FFMPEG_DIR in examples/payload-sandbox/.env.local.`,
+      { cause }
+    )
+  })
+}
 
 async function readCloudflareTestEnv() {
   const env = await readFile(resolve(app, '.env.cloudflare.local'), 'utf8').catch(() => {
@@ -32,7 +43,7 @@ async function readCloudflareTestEnv() {
       'Create examples/payload-sandbox/.env.cloudflare.local from .env.cloudflare.example.'
     )
   })
-  const settings = parseEnv(env)
+  const settings = effectiveEnvironment(parseEnv(env))
   for (const name of [
     'PAYLOAD_SECRET',
     'PAYLOAD_SERVER_URL',
@@ -58,9 +69,7 @@ async function readCloudflareTestEnv() {
       'Set SANITY_UPLOAD_WORKER_URL to the test Worker HTTPS origin in .env.cloudflare.local.'
     )
   }
-  if (/^(production|prod)$/i.test(settings.SANITY_DATASET ?? '')) {
-    throw new Error('Use a disposable Sanity dataset for .env.cloudflare.local.')
-  }
+  assertDisposableDataset(settings.SANITY_DATASET, 'SANITY_DATASET')
   return { ...settings, DATABASE_URL: databaseURL }
 }
 
@@ -75,24 +84,20 @@ async function readLocalEnv() {
       ? env.replace(line, () => `${name}=${value}`)
       : `${env.trimEnd()}\n${name}=${value}\n`
   }
+  // Asset cleanup deletes Sanity assets that this database no longer references. Refuse before
+  // anything is written, so a rejected start leaves the environment file untouched.
+  assertDisposableDataset(
+    process.env.SANITY_DATASET ?? parseEnv(env).SANITY_DATASET,
+    'SANITY_DATASET'
+  )
   if (!/^PAYLOAD_SECRET=(?!replace-this-with)/m.test(env))
     set('PAYLOAD_SECRET', randomBytes(32).toString('hex'))
   set('DATABASE_URL', databaseURL)
   set('PAYLOAD_SERVER_URL', localOrigin)
   await writeFile(envPath, env, { mode: 0o600 })
   await chmod(envPath, 0o600)
-  const settings = parseEnv(env)
-  for (const name of [
-    'SANITY_PROJECT_ID',
-    'SANITY_DATASET',
-    'SANITY_API_TOKEN',
-    'SANITY_UPLOAD_WORKER_URL',
-    'SANITY_UPLOAD_SECRET',
-  ]) {
-    const value = process.env[name]
-    if (value !== undefined) settings[name] = value
-  }
-  return settings
+  const settings = effectiveEnvironment(parseEnv(env))
+  return { ...settings, DATABASE_URL: databaseURL, PAYLOAD_SERVER_URL: localOrigin }
 }
 
 const children: ChildProcess[] = []
@@ -135,22 +140,6 @@ const run = (args: string[], cwd = root) =>
 
 try {
   await run([...compose, 'up', '-d', '--wait'])
-  const mediaSchemaMigration = await readFile(
-    resolve(root, 'docs/migrations/native-asset-fields.postgres.sql'),
-    'utf8'
-  )
-  await run([
-    ...compose,
-    'exec',
-    '-T',
-    'postgres',
-    'psql',
-    '--username=payload_storage_sanity',
-    '--dbname=payload_storage_sanity',
-    '--set=ON_ERROR_STOP=1',
-    '--command',
-    `SET pss_migration.allow_missing = 'true';\n${mediaSchemaMigration}`,
-  ])
   process.on('SIGINT', () => shutdown())
   process.on('SIGTERM', () => shutdown())
   start(

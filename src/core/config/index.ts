@@ -1,6 +1,3 @@
-export { isSanitySyncEnabled } from './isSanitySyncEnabled'
-export type { MediaClassification, MediaRole, MediaType } from './uploadClassification'
-export { classifyMedia } from './uploadClassification'
 export {
   resolveSanityMediaFolder,
   type SanityMediaFolderKey,
@@ -8,6 +5,7 @@ export {
   type SanityMediaFolders,
   validateSanityMediaFolderOption,
 } from './assetFolders'
+export { isSanitySyncEnabled } from './isSanitySyncEnabled'
 export type {
   SanityStorageAdminOptions,
   SanityStorageAltOptions,
@@ -31,6 +29,8 @@ export {
 export { parseSanityAssetFolderPath } from './sanityFolderPath'
 export type { SanityStorageMode, SanityStorageModeResolution } from './storageMode'
 export type { SanitySyncAccessFn } from './syncAccess'
+export type { MediaClassification, MediaRole, MediaType } from './uploadClassification'
+export { classifyMedia } from './uploadClassification'
 export {
   applyPayloadUploadFileSizeLimit,
   classifyUploadMediaKind,

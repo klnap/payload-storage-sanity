@@ -26,9 +26,14 @@ export function validatePackedTarball(tgzPath) {
       'package/package.json',
       'package/README.md',
       'package/CHANGELOG.md',
+      'package/PERFORMANCE.md',
+      'package/SECURITY.md',
       'package/LICENSE',
+      'package/docs/assets/media-gallery.png',
+      'package/docs/assets/media-selection.png',
+      'package/docs/assets/media-detail.png',
     ].includes(file) ||
-      /^package\/(?:dist|docs)\/.+$/.test(file))
+      /^package\/dist\/.+$/.test(file))
   const unexpectedFile = files.find((file) => !allowedFile(file))
   if (unexpectedFile) errors.push(`unexpected or unsafe packed file: ${unexpectedFile}`)
   const verboseEntries = execFileSync('tar', ['-tvzf', tgzPath], { encoding: 'utf8' })
@@ -53,7 +58,12 @@ export function validatePackedTarball(tgzPath) {
     'package/package.json',
     'package/README.md',
     'package/CHANGELOG.md',
+    'package/PERFORMANCE.md',
+    'package/SECURITY.md',
     'package/LICENSE',
+    'package/docs/assets/media-gallery.png',
+    'package/docs/assets/media-selection.png',
+    'package/docs/assets/media-detail.png',
   ]) {
     if (!files.includes(file)) errors.push(`required package file is missing: ${file}`)
   }

@@ -1,26 +1,26 @@
-import { mediaTypeFromMimeType } from '@/core/asset-kind'
 import { type CollectionBeforeChangeHook, type PayloadRequest, ValidationError } from 'payload'
-import { isUnsetSyncStatus } from '@/assets/sync/status'
-import { readMediaSync } from '@/assets/sync/assetSync'
-import { readSyncTarget, StaleMediaSyncError } from '@/payload/sync/writeSyncForAsset'
 import type { SanityMediaDocument, SanityPersistedAssetGroup } from '@/assets/document'
-import { clearStaleCloudStorageUploadContext, hasIncomingUploadSizes } from '../uploadContext'
-import { mergeSanityGroupOnUpdate } from '../mergePersistedAsset'
+import { readMediaSync } from '@/assets/sync/assetSync'
+import { isUnsetSyncStatus } from '@/assets/sync/status'
+import { mediaTypeFromMimeType } from '@/core/asset-kind'
 import { SANITY_POSTER_SOURCE_ASSET_CONTEXT_KEY } from '@/payload/fields/assetFields'
 import { isNativeMediaRestore } from '@/payload/internalRequestMarkers'
-import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
 import {
+  lockSanityAssetHash,
   measureUploadBytes,
   sanityAssetHashFromId,
-  lockSanityAssetHash,
 } from '@/payload/lifecycle/asset-lock'
+import { lockMediaRow } from '@/payload/lifecycle/asset-lock/assetRowLock'
 import {
   isCloudStorageUpstreamMetadataUpdate,
   isFocalOnlyUploadEdits,
   uploadEditsRequireBytesReuploadFromRequest,
 } from '@/payload/lifecycle/update'
+import { readSyncTarget, StaleMediaSyncError } from '@/payload/sync/writeSyncForAsset'
 import { readClientUploadContext } from '@/payload/upload-transport/clientUploadContext'
 import { getSanityAssetId } from '@/sanity/assets'
+import { mergeSanityGroupOnUpdate } from '../mergePersistedAsset'
+import { clearStaleCloudStorageUploadContext, hasIncomingUploadSizes } from '../uploadContext'
 
 export const SANITY_MEDIA_REPROCESS_CONTEXT_KEY = 'sanityMediaReprocessed' as const
 

@@ -15,18 +15,24 @@ describe('parseSanityAssetFolderPath', () => {
   })
 
   test('handles long runs of slashes in linear time', () => {
-    const timeOf = (size: number) => {
+    // A 16x larger input costs about 16x for a linear parser and about 256x for a quadratic one.
+    // Each size is timed over several calls and the fastest sample is kept, so scheduler and
+    // garbage collection noise cannot decide the result. The limit sits 3x above linear and far
+    // below quadratic.
+    const perCall = (size: number, calls: number) => {
       const value = `${'/'.repeat(size)}a${'/'.repeat(size)}`
-      const started = performance.now()
       parseSanityAssetFolderPath(value)
-      return performance.now() - started
+      return Math.min(
+        ...Array.from({ length: 7 }, () => {
+          const started = performance.now()
+          for (let call = 0; call < calls; call += 1) parseSanityAssetFolderPath(value)
+          return (performance.now() - started) / calls
+        })
+      )
     }
-    const medianTimeOf = (size: number) =>
-      Array.from({ length: 5 }, () => timeOf(size)).sort((left, right) => left - right)[2]!
 
-    timeOf(200_000)
-    const small = medianTimeOf(200_000)
-    const large = medianTimeOf(400_000)
-    expect(large / Math.max(small, 0.05)).toBeLessThan(3.5)
+    const small = perCall(50_000, 20)
+    const large = perCall(800_000, 2)
+    expect(large / Math.max(small, 0.001)).toBeLessThan(48)
   })
 })

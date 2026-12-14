@@ -1,5 +1,5 @@
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
-import { MediaError } from '../mediaError'
+import { MediaError } from '@/core/processing/error'
 
 const VIDEO_FRAME_TOLERANCE_SECONDS = 0.15
 
@@ -22,7 +22,7 @@ export function drawVideoFrame(
   context.drawImage(video, 0, 0, width, height)
 }
 
-export async function capturePoster(video: HTMLVideoElement, maxEdge?: number): Promise<Blob> {
+async function capturePoster(video: HTMLVideoElement, maxEdge?: number): Promise<Blob> {
   const canvas = document.createElement('canvas')
   drawVideoFrame(video, canvas, maxEdge)
   const blob = await new Promise<Blob | null>((resolve) =>
@@ -63,14 +63,15 @@ function waitForVideo(
   })
 }
 
-async function readLocalVideo<T>(
-  file: File,
+async function readVideo<T>(
+  source: File | string,
   readyEvent: 'loadedmetadata' | 'loadeddata',
   read: (video: HTMLVideoElement) => T | Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
   const video = document.createElement('video')
-  const url = URL.createObjectURL(file)
+  const url = typeof source === 'string' ? source : URL.createObjectURL(source)
+  if (typeof source === 'string') video.crossOrigin = 'anonymous'
   video.preload = readyEvent === 'loadeddata' ? 'auto' : 'metadata'
   video.muted = true
   video.playsInline = true
@@ -84,24 +85,32 @@ async function readLocalVideo<T>(
       },
       signal
     )
-    return await read(video)
+    signal?.throwIfAborted()
+    const result = await read(video)
+    signal?.throwIfAborted()
+    return result
   } finally {
     video.removeAttribute('src')
     video.load()
-    URL.revokeObjectURL(url)
+    if (typeof source !== 'string') URL.revokeObjectURL(url)
   }
 }
 
-export function captureFirstVideoFrame(file: File) {
-  return readLocalVideo(file, 'loadeddata', async (video) => ({
-    frame: await capturePoster(video, 1280),
-    dimensions: { width: video.videoWidth, height: video.videoHeight },
-  }))
+export function captureFirstVideoFrame(file: File, signal?: AbortSignal) {
+  return readVideo(
+    file,
+    'loadeddata',
+    async (video) => ({
+      frame: await capturePoster(video, 1280),
+      dimensions: { width: video.videoWidth, height: video.videoHeight },
+    }),
+    signal
+  )
 }
 
-export function captureVideoFrameAt(file: File, timestamp: number, signal: AbortSignal) {
-  return readLocalVideo(
-    file,
+export function captureVideoFrameAt(source: File | string, timestamp: number, signal: AbortSignal) {
+  return readVideo(
+    source,
     'loadeddata',
     async (video) => {
       if (Math.abs(video.currentTime - timestamp) > 0.001) {
@@ -115,15 +124,12 @@ export function captureVideoFrameAt(file: File, timestamp: number, signal: Abort
         )
       }
       signal.throwIfAborted()
+      if (video.readyState < 2 || !decodedFrameMatches(timestamp, video.currentTime)) {
+        throw new MediaError(K.uploadVideoFrameMismatch)
+      }
       return capturePoster(video, 1280)
     },
     signal
-  )
-}
-
-export function readLocalVideoMetadata(file: File) {
-  return readLocalVideo(file, 'loadedmetadata', ({ videoWidth: width, videoHeight: height }) =>
-    width > 0 && height > 0 ? { width, height } : undefined
   )
 }
 
@@ -139,29 +145,4 @@ export function decodedFrameMatches(
     Math.abs(currentTime - target) <= VIDEO_FRAME_TOLERANCE_SECONDS &&
     Math.abs(mediaTime - target) <= VIDEO_FRAME_TOLERANCE_SECONDS
   )
-}
-
-export function frameCaptureMatches(
-  capturedGeneration: number,
-  currentGeneration: number,
-  capturedSource: string,
-  currentSource: string
-): boolean {
-  return capturedGeneration === currentGeneration && capturedSource === currentSource
-}
-
-export function frameReadyForSource(
-  readySource: string | undefined,
-  currentSource: string
-): boolean {
-  return readySource !== undefined && readySource === currentSource
-}
-
-export function isCurrentVideoEvent(
-  eventVideo: unknown,
-  activeVideo: unknown,
-  eventSource: string,
-  currentSource: string
-): boolean {
-  return eventVideo === activeVideo && eventSource === currentSource
 }

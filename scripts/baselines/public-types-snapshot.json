@@ -61,6 +61,133 @@
       "declaration": "PreviewSize"
     },
     {
+      "name": "ProcessingMode",
+      "kind": "type",
+      "declaration": "ProcessingMode"
+    },
+    {
+      "name": "ProcessingOptions",
+      "kind": "type",
+      "declaration": "ProcessingOptions"
+    },
+    {
+      "name": "sanityStorage",
+      "kind": "value",
+      "declaration": "sanityStorage"
+    },
+    {
+      "name": "SanityStorageCollectionOptions",
+      "kind": "type",
+      "declaration": "SanityStorageCollectionOptions"
+    },
+    {
+      "name": "SanityStorageLocalizedField",
+      "kind": "type",
+      "declaration": "SanityStorageLocalizedField"
+    },
+    {
+      "name": "SanityStorageMode",
+      "kind": "type",
+      "declaration": "SanityStorageMode"
+    },
+    {
+      "name": "SanityStorageOptions",
+      "kind": "type",
+      "declaration": "SanityStorageOptions"
+    },
+    {
+      "name": "SanityStorageUploadMaxSizeInput",
+      "kind": "type",
+      "declaration": "SanityStorageUploadMaxSizeInput"
+    },
+    {
+      "name": "UploadTransport",
+      "kind": "type",
+      "declaration": "UploadTransport"
+    },
+    {
+      "name": "VideoAsset",
+      "kind": "type",
+      "declaration": "VideoAsset"
+    },
+    {
+      "name": "VideoOptimizationOptions",
+      "kind": "type",
+      "declaration": "VideoOptimizationOptions"
+    }
+  ],
+  "./server": [
+    {
+      "name": "Asset",
+      "kind": "type",
+      "declaration": "Asset"
+    },
+    {
+      "name": "AssetOptimizationOptions",
+      "kind": "type",
+      "declaration": "AssetOptimizationOptions"
+    },
+    {
+      "name": "AudioAsset",
+      "kind": "type",
+      "declaration": "AudioAsset"
+    },
+    {
+      "name": "createPopulate",
+      "kind": "value",
+      "declaration": "createPopulate"
+    },
+    {
+      "name": "FileAsset",
+      "kind": "type",
+      "declaration": "FileAsset"
+    },
+    {
+      "name": "fullPopulate",
+      "kind": "value",
+      "declaration": "fullPopulate"
+    },
+    {
+      "name": "ImageAsset",
+      "kind": "type",
+      "declaration": "ImageAsset"
+    },
+    {
+      "name": "ImageOptimizationOptions",
+      "kind": "type",
+      "declaration": "ImageOptimizationOptions"
+    },
+    {
+      "name": "PopulateFn",
+      "kind": "type",
+      "declaration": "PopulateFn"
+    },
+    {
+      "name": "PopulateOptions",
+      "kind": "type",
+      "declaration": "PopulateOptions"
+    },
+    {
+      "name": "PopulateSelect",
+      "kind": "type",
+      "declaration": "PopulateSelect"
+    },
+    {
+      "name": "PreviewSize",
+      "kind": "type",
+      "declaration": "PreviewSize"
+    },
+    {
+      "name": "ProcessingMode",
+      "kind": "type",
+      "declaration": "ProcessingMode"
+    },
+    {
+      "name": "ProcessingOptions",
+      "kind": "type",
+      "declaration": "ProcessingOptions"
+    },
+    {
       "name": "sanityStorage",
       "kind": "value",
       "declaration": "sanityStorage"
@@ -110,7 +237,7 @@
     {
       "name": "AssetPreviewFrame",
       "kind": "value",
-      "declaration": "AssetPreviewFrame"
+      "declaration": "RelationshipFrame as AssetPreviewFrame"
     },
     {
       "name": "AssetUpload",
@@ -121,6 +248,11 @@
       "name": "GalleryList",
       "kind": "value",
       "declaration": "GalleryList"
+    },
+    {
+      "name": "LocalizedMediaFields",
+      "kind": "value",
+      "declaration": "LocalizedMediaFields"
     },
     {
       "name": "MediaReferences",

@@ -8,9 +8,9 @@ import {
   type PayloadDocumentId,
   payloadDocumentIdsEqual,
 } from '@/core/contracts'
+import { withTrustedDedupeDelete } from '@/payload/internalRequestMarkers'
 import { hashFileContent } from './contentHash'
 import { throwDuplicateUploadAPIError } from './duplicateUploadError'
-import { withTrustedDedupeDelete } from '@/payload/internalRequestMarkers'
 import { findMediaByContentHash } from './findAssetByContentHash'
 import { withContentHashLock } from './hashLock'
 

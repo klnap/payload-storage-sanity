@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.6.0
+
+### Minor Changes
+
+- d61da1d: Export the `LocalizedMediaFields` Admin component and use it for the plugin's locale groups, so they render in the initial document HTML.
+- a0e6215: Add opt-in server processing for images and video in the existing Payload application. Sharp prepares images and an administrator-provisioned FFmpeg and ffprobe prepare video. Choose browser or server per media type through `processing`; browser processing remains the default.
+
+  Import `sanityStorage` from `@klnap/payload-storage-sanity/server` to use server processing. It finalizes validated media through the existing upload and asset lifecycle, and the portable root entrypoint keeps working without Sharp or FFmpeg. The package now exports the `ProcessingMode` and `ProcessingOptions` types.
+
+  Server processing keeps its state in the upload session collection. The collection gains a `processing` kind and indexed `assetId`, `processingSourceAssetId` and `processingPosterAssetId` fields. Existing PostgreSQL installations using an external upload transport must generate, review and apply the Payload database migration before deploying, even if they continue using browser processing. Asset cleanup now keeps assets that an active processing session still references.
+
+- d41bf5a: Fill the empty space around contained Admin media previews with a persistent blurred copy of the same media. The sharp foreground stays fully visible and uncropped, and the background remains after loading. One shared layer serves the galleries, relationship previews, media selection, detail preview and the poster frame preview; the interactive crop canvas stays neutral. Images use their Sanity LQIP or an already loaded or 64px thumbnail, videos use their existing poster, and transparent images keep their current presentation.
+
+### Patch Changes
+
+- a0e6215: Treat unsupported automatic image transformations as a safe original-file fallback while preserving explicit crop failures and upload limits.
+
+  Resize supported JPEG, PNG and WebP files with ICC or descriptive metadata while preserving displayed geometry and transparency. Drop obsolete metadata reconstruction and use the prepared file for either upload transport. Admin crops run through the selected engine. The default image long edge is 3840 pixels. JPEG and WebP resize use Canvas quality 0.92 or the Sharp encoder default. An explicit `optimization.image.quality` override still applies. Native JPEG preparation checks up to 60 million input pixels while keeping existing byte and concurrency limits.
+
+  Keep compatible videos at their original bitrate when they fit the geometry and frame rate policy. Use adaptive bitrate for required encoding and preserve an explicit bitrate override.
+
+  Use stored original bytes when validating external image uploads and when preparing staged images in server mode. Keep Admin upload previews available during server rendering.
+
+  Record replaced external processing sources in the existing post-commit cleanup outbox when the final asset is saved. The existing claim grace period and reference checks still apply.
+
+  Apply configured video resizing, frame rate and bitrate requirements when removing audio in either engine. Keep video stream copying for compatible audio-only edits.
+
+  Keep media preparation attached while Payload refreshes its form serializer during a save.
+
+- d61da1d: Consolidate the product documentation into the README, add a performance record, and ship only the README, CHANGELOG, PERFORMANCE and SECURITY documents with the README screenshots. Correct the Sanity folder description.
+- d41bf5a: Find FFmpeg and ffprobe for server video processing without configuration: `/usr/bin` first, then the `PATH` directories that only the administrator can change. `PAYLOAD_SANITY_FFMPEG_DIR` remains the override, and an invalid value now stops startup instead of being ignored. Startup errors name the processing mode, the missing executable or unmet capability, and how to correct it. Browser processing, server image processing and the upload transports never require FFmpeg.
+- d61da1d: Browser and server media preparation follow one editing lifecycle. Apply Changes records pending crop, focal point and poster edits and updates the unsaved preview. Save runs the required preparation through a shared execution contract, reports Processing (with a percentage when reliable progress is available) and Uploading for the upload stage, and uses Payload's native submission result. Avoid redundant transformations and preserve valid prepared results for retries.
+
+  Keep an accepted original when optional preparation is unavailable, never bypass an explicit crop or audio removal, and protect meaningful tracks.
+
+  Keep required preparation attached while Payload refreshes its native form serializer. Load the complete image and video editors on demand with one drawer-wide loading indicator, and keep the themed player and video frame sampling off unrelated Admin views.
+
+  Keep Usage Drawer errors hidden until its deferred content is ready so the initial loading indicator remains the only visible content.
+
+- a0e6215: Unify Media Detail and upload relationship previews around shared preview primitives and media rendering while preserving compact relationships and native Payload actions.
+
+  Use one neutral frame, action bar, and footer for media details. Keep transparency checkerboards within images and share the preview surface with relationship, gallery, and selection thumbnails.
+
+- d41bf5a: Generate Cloudflare Worker projects with Wrangler 4.171.0, whose Miniflare resolves a patched `ws`.
+- 81f2a41: Verify at startup that the configured FFmpeg supports the `reset_sar` option of the scale filter that server video processing uses, instead of failing on the first video operation. Server video processing requires FFmpeg and ffprobe with the required codecs, protocols, and filters. FFmpeg 8.0 or newer is recommended. The scale filter must support reset_sar. FFmpeg 8.1 has been verified in integration tests.
+- d41bf5a: Honor `sync.webhook.maxBodySizeBytes` on the registered webhook endpoint. The default remains 256 KiB.
+
 ## 0.5.0
 
 ### Minor Changes
@@ -12,7 +59,7 @@
 
 - a2c7001: Use `Asset` for normalized populated relationships, with MIME-specific `ImageAsset`, `VideoAsset`, `AudioAsset`, and `FileAsset` types. Replace the former `consumer` preset with `default`. The normalized contract uses Payload's native fields, persists known video dimensions, classifies assets from stored MIME types, and exposes poster presentation data without provider snapshots or frame timestamps.
 
-  Upgrade existing PostgreSQL databases with the [native asset fields migration](https://github.com/klnap/payload-storage-sanity/blob/main/docs/migrations/postgres-upgrade.md) before applying the new Payload schema. It backfills native dimensions and migrates posters across live documents and versions.
+  Upgrade existing PostgreSQL databases with the [native asset fields migration](https://github.com/klnap/payload-storage-sanity/blob/v0.5.0/docs/migrations/postgres-upgrade.md) before applying the new Payload schema. It backfills native dimensions and migrates posters across live documents and versions.
 
 - a2c7001: Allow media collections to declare additional localized text fields using Payload content locales.
 - a2c7001: Breaking: mount all plugin-owned REST endpoints under `/sanity-storage` within Payload's configured `routes.api`. Update direct callers and Sanity webhook URLs, and remove `sync.basePath`, `sync.webhook.path`, and `sync.reconcile.path`. The built-in Cloudflare Worker accepts uploads at `/sanity-storage/upload`. Upgrade the Worker and Payload plugin together and request fresh tickets for in-flight uploads. Custom transport URLs and native Payload collection endpoints are unchanged.

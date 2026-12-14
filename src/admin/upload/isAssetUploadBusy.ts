@@ -2,8 +2,6 @@ import type { UploadEdits } from 'payload'
 
 import { uploadEditsRequireBytesReupload } from '@/assets/uploadEdits'
 
-export const MEDIA_UPLOAD_TOAST_ID = 'payload-sanity-media-upload'
-
 export type MediaUploadBusyUploadStatus = 'failed' | 'idle' | 'uploading' | undefined
 
 /** True when this save will send bytes to storage (new/replaced file or crop/resize reprocess). */

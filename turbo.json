@@ -19,7 +19,13 @@
     "setup": {
       "cache": false,
       "dependsOn": ["//#build:dist"],
-      "passThroughEnv": ["DATABASE_URL", "PAYLOAD_SECRET", "PAYLOAD_SERVER_URL", "SANITY_*"]
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "PAYLOAD_SECRET",
+        "PAYLOAD_SERVER_URL",
+        "PAYLOAD_SANITY_FFMPEG_DIR",
+        "SANITY_*"
+      ]
     },
     "dev:local": {
       "cache": false,
@@ -31,6 +37,7 @@
         "PAYLOAD_SECRET",
         "PAYLOAD_SERVER_URL",
         "PAYLOAD_SANITY_PORT",
+        "PAYLOAD_SANITY_FFMPEG_DIR",
         "SANITY_*"
       ]
     },

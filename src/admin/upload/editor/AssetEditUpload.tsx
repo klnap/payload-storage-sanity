@@ -6,11 +6,11 @@ import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useSt
 import { createPortal } from 'react-dom'
 import { convertToPercentCrop, type PercentCrop } from 'react-image-crop'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
-import { useMediaTranslation } from '../../useMediaTranslation'
-import { AssetPreviewSpinner } from '../preview/AssetPreviewSpinner'
 import { AssetCrop, boundCrop, type CropSource, editorCropPixels, fullCrop } from './AssetCrop'
 import { AssetEditorActions } from './AssetEditorActions'
 import { AssetFocalPoint, keepFocalInBounds } from './AssetFocalPoint'
+import { type EditorChanges, editorChanges } from './editorChanges'
+import { MediaEditorStatus } from './MediaEditorDrawer'
 
 export function AssetEditUpload({
   canApply = true,
@@ -18,19 +18,23 @@ export function AssetEditUpload({
   minimumCropSize = 1,
   onClose,
   onCropChange,
+  onSave,
   posterChanged = false,
   waitForImage = false,
   ...props
-}: ComponentProps<typeof EditUpload> & {
+}: Omit<ComponentProps<typeof EditUpload>, 'onSave'> & {
   canApply?: boolean
   drawerSlug: string
   minimumCropSize?: number
   onClose: () => void
   posterChanged?: boolean
   onCropChange?: (crop: PercentCrop) => void
+  onSave?: (
+    edits: Parameters<NonNullable<ComponentProps<typeof EditUpload>['onSave']>>[0],
+    changes: EditorChanges
+  ) => void
   waitForImage?: boolean
 }) {
-  const mt = useMediaTranslation()
   const root = useRef<HTMLDivElement>(null)
   const [header, setHeader] = useState<HTMLElement | null>(null)
   const [preview, setPreview] = useState<'loading' | 'ready' | 'failed'>('loading')
@@ -48,17 +52,21 @@ export function AssetEditUpload({
   const visibleFocal = props.showFocalPoint ? keepFocalInBounds(focal, focalBounds) : focal
   const pixelCrop = cropSource && editorCropPixels(crop, cropSource)
   const initialPixels = cropSource && editorCropPixels(cropSource.initialCrop, cropSource)
-  const cropChanged = Boolean(
+  const physicalCrop =
     pixelCrop &&
-      initialPixels &&
-      (['x', 'y', 'width', 'height'] as const).some(
-        (axis) => pixelCrop[axis] !== initialPixels[axis]
-      )
-  )
-  const dirty =
-    cropChanged ||
-    posterChanged ||
-    (Boolean(props.showFocalPoint) && (focal.x !== initialFocal.x || focal.y !== initialFocal.y))
+    (pixelCrop.x ||
+      pixelCrop.y ||
+      pixelCrop.width !== cropSource?.width ||
+      pixelCrop.height !== cropSource.height)
+      ? pixelCrop
+      : undefined
+  const changes = editorChanges({
+    crop: pixelCrop,
+    initialCrop: initialPixels,
+    focal: props.showFocalPoint ? focal : undefined,
+    initialFocal,
+    poster: posterChanged,
+  })
   const ready = source?.src === props.fileSrc && (!waitForImage || preview === 'ready')
 
   useLayoutEffect(() => {
@@ -88,115 +96,129 @@ export function AssetEditUpload({
     return () => sidebar.remove()
   }, [props.showCrop, props.showFocalPoint])
 
+  const initializing = waitForImage && !ready
   return (
-    <div
-      className='pss-asset-edit-upload'
-      data-preview={waitForImage ? preview : 'ready'}
-      onErrorCapture={({ target }) => {
-        if (
-          waitForImage &&
-          target instanceof HTMLImageElement &&
-          target.getAttribute('src') === props.fileSrc
-        ) {
-          setPreview('failed')
-        }
-      }}
-      onLoadCapture={({ target }) => {
-        if (!(target instanceof HTMLImageElement) || target.getAttribute('src') !== props.fileSrc) {
-          return
-        }
-        const { naturalWidth: width, naturalHeight: height } = target
-        if (width > 0 && height > 0 && source?.src !== props.fileSrc) {
-          const nextSource = { src: props.fileSrc, width, height }
-          const initial = props.initialCrop
-          const nextCrop =
-            initial && [initial.x, initial.y, initial.width, initial.height].every(Number.isFinite)
-              ? boundCrop(convertToPercentCrop(initial, width, height), nextSource, minimumCropSize)
-              : fullCrop
-          setSource({ ...nextSource, initialCrop: nextCrop })
-          setCrop(nextCrop)
-          onCropChange?.(nextCrop)
-        }
-        if (!waitForImage) return
-        void target.decode().then(
-          () => {
-            if (target.isConnected) setPreview('ready')
-          },
-          () => {
-            if (target.isConnected) setPreview('failed')
-          }
-        )
-      }}
-      ref={root}
-      style={
-        cropSource
-          ? ({ '--pss-editor-source-ratio': cropSource.width / cropSource.height } as CSSProperties)
-          : undefined
-      }
-    >
-      <EditUpload {...props} showCrop={false} showFocalPoint={false} />
-      {mounts?.crop && cropSource && (
-        <AssetCrop
-          controls={mounts.crop}
-          crop={crop}
-          key={cropSource.src}
-          minimum={minimumCropSize}
-          onChange={(next) => {
-            setCrop(next)
-            onCropChange?.(next)
-          }}
-          source={cropSource}
-          surface={mounts.surface}
+    <>
+      {initializing && (
+        <MediaEditorStatus
+          failed={preview === 'failed'}
+          label={props.fileName ?? ''}
+          message={preview === 'failed' ? K.uploadImageUnavailable : K.uploadImageLoading}
+          onClose={onClose}
         />
       )}
-      {mounts?.focal && props.showFocalPoint && ready && (
-        <AssetFocalPoint
-          bounds={focalBounds}
-          controls={mounts.focal}
-          onChange={setFocal}
-          point={visibleFocal}
-          resetPoint={
-            cropSource
-              ? { x: crop.x + crop.width / 2, y: crop.y + crop.height / 2 }
-              : { x: 50, y: 50 }
+      <div
+        className='pss-asset-edit-upload'
+        data-editor-initializing={initializing || undefined}
+        inert={initializing}
+        onErrorCapture={({ target }) => {
+          if (
+            waitForImage &&
+            target instanceof HTMLImageElement &&
+            target.getAttribute('src') === props.fileSrc
+          ) {
+            setPreview('failed')
           }
-          surface={mounts.surface}
-        />
-      )}
-      {waitForImage && preview !== 'ready' && (
-        <div className='pss-image-editor-placeholder'>
-          {preview === 'loading' ? (
-            <AssetPreviewSpinner label={mt(K.uploadImageLoading)} />
-          ) : (
-            <p role='alert'>{mt(K.uploadImageUnavailable)}</p>
-          )}
-        </div>
-      )}
-      {header &&
-        createPortal(
-          <>
-            <h2 className='pss-asset-edit-title' title={props.fileName}>
-              {props.fileName}
-            </h2>
-            <AssetEditorActions
-              canApply={ready && canApply}
-              dirty={dirty}
-              drawerSlug={drawerSlug}
-              onApply={() =>
-                props.onSave?.({
-                  focalPoint: visibleFocal,
-                  ...(pixelCrop && {
-                    crop: pixelCrop,
-                    heightInPixels: pixelCrop.height,
-                    widthInPixels: pixelCrop.width,
-                  }),
-                })
-              }
-              onClose={onClose}
-            />
-          </>,
-          header
+        }}
+        onLoadCapture={({ target }) => {
+          if (
+            !(target instanceof HTMLImageElement) ||
+            target.getAttribute('src') !== props.fileSrc
+          ) {
+            return
+          }
+          const { naturalWidth: width, naturalHeight: height } = target
+          if (width > 0 && height > 0 && source?.src !== props.fileSrc) {
+            const nextSource = { src: props.fileSrc, width, height }
+            const initial = props.initialCrop
+            const nextCrop =
+              initial &&
+              [initial.x, initial.y, initial.width, initial.height].every(Number.isFinite)
+                ? boundCrop(
+                    convertToPercentCrop(initial, width, height),
+                    nextSource,
+                    minimumCropSize
+                  )
+                : fullCrop
+            setSource({ ...nextSource, initialCrop: nextCrop })
+            setCrop(nextCrop)
+            onCropChange?.(nextCrop)
+          }
+          if (!waitForImage) return
+          void target.decode().then(
+            () => {
+              if (target.isConnected) setPreview('ready')
+            },
+            () => {
+              if (target.isConnected) setPreview('failed')
+            }
+          )
+        }}
+        ref={root}
+        style={
+          cropSource
+            ? ({
+                '--pss-editor-source-ratio': cropSource.width / cropSource.height,
+              } as CSSProperties)
+            : undefined
+        }
+      >
+        <EditUpload {...props} showCrop={false} showFocalPoint={false} />
+        {mounts?.crop && cropSource && (
+          <AssetCrop
+            controls={mounts.crop}
+            crop={crop}
+            key={cropSource.src}
+            minimum={minimumCropSize}
+            onChange={(next) => {
+              setCrop(next)
+              onCropChange?.(next)
+            }}
+            source={cropSource}
+            surface={mounts.surface}
+          />
         )}
-    </div>
+        {mounts?.focal && props.showFocalPoint && ready && (
+          <AssetFocalPoint
+            bounds={focalBounds}
+            controls={mounts.focal}
+            onChange={setFocal}
+            point={visibleFocal}
+            resetPoint={
+              cropSource
+                ? { x: crop.x + crop.width / 2, y: crop.y + crop.height / 2 }
+                : { x: 50, y: 50 }
+            }
+            surface={mounts.surface}
+          />
+        )}
+        {header &&
+          createPortal(
+            <>
+              <h2 className='pss-asset-edit-title'>{props.fileName}</h2>
+              <AssetEditorActions
+                canApply={ready && canApply}
+                dirty={changes.crop || changes.focal || changes.poster}
+                drawerSlug={drawerSlug}
+                onApply={() =>
+                  onSave?.(
+                    {
+                      focalPoint: visibleFocal,
+                      ...(physicalCrop && {
+                        crop: physicalCrop,
+                        heightInPixels: physicalCrop.height,
+                        widthInPixels: physicalCrop.width,
+                      }),
+                    },
+                    changes
+                  )
+                }
+                onClose={onClose}
+              />
+            </>,
+            header
+          )}
+      </div>
+    </>
   )
 }

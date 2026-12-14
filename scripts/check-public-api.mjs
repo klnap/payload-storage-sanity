@@ -15,6 +15,7 @@ const contractPath = join(dirname(fileURLToPath(import.meta.url)), 'public-api.c
 
 const SUBPATH_TO_DIST = {
   '.': 'dist/index.js',
+  './server': 'dist/server.js',
   './admin': 'dist/admin/public.js',
   './admin/video': 'dist/admin/video.js',
   './client': 'dist/sanity/client/public.js',

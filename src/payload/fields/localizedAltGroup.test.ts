@@ -9,6 +9,7 @@ import {
   resolveCollectionAltOptions,
 } from '@/payload/fields'
 import { enTestT } from '../../../tests/helpers/enTestT.ts'
+import { LOCALIZED_MEDIA_FIELDS_IMPORT } from './layout/importMapPaths'
 
 function altGroupFromRow(field: ReturnType<typeof localizedAltGroupField>): GroupField {
   const inner = field.fields[0]
@@ -25,6 +26,7 @@ describe('localizedAltGroupField', () => {
 
     expect(row).toMatchObject({ type: 'row' })
     const field = altGroupFromRow(row)
+    expect(field.admin?.components?.Field).toBe(LOCALIZED_MEDIA_FIELDS_IMPORT)
     expect(field.fields).toHaveLength(2)
     const plField = field.fields?.[0] as { label?: unknown }
     const plLabel =
@@ -70,7 +72,11 @@ describe('localizedTextField', () => {
       name: 'caption',
       type: 'group',
       label: false,
-      admin: { className: 'pss-media-localized-field', hideGutter: true },
+      admin: {
+        className: 'pss-media-localized-field',
+        components: { Field: LOCALIZED_MEDIA_FIELDS_IMPORT },
+        hideGutter: true,
+      },
       fields: [
         { name: 'en', type: 'text', required: true },
         { name: 'pl', type: 'text', required: true },

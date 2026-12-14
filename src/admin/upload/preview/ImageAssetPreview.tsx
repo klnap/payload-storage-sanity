@@ -1,13 +1,11 @@
 'use client'
 
-import { Button } from '@payloadcms/ui'
 import type { UploadEdits } from 'payload'
 import { useEffect, useRef, useState } from 'react'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { useMediaTranslation } from '../../useMediaTranslation'
-import { AssetPreviewFrame } from './AssetPreviewFrame'
-import { AssetPreviewSpinner } from './AssetPreviewSpinner'
-import { RevertReplacementIcon } from './RevertReplacementIcon'
+import { AssetPreview } from './AssetPreview'
+import { AssetPreviewLoading, AssetPreviewMessage } from './AssetPreviewSpinner'
 
 export function shouldShowBlurPlaceholder(loading: boolean, failed: boolean): boolean {
   return loading && !failed
@@ -38,12 +36,6 @@ export function ImageAssetPreview({
   crop,
   height,
   lqip,
-  canEdit,
-  canReplace,
-  isReplacing,
-  onEdit,
-  onReplace,
-  replaceFileLabel,
   src,
   width,
 }: {
@@ -51,12 +43,6 @@ export function ImageAssetPreview({
   crop?: ImagePreviewCrop
   height?: number
   lqip?: string
-  canEdit: boolean
-  canReplace: boolean
-  isReplacing: boolean
-  onEdit: () => void
-  onReplace: () => void
-  replaceFileLabel: string
   src?: string
   width?: number
 }) {
@@ -94,41 +80,10 @@ export function ImageAssetPreview({
   const loading = Boolean(src && loadedSrc !== src && !failed)
   const showBlur = !loadedSrc && lqip && shouldShowBlurPlaceholder(loading, failed)
 
+  const knownRatio = !crop && width && height ? width / height : undefined
+
   return (
-    <AssetPreviewFrame
-      className='pss-asset-preview--image-detail'
-      fitViewport
-      startAction={
-        displayedSrc && canEdit ? (
-          <Button
-            aria-label={mt(K.uploadEditImage)}
-            buttonStyle='icon-label'
-            icon='edit'
-            iconStyle='none'
-            margin={false}
-            onClick={onEdit}
-            size='large'
-            extraButtonProps={{ title: undefined }}
-            tooltip={mt(K.uploadEditImage)}
-          />
-        ) : null
-      }
-      endAction={
-        displayedSrc && canReplace ? (
-          <Button
-            aria-label={isReplacing ? mt(K.uploadRevertReplacement) : replaceFileLabel}
-            buttonStyle='icon-label'
-            icon={isReplacing ? <RevertReplacementIcon /> : 'x'}
-            iconStyle='none'
-            margin={false}
-            onClick={onReplace}
-            size='large'
-            extraButtonProps={{ title: undefined }}
-            tooltip={isReplacing ? mt(K.uploadRevertReplacement) : replaceFileLabel}
-          />
-        ) : null
-      }
-    >
+    <>
       {displayedSrc && !failed ? (
         <div
           className={crop ? 'pss-image-preview-crop' : 'pss-image-preview-frame'}
@@ -138,14 +93,26 @@ export function ImageAssetPreview({
                   aspectRatio: crop.width / crop.height,
                   width: `min(100cqw, calc(100cqh * ${crop.width / crop.height}))`,
                 }
-              : undefined
+              : knownRatio
+                ? {
+                    // The placeholder must cover only the area the image will occupy.
+                    aspectRatio: knownRatio,
+                    width: `min(100cqw, calc(100cqh * ${knownRatio}))`,
+                    height: 'auto',
+                  }
+                : undefined
           }
         >
           {showBlur ? (
-            <img alt='' aria-hidden='true' className='pss-image-preview-blur' src={lqip} />
+            <AssetPreview.Image
+              alt=''
+              aria-hidden='true'
+              className='pss-image-preview-blur'
+              src={lqip}
+            />
           ) : null}
           {/* Height and width auto keep the intrinsic ratio inside the padded area; no aspect box can overflow it. */}
-          <img
+          <AssetPreview.Image
             alt={alt}
             className={`pss-image-preview-image${!loading && loadedSrc === displayedSrc ? ' pss-image-preview-image--visible' : ''}`}
             decoding='async'
@@ -161,25 +128,27 @@ export function ImageAssetPreview({
             ref={imageRef}
             src={displayedSrc}
             style={
-              crop
-                ? {
-                    position: 'absolute',
-                    top: `${(-crop.top / crop.height) * 100}%`,
-                    left: `${(-crop.left / crop.width) * 100}%`,
-                    width: `${(crop.sourceWidth / crop.width) * 100}%`,
-                    height: `${(crop.sourceHeight / crop.height) * 100}%`,
-                    maxWidth: 'none',
-                    maxHeight: 'none',
-                  }
-                : undefined
+              knownRatio
+                ? { width: '100%', height: '100%', maxWidth: 'none', maxHeight: 'none' }
+                : crop
+                  ? {
+                      position: 'absolute',
+                      top: `${(-crop.top / crop.height) * 100}%`,
+                      left: `${(-crop.left / crop.width) * 100}%`,
+                      width: `${(crop.sourceWidth / crop.width) * 100}%`,
+                      height: `${(crop.sourceHeight / crop.height) * 100}%`,
+                      maxWidth: 'none',
+                      maxHeight: 'none',
+                    }
+                  : undefined
             }
             width={width}
           />
         </div>
-      ) : failed ? (
-        <p className='pss-image-preview-unavailable'>{mt(K.uploadImageUnavailable)}</p>
+      ) : failed || !displayedSrc ? (
+        <AssetPreviewMessage>{mt(K.uploadImageUnavailable)}</AssetPreviewMessage>
       ) : null}
-      {loading && !showBlur ? <AssetPreviewSpinner label={mt(K.uploadImageLoading)} /> : null}
-    </AssetPreviewFrame>
+      {loading && !showBlur ? <AssetPreviewLoading label={mt(K.uploadImageLoading)} /> : null}
+    </>
   )
 }

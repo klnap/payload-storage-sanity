@@ -1,10 +1,11 @@
 'use client'
 
-import { Button, Drawer, toast } from '@payloadcms/ui'
+import { toast } from '@payloadcms/ui'
 import type { UploadEdits } from 'payload'
 import {
   type ComponentType,
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -13,72 +14,47 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
-import { MediaError, mediaErrorText } from '../../mediaError'
+import { isMediaCancellation, mediaErrorText } from '@/core/processing/error'
 import { useMediaTranslation } from '../../useMediaTranslation'
-import { isImageCrop } from '../physicalImageCrop'
-import { AssetPreviewSpinner } from '../preview/AssetPreviewSpinner'
 import { VideoAssetPreview, type VideoPreviewPlayerProps } from '../preview/VideoAssetPreview'
 import type { VideoCropRect } from '../videoCrop'
-import { normalizeVideoCrop, resolveVideoEditorCrop } from '../videoCropGeometry'
-import {
-  capturePoster,
-  decodedFrameMatches,
-  drawVideoFrame,
-  frameCaptureMatches,
-  isCurrentVideoEvent,
-} from '../videoFrame'
+import { posterPreviewLayout } from '../videoCropGeometry'
+import { drawVideoFrame } from '../videoFrame'
 import { AssetEditUpload } from './AssetEditUpload'
-
-type FrameCallback = (now: number, metadata: { mediaTime: number }) => void
-
-type VideoFrameAPI = HTMLVideoElement & {
-  requestVideoFrameCallback?: (callback: FrameCallback) => number
-  cancelVideoFrameCallback?: (id: number) => void
-}
+import {
+  createPosterPreviewQueue,
+  type EditorChanges,
+  posterTimestampChanged,
+  videoEditorOperation,
+} from './editorChanges'
+import { MediaEditorStatus } from './MediaEditorDrawer'
+import { nearestStripIndex } from './posterStrip'
+import { parsePosterTime } from './posterTime'
+import { useHiddenPosterVideo, usePosterStrip, useSizingImageSrc } from './useVideoPosterSources'
+import { PosterFrameSidebar } from './VideoPosterControls'
+import { captureFrame, paintCanvas, seekFrame } from './videoPosterFrames'
+import {
+  type FrameDimensions,
+  getVideoCrop,
+  type PosterFrame,
+  posterTimeline,
+  resolveCropOutput,
+  selectPreviews,
+  timelineReadout,
+} from './videoPosterModel'
 
 export type ConfirmedPosterFrame = {
-  blob?: Blob
-  selected: boolean
+  preview?: HTMLCanvasElement
   timestamp: number
   source: string
 }
 
 type FocalPoint = { x: number; y: number }
 
-type FrameDimensions = { width: number; height: number }
-type DecodedFrame = { timestamp: number; request: number }
-
 // Payload renders an <img> before the video metadata is available.
 const EMPTY_FRAME_SRC =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 const PREVIEW_MAX_EDGE = 960
-
-function getVideoCrop(
-  crop: UploadEdits['crop'],
-  { width: sourceWidth, height: sourceHeight }: FrameDimensions
-) {
-  if (!isImageCrop(crop)) return undefined
-  const rect = resolveVideoEditorCrop(crop, sourceWidth, sourceHeight)
-  return rect ? { rect, sourceWidth, sourceHeight } : undefined
-}
-
-function resolveCropOutput(crop: UploadEdits['crop'], source: FrameDimensions) {
-  const rect = getVideoCrop(crop, source)?.rect
-  if (!rect) return
-  try {
-    return normalizeVideoCrop(rect, source.width, source.height)
-  } catch {
-    return rect
-  }
-}
-
-function formatTimestamp(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '00:00.00'
-  const centiseconds = Math.round(seconds * 100)
-  const minutes = Math.floor(centiseconds / 6000)
-  const remainder = (centiseconds % 6000) / 100
-  return `${String(minutes).padStart(2, '0')}:${remainder.toFixed(2).padStart(5, '0')}`
-}
 
 export type VideoEditorEdits = {
   rect?: VideoCropRect
@@ -89,38 +65,33 @@ export type VideoEditorEdits = {
 type VideoPosterSelectorProps = {
   Player?: ComponentType<VideoPreviewPlayerProps>
   fileName: string
-  hasPoster: boolean
+  poster?: string
+  pendingFrame?: ConfirmedPosterFrame
+  videoMetadata?: { dimensions?: FrameDimensions; duration?: number }
   isProcessing?: boolean
-  onCancelProcessing: () => void
-  progress?: number
   initialCrop?: UploadEdits['crop']
   initialFocalPoint: FocalPoint
   initialTimestamp: number
   onApply: (
     frame: ConfirmedPosterFrame | undefined,
     focalPoint: FocalPoint,
-    edits: VideoEditorEdits
+    edits: VideoEditorEdits,
+    changes: EditorChanges
   ) => void | Promise<void>
   onCancel: () => void
   slug: string
   src: string
 }
 
-export function VideoPosterSelector({ slug, ...props }: VideoPosterSelectorProps) {
-  return (
-    <Drawer className='pss-media-editor-drawer' Header={null} slug={slug}>
-      <VideoPosterEditor key={props.src} {...props} slug={slug} />
-    </Drawer>
-  )
-}
+const SCRUB_COMMIT_MS = 150
 
-function VideoPosterEditor({
+export function VideoPosterEditor({
   Player,
   fileName,
-  hasPoster,
+  poster,
+  pendingFrame,
+  videoMetadata,
   isProcessing,
-  onCancelProcessing,
-  progress,
   initialCrop,
   initialFocalPoint,
   initialTimestamp,
@@ -130,78 +101,118 @@ function VideoPosterEditor({
   src,
 }: VideoPosterSelectorProps) {
   const mt = useMediaTranslation()
-  const [applyError, setApplyError] = useState<string>()
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const posterFrameCanvas = useRef<HTMLCanvasElement>(null)
   const posterPreviewRef = useRef<HTMLCanvasElement>(null)
   const editorRef = useRef<HTMLDivElement>(null)
-  const generation = useRef(0)
+  const [previewQueue] = useState(createPosterPreviewQueue)
+  const scrubPointer = useRef<number | null>(null)
+  const scrubTarget = useRef<number | undefined>(undefined)
+  const mainPlaying = useRef(false)
+  const requestedScrub = useRef<number | undefined>(undefined)
+  const scrubTimer = useRef<number | undefined>(undefined)
   const cancelWait = useRef<(() => void) | undefined>(undefined)
-  const [length, setLength] = useState(0)
-  const [position, setPosition] = useState(0)
-  const [hasSelectedFrame, setHasSelectedFrame] = useState(false)
+  const [playhead, setPlayhead] = useState<number>()
+  const [length, setLength] = useState(videoMetadata?.duration ?? 0)
+  const [selection, setSelection] = useState<number>()
   const [previewHost, setPreviewHost] = useState<HTMLElement | null>(null)
-  const [dimensions, setDimensions] = useState<FrameDimensions>()
+  const [dimensions, setDimensions] = useState(videoMetadata?.dimensions)
   const [editorCrop, setEditorCrop] = useState<UploadEdits['crop']>()
-  const [cropImageSrc, setCropImageSrc] = useState<string>()
+  const cropImageSrc = useSizingImageSrc(dimensions)
   const [loadedCropImageSrc, setLoadedCropImageSrc] = useState<string>()
-  const [playbackPoster, setPlaybackPoster] = useState<string>()
-  const [previewReady, setPreviewReady] = useState(false)
+  const [posterLoaded, setPosterLoaded] = useState<string>()
+  const [initialized, setInitialized] = useState(false)
+  const [initializationFailed, setInitializationFailed] = useState(false)
+  const [sampling, setSampling] = useState(false)
   const [sidebar, setSidebar] = useState<HTMLElement | null>(null)
-  const [frame, setFrame] = useState<DecodedFrame>()
-  const [frameFailed, setFrameFailed] = useState(false)
-  const [seeking, setSeeking] = useState(false)
+  const [frame, setFrame] = useState<PosterFrame>()
+  const [scrubbing, setScrubbing] = useState(false)
+  const [entryText, setEntryText] = useState<string>()
   const [applying, setApplying] = useState(false)
+  const applyingRef = useRef(false)
+  const { video: posterVideo, failed: videoFailed } = useHiddenPosterVideo(src)
+  const strip = usePosterStrip(sampling ? src : undefined, length, mainPlaying, scrubTarget)
   const hasCropImage = Boolean(cropImageSrc)
-  const lastTimestamp = Math.max(0, length - 0.05)
-  const currentFrameReady = frame?.request === generation.current && !seeking
-
-  useEffect(() => {
-    if (currentFrameReady && cropImageSrc && loadedCropImageSrc === cropImageSrc) {
-      setPreviewReady(true)
-    }
-  }, [cropImageSrc, currentFrameReady, loadedCropImageSrc])
+  const { lastTimestamp, initialPosition, position } = posterTimeline({
+    length,
+    initialTimestamp,
+    selection,
+  })
+  const posterChanged = posterTimestampChanged(
+    selection,
+    initialPosition,
+    Boolean(poster || pendingFrame)
+  )
+  const { selectedPreview, visiblePreview } = selectPreviews({
+    frame,
+    pendingFrame,
+    position,
+    posterChanged,
+  })
+  const layout = dimensions
+    ? posterPreviewLayout(resolveCropOutput(editorCrop, dimensions), dimensions)
+    : undefined
+  const showingVideoFrame = playhead !== undefined || Boolean(visiblePreview)
+  const { currentTime, progress } = timelineReadout({ playhead, position, lastTimestamp })
+  const finalizedPoster = !showingVideoFrame && poster
+  const resourcesReady = Boolean(
+    cropImageSrc &&
+      loadedCropImageSrc === cropImageSrc &&
+      sidebar &&
+      previewHost &&
+      length > 0 &&
+      posterVideo &&
+      (visiblePreview || (finalizedPoster && posterLoaded === finalizedPoster))
+  )
+  const failed = videoFailed || initializationFailed
+  const initializing = !initialized
+  const canSelectFrame = lastTimestamp > 0 && !applying && !isProcessing
+  const canApply = initialized && !scrubbing && !applying && !isProcessing
 
   useLayoutEffect(() => {
-    const source = posterFrameCanvas.current
-    const target = posterPreviewRef.current
-    if (!source || !target || !frame || !sidebar || !dimensions) return
+    if (resourcesReady && !failed) setInitialized(true)
+  }, [resourcesReady, failed])
 
-    const crop = resolveCropOutput(editorCrop, dimensions)
-    const scaleX = source.width / dimensions.width
-    const scaleY = source.height / dimensions.height
-    const left = crop ? crop.left * scaleX : 0
-    const top = crop ? crop.top * scaleY : 0
-    const width = crop ? crop.width * scaleX : source.width
-    const height = crop ? crop.height * scaleY : source.height
-    const previewWidth = Math.max(1, Math.round(width))
-    const previewHeight = Math.max(1, Math.round(height))
-    if (target.width !== previewWidth) target.width = previewWidth
-    if (target.height !== previewHeight) target.height = previewHeight
-    target
-      .getContext('2d')
-      ?.drawImage(source, left, top, width, height, 0, 0, target.width, target.height)
-  }, [dimensions, editorCrop, frame, sidebar])
+  useEffect(() => {
+    if (!scrubbing) return
+
+    const finishScrub = () => {
+      scrubPointer.current = null
+      setScrubbing(false)
+    }
+    const finishPointer = (event: PointerEvent) => {
+      if (event.pointerId === scrubPointer.current) finishScrub()
+    }
+    // A drag can end outside the range input or the window.
+    window.addEventListener('pointerup', finishPointer, true)
+    window.addEventListener('pointercancel', finishPointer, true)
+    window.addEventListener('blur', finishScrub)
+    return () => {
+      window.removeEventListener('pointerup', finishPointer, true)
+      window.removeEventListener('pointercancel', finishPointer, true)
+      window.removeEventListener('blur', finishScrub)
+    }
+  }, [scrubbing])
+
+  useEffect(() => {
+    if (!posterVideo) return
+    const { videoWidth: width, videoHeight: height, duration } = posterVideo
+    if (Number.isFinite(duration)) setLength(duration)
+    if (width > 0 && height > 0) setDimensions({ width, height })
+    else setInitializationFailed(true)
+  }, [posterVideo])
+
+  // The canvas lives in the sidebar portal, which mounts after the dimensions are known.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sidebar only signals that the canvas exists
+  useLayoutEffect(() => {
+    const target = posterPreviewRef.current
+    if (!target || !visiblePreview || playhead !== undefined) return
+    paintCanvas(target, visiblePreview)
+  }, [playhead, visiblePreview, sidebar])
 
   useEffect(() => {
     setPreviewHost(
       editorRef.current?.querySelector<HTMLElement>('.edit-upload__focal-wrapper') ?? null
     )
   }, [])
-
-  useEffect(() => {
-    if (!dimensions) return
-    // EditUpload needs an image with the source dimensions for its pixel inputs.
-    // The player and crop handles share the bounds of this transparent image.
-    const { width, height } = dimensions
-    const sizingImage = new Blob(
-      [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`],
-      { type: 'image/svg+xml' }
-    )
-    const url = URL.createObjectURL(sizingImage)
-    setCropImageSrc(url)
-    return () => URL.revokeObjectURL(url)
-  }, [dimensions])
 
   useEffect(() => {
     setSidebar(
@@ -211,409 +222,275 @@ function VideoPosterEditor({
     )
   }, [hasCropImage])
 
-  const invalidate = useCallback(() => {
-    generation.current++
+  const cancelPreview = useCallback(() => {
+    previewQueue.invalidate()
     cancelWait.current?.()
     cancelWait.current = undefined
-  }, [])
+  }, [previewQueue])
 
-  useEffect(() => invalidate, [invalidate])
+  useLayoutEffect(() => cancelPreview, [cancelPreview])
 
-  useEffect(() => {
-    if (!previewHost || frame || frameFailed) return
-    const timer = window.setTimeout(() => {
-      invalidate()
-      setSeeking(false)
-      setFrameFailed(true)
-      toast.error(mt(K.uploadVideoLoadTimeout))
-    }, 15_000)
-    return () => window.clearTimeout(timer)
-  }, [frame, frameFailed, invalidate, mt, previewHost])
+  const seekPoster = (video: HTMLVideoElement, target: number, isCurrent: () => boolean) =>
+    seekFrame(video, target, isCurrent, cancelWait)
 
-  const waitForSeek = (video: HTMLVideoElement, target: number, request: number) =>
-    new Promise<void>((resolve, reject) => {
-      let settled = false
-      const timeout = window.setTimeout(
-        () => finish(new MediaError(K.uploadVideoSeekTimeout)),
-        8000
-      )
-      const cleanup = () => {
-        window.clearTimeout(timeout)
-        video.removeEventListener('seeked', onSeeked)
-        if (cancelWait.current === cancel) cancelWait.current = undefined
-      }
-      const finish = (cause?: Error) => {
-        if (settled) return
-        settled = true
-        cleanup()
-        if (cause) reject(cause)
-        else resolve()
-      }
-      const onSeeked = () => {
-        if (request !== generation.current) return finish()
-        if (!video.seeking && Math.abs(video.currentTime - target) <= 0.05) finish()
-      }
-      const cancel = () => finish()
-      cancelWait.current = cancel
-      video.addEventListener('seeked', onSeeked)
-      try {
-        video.currentTime = target
-        onSeeked()
-      } catch {
-        finish(new MediaError(K.uploadVideoCannotSeek))
-      }
-    })
-
-  const waitForFrame = (video: HTMLVideoElement, target: number, request: number) =>
-    new Promise<number>((resolve, reject) => {
-      const frameVideo = video as VideoFrameAPI
-      let settled = false
-      let frameId: number | undefined
-      let animationFrame: number | undefined
-      const timeout = window.setTimeout(
-        () => finish(undefined, new MediaError(K.uploadVideoDecodeTimeout)),
-        8000
-      )
-      const cleanup = () => {
-        window.clearTimeout(timeout)
-        if (frameId !== undefined) frameVideo.cancelVideoFrameCallback?.(frameId)
-        if (animationFrame !== undefined) window.cancelAnimationFrame(animationFrame)
-        if (cancelWait.current === cancel) cancelWait.current = undefined
-      }
-      const finish = (time?: number, cause?: Error) => {
-        if (settled) return
-        settled = true
-        cleanup()
-        if (cause) reject(cause)
-        else if (time !== undefined) resolve(time)
-        else resolve(Number.NaN)
-      }
-      const cancel = () => finish()
-      cancelWait.current = cancel
-      let readyOnPreviousTick = false
-      const inspect = (mediaTime = video.currentTime) => {
-        if (request !== generation.current) return finish()
-        const ready =
-          !video.seeking &&
-          video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-          decodedFrameMatches(target, video.currentTime, mediaTime)
-        if (ready && readyOnPreviousTick) {
-          finish(mediaTime)
-          return
-        }
-        readyOnPreviousTick = ready
-        animationFrame = window.requestAnimationFrame(() => inspect())
-      }
-      // A paused video may not emit a presentation callback. Poll after a
-      // render tick so the browser can finish presenting the new frame.
-      animationFrame = window.requestAnimationFrame(() => inspect())
-      if (!settled && frameVideo.requestVideoFrameCallback) {
-        const observe = (_now: number, metadata: { mediaTime: number }) => {
-          if (request !== generation.current) return finish()
+  const previewFrame = (target: number) => {
+    cancelPreview()
+    setSelection(target)
+    previewQueue.enqueue((request) => {
+      const video = posterVideo
+      if (!video) return
+      const isCurrent = () => previewQueue.isCurrent(request) && video.isConnected
+      void seekPoster(video, target, isCurrent)
+        .then((ready) => {
+          if (!ready || !isCurrent()) return
           if (
-            !video.seeking &&
-            video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-            decodedFrameMatches(target, video.currentTime, metadata.mediaTime)
-          ) {
-            finish(metadata.mediaTime)
+            !posterTimestampChanged(target, initialPosition, Boolean(poster || pendingFrame)) &&
+            (!pendingFrame || pendingFrame.preview)
+          )
             return
-          }
-          frameId = frameVideo.requestVideoFrameCallback?.(observe)
-        }
-        frameId = frameVideo.requestVideoFrameCallback(observe)
-      }
+          setFrame({ timestamp: target, canvas: captureFrame(video, PREVIEW_MAX_EDGE) })
+        })
+        .catch(() => {
+          if (isCurrent() && !initialized) setInitializationFailed(true)
+        })
+        .finally(() => {
+          // The live scrub frame stays on screen until the exact frame has replaced it.
+          if (isCurrent()) setPlayhead(undefined)
+        })
     })
-
-  const seek = async (next: number, knownLength = length) => {
-    const video = videoRef.current
-    if (!video || !Number.isFinite(next) || !Number.isFinite(knownLength) || knownLength <= 0)
-      return
-    invalidate()
-    const request = generation.current
-    const target = Math.min(Math.max(next, 0), Math.max(0, knownLength - 0.05))
-    setPosition(target)
-    setSeeking(true)
-    setFrameFailed(false)
-    try {
-      if (video.seeking || Math.abs(video.currentTime - target) > 0.001)
-        await waitForSeek(video, target, request)
-      if (request !== generation.current || videoRef.current !== video) return
-      const mediaTime = await waitForFrame(video, target, request)
-      if (request !== generation.current || videoRef.current !== video) return
-      if (
-        !Number.isFinite(mediaTime) ||
-        !decodedFrameMatches(target, video.currentTime, mediaTime)
-      ) {
-        throw new MediaError(K.uploadVideoFrameMismatch)
-      }
-      posterFrameCanvas.current ??= document.createElement('canvas')
-      const preview = posterFrameCanvas.current
-      drawVideoFrame(video, preview, PREVIEW_MAX_EDGE)
-      // Keep the initial decoded frame visible while the playback element loads.
-      if (!playbackPoster) setPlaybackPoster(preview.toDataURL('image/jpeg', 0.85))
-      setFrame({ timestamp: target, request })
-    } catch (cause) {
-      if (request === generation.current && videoRef.current === video) {
-        setFrameFailed(true)
-        toast.error(mediaErrorText(mt, cause, K.uploadVideoDecodeFailed))
-      }
-    } finally {
-      if (request === generation.current && videoRef.current === video) {
-        setSeeking(false)
-      }
-    }
   }
 
-  const canSelectFrame = lastTimestamp > 0 && !applying && !isProcessing
-  const posterChanged =
-    hasSelectedFrame &&
-    (!hasPoster || Math.abs(position - Math.min(initialTimestamp, lastTimestamp)) >= 0.005)
-  const canApply = previewReady && currentFrameReady && !applying && !isProcessing
-  const apply = async ({ crop, focalPoint }: UploadEdits) => {
-    const video = videoRef.current
-    if (
-      !frame ||
-      !dimensions ||
-      !video ||
-      !canApply ||
-      frame.request !== generation.current ||
-      video.seeking ||
-      !decodedFrameMatches(frame.timestamp, video.currentTime)
-    )
-      return
+  // Rebuild the preview of a confirmed frame that was kept without its canvas.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run once the poster video is ready
+  useEffect(() => {
+    if (posterVideo && pendingFrame && !pendingFrame.preview && !frame)
+      previewFrame(pendingFrame.timestamp)
+  }, [posterVideo])
+
+  const seekForScrub = (video: HTMLVideoElement, target: number) => {
+    requestedScrub.current = target
+    try {
+      // Keyframe seeks are near-instant; the exact frame is selected when the drag ends.
+      if (video.fastSeek) video.fastSeek(target)
+      else video.currentTime = target
+    } catch {
+      // The exact preview after the drag reports seek problems.
+    }
+  }
+  const commitScrub = () => {
+    window.clearTimeout(scrubTimer.current)
+    const target = scrubTarget.current
+    scrubTarget.current = undefined
+    requestedScrub.current = undefined
+    if (target !== undefined) previewFrame(target)
+  }
+  const scrubTo = (target: number) => {
+    setSampling(true)
+    const video = posterVideo
+    if (!video) return previewFrame(target)
+    cancelPreview()
+    scrubTarget.current = target
+    setSelection(target)
+    setPlayhead(target)
+    const sampled = strip.current
+    const nearest = sampled?.frames[nearestStripIndex(target, sampled.layout)]
+    const canvas = posterPreviewRef.current
+    if (nearest && canvas) paintCanvas(canvas, nearest)
+    if (!video.seeking) seekForScrub(video, target)
+    window.clearTimeout(scrubTimer.current)
+    scrubTimer.current = window.setTimeout(commitScrub, SCRUB_COMMIT_MS)
+  }
+  // Draw every seek result straight into the poster canvas and follow the latest slider value.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: seekForScrub only reads refs
+  useEffect(() => {
+    if (!posterVideo) return
+    const onSeeked = () => {
+      const target = scrubTarget.current
+      if (target === undefined) return
+      const canvas = posterPreviewRef.current
+      if (
+        canvas &&
+        posterVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+        posterVideo.videoWidth > 0
+      )
+        drawVideoFrame(posterVideo, canvas, PREVIEW_MAX_EDGE)
+      if (requestedScrub.current !== target) seekForScrub(posterVideo, target)
+    }
+    posterVideo.addEventListener('seeked', onSeeked)
+    return () => posterVideo.removeEventListener('seeked', onSeeked)
+  }, [posterVideo])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: commitScrub only reads refs and calls previewFrame
+  useEffect(() => {
+    if (!scrubbing) commitScrub()
+  }, [scrubbing])
+  useEffect(() => () => window.clearTimeout(scrubTimer.current), [])
+
+  // Without a saved or chosen poster the poster is the first frame; show it straight away.
+  const needsInitialFrame = !poster && !pendingFrame && !frame && selection === undefined
+  // biome-ignore lint/correctness/useExhaustiveDependencies: seekPoster only uses refs and its arguments
+  useEffect(() => {
+    if (!posterVideo || !needsInitialFrame || !(length > 0)) return
+    let cancelled = false
+    const isCurrent = () => !cancelled && posterVideo.isConnected
+    void seekPoster(posterVideo, initialPosition, isCurrent)
+      .then((ready) => {
+        if (!ready || !isCurrent()) return
+        const canvas = captureFrame(posterVideo, PREVIEW_MAX_EDGE)
+        setFrame((current) => current ?? { timestamp: initialPosition, canvas })
+      })
+      .catch(() => {
+        if (isCurrent()) setInitializationFailed(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [posterVideo, needsInitialFrame, length, initialPosition])
+
+  const commitEntry = () => {
+    const typed = entryText === undefined ? undefined : parsePosterTime(entryText)
+    setEntryText(undefined)
+    if (typed === undefined || !canSelectFrame) return
+    previewFrame(Math.min(Math.max(typed, 0), lastTimestamp))
+  }
+  const startScrub = (event: ReactPointerEvent<HTMLInputElement>) => {
+    if (!event.isPrimary || event.button !== 0 || scrubPointer.current !== null) return
+    scrubPointer.current = event.pointerId
+    setScrubbing(true)
+  }
+  const apply = async ({ crop, focalPoint }: UploadEdits, changes: EditorChanges) => {
+    if (!dimensions || !canApply || applyingRef.current || scrubPointer.current !== null) return
     const selectedCrop = getVideoCrop(crop, dimensions)
-    const selected = posterChanged
+    const operation = videoEditorOperation(changes, selectedCrop?.rect)
+    if (operation === 'none') return
     const edits: VideoEditorEdits = {
       rect: selectedCrop?.rect,
       sourceWidth: dimensions.width,
       sourceHeight: dimensions.height,
     }
-
-    setApplyError(undefined)
+    cancelPreview()
+    applyingRef.current = true
     setApplying(true)
     try {
-      const blob = selected ? await capturePoster(video, 1280) : undefined
-      if (
-        videoRef.current !== video ||
-        !frameCaptureMatches(
-          frame.request,
-          generation.current,
-          src,
-          video.getAttribute('src') ?? ''
-        )
-      )
-        return
-      const poster =
-        blob || selectedCrop
-          ? { blob, selected, timestamp: frame.timestamp, source: src }
-          : undefined
-      await onApply(poster, focalPoint ?? initialFocalPoint, edits)
+      let preview = selectedPreview
+      if (changes.poster && !preview) {
+        const video = posterVideo
+        if (video) {
+          const isCurrent = () => video.isConnected
+          const ready = await seekPoster(video, position, isCurrent).catch(() => false)
+          if (!isCurrent()) return
+          if (ready) preview = captureFrame(video, PREVIEW_MAX_EDGE)
+        }
+      }
+      const confirmed = changes.poster
+        ? { timestamp: position, source: src, preview: preview ?? undefined }
+        : undefined
+      await onApply(confirmed, focalPoint ?? initialFocalPoint, edits, changes)
     } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
-        setApplyError(mediaErrorText(mt, cause, K.videoProcessingFailed))
+      if (!isMediaCancellation(cause)) {
+        toast.error(mediaErrorText(mt, cause, K.videoProcessingFailed))
       }
     } finally {
+      applyingRef.current = false
       setApplying(false)
     }
   }
 
-  const retryPosterPreview = frameFailed && (
-    <Button
-      buttonStyle='secondary'
-      margin={false}
-      onClick={() => {
-        setFrameFailed(false)
-        videoRef.current?.load()
-      }}
-      size='small'
-      type='button'
-    >
-      {mt(K.uploadRetryPosterPreview)}
-    </Button>
-  )
-
   return (
-    <div className='pss-video-poster-selector'>
-      {previewHost &&
-        previewReady &&
-        createPortal(
-          <div className='pss-video-editor-playback'>
-            <VideoAssetPreview
-              Player={Player}
-              fill
-              poster={playbackPoster}
-              preload='metadata'
-              src={src}
-            />
-          </div>,
-          previewHost
-        )}
-      {previewHost &&
-        !previewReady &&
-        !frameFailed &&
-        createPortal(
-          <div className='pss-video-editor-loading'>
-            <AssetPreviewSpinner label={mt(K.uploadVideoLoading)} />
-          </div>,
-          previewHost
-        )}
-      {previewHost?.parentElement &&
-        !sidebar &&
-        retryPosterPreview &&
-        createPortal(
-          <div className='pss-video-editor-retry'>{retryPosterPreview}</div>,
-          previewHost.parentElement
-        )}
-      {previewHost &&
-        createPortal(
-          <video
-            aria-hidden='true'
-            className='pss-video-decoder'
-            crossOrigin='anonymous'
-            muted
-            onError={(event) => {
-              invalidate()
-              setSeeking(false)
-              setFrame(undefined)
-              setPreviewReady(false)
-              setFrameFailed(true)
-              toast.error(
-                event.currentTarget.error?.code === 3
-                  ? mt(K.uploadVideoDecodeError)
-                  : mt(K.uploadVideoLoadError)
-              )
-            }}
-            onLoadedMetadata={(event) => {
-              if (
-                !isCurrentVideoEvent(
-                  event.currentTarget,
-                  videoRef.current,
-                  event.currentTarget.getAttribute('src') ?? '',
-                  src
-                )
-              )
-                return
-              const seconds = Number.isFinite(event.currentTarget.duration)
-                ? event.currentTarget.duration
-                : length
-              setLength(seconds)
-              const { videoWidth: width, videoHeight: height } = event.currentTarget
-              if (width > 0 && height > 0) {
-                setDimensions((previous) =>
-                  previous?.width === width && previous.height === height
-                    ? previous
-                    : { width, height }
-                )
-              }
-              // Start just inside a new clip. Its first frame may be black.
-              const start = hasPoster ? initialTimestamp : Math.min(0.5, seconds * 0.1)
-              void seek(start, seconds)
-            }}
-            playsInline
-            preload='auto'
-            ref={videoRef}
-            src={src}
-          />,
-          previewHost
-        )}
-      <div
-        className='pss-video-edit'
-        data-detached-controls={Boolean(Player)}
-        data-preview-ready={previewReady}
-        ref={editorRef}
-        style={
-          dimensions
-            ? ({ '--pss-video-ratio': dimensions.width / dimensions.height } as CSSProperties)
-            : undefined
-        }
-        onLoadCapture={(event) => {
-          const image = event.target
-          if (image instanceof HTMLImageElement && image.getAttribute('src') === cropImageSrc) {
-            setLoadedCropImageSrc(cropImageSrc)
-          }
-        }}
-      >
-        <AssetEditUpload
-          canApply={canApply}
-          drawerSlug={slug}
-          fileName={fileName}
-          fileSrc={cropImageSrc ?? EMPTY_FRAME_SRC}
-          initialCrop={initialCrop}
-          initialFocalPoint={initialFocalPoint}
-          minimumCropSize={2}
+    <>
+      {initializing && (
+        <MediaEditorStatus
+          failed={failed}
+          label={fileName}
+          message={failed ? K.uploadVideoCannotPlay : K.uploadVideoLoading}
           onClose={onCancel}
-          onCropChange={setEditorCrop}
-          onSave={(edits) => void apply(edits)}
-          posterChanged={posterChanged}
-          showCrop={hasCropImage}
-          showFocalPoint={hasCropImage}
         />
-      </div>
-      {sidebar &&
-        createPortal(
-          <section className='edit-upload__groupWrap pss-video-poster-group'>
-            <div className='edit-upload__titleWrap'>
-              <h3>{mt(K.uploadPosterFrame)}</h3>
-            </div>
-            {isProcessing && (
-              <div className='pss-video-processing__progress'>
-                <span>
-                  {progress === undefined
-                    ? mt(K.videoProcessingPreparing)
-                    : mt(K.videoProcessingProgress, { percent: String(progress) })}
-                </span>
-                <progress aria-label={mt(K.videoProcessingPreparing)} max={100} value={progress} />
-                <Button
-                  buttonStyle='secondary'
-                  margin={false}
-                  onClick={onCancelProcessing}
-                  size='small'
-                  type='button'
-                >
-                  {mt(K.videoCancelProcessing)}
-                </Button>
-              </div>
-            )}
-            {applyError && (
-              <p className='pss-video-processing__error' role='alert'>
-                {applyError}
-              </p>
-            )}
-            <div className='pss-video-poster-frame'>
-              <canvas
-                className='pss-video-poster-preview'
-                hidden={!previewReady}
-                ref={posterPreviewRef}
-                role='img'
-                aria-label={mt(K.uploadPosterSelectedFrame)}
-              />
-              {!previewReady &&
-                (retryPosterPreview || <AssetPreviewSpinner label={mt(K.uploadPosterLoading)} />)}
-            </div>
-            <div className='pss-video-poster-timeline'>
-              <input
-                aria-label={mt(K.uploadPosterTimeline)}
-                className='pss-video-poster-timeline__input'
-                disabled={!canSelectFrame}
-                max={lastTimestamp}
-                min={0}
-                onChange={(event) => {
-                  setHasSelectedFrame(true)
-                  void seek(Number(event.target.value))
+      )}
+      <div
+        className='pss-video-poster-selector'
+        data-editor-initializing={initializing || undefined}
+        inert={initializing}
+      >
+        {previewHost &&
+          createPortal(
+            <div className='pss-video-editor-playback'>
+              <VideoAssetPreview
+                Player={Player}
+                fill
+                dimensions={dimensions}
+                onPlay={() => {
+                  mainPlaying.current = true
                 }}
-                onPointerDown={() => setHasSelectedFrame(true)}
-                step={0.01}
-                type='range'
-                value={position}
+                onPause={() => {
+                  mainPlaying.current = false
+                }}
+                poster={poster}
+                preload='none'
+                src={src}
               />
-              <output className='pss-video-poster-timeline__labels'>
-                <span>{formatTimestamp(position)}</span>
-                <span>{formatTimestamp(length)}</span>
-              </output>
-            </div>
-          </section>,
-          sidebar
-        )}
-    </div>
+            </div>,
+            previewHost
+          )}
+        <div
+          className='pss-video-edit'
+          data-detached-controls={Boolean(Player)}
+          ref={editorRef}
+          style={
+            dimensions
+              ? ({ '--pss-video-ratio': dimensions.width / dimensions.height } as CSSProperties)
+              : undefined
+          }
+          onErrorCapture={({ target }) => {
+            if (target instanceof HTMLImageElement && target.getAttribute('src') === cropImageSrc) {
+              setInitializationFailed(true)
+            }
+          }}
+          onLoadCapture={(event) => {
+            const image = event.target
+            if (image instanceof HTMLImageElement && image.getAttribute('src') === cropImageSrc) {
+              setLoadedCropImageSrc(cropImageSrc)
+            }
+          }}
+        >
+          <AssetEditUpload
+            canApply={canApply}
+            drawerSlug={slug}
+            fileName={fileName}
+            fileSrc={cropImageSrc ?? EMPTY_FRAME_SRC}
+            initialCrop={initialCrop}
+            initialFocalPoint={initialFocalPoint}
+            minimumCropSize={2}
+            onClose={onCancel}
+            onCropChange={setEditorCrop}
+            onSave={(edits, changes) => void apply(edits, changes)}
+            posterChanged={posterChanged}
+            showCrop={hasCropImage}
+            showFocalPoint={hasCropImage}
+          />
+        </div>
+        {sidebar &&
+          createPortal(
+            <PosterFrameSidebar
+              canSelectFrame={canSelectFrame}
+              currentTime={currentTime}
+              entryText={entryText}
+              lastTimestamp={lastTimestamp}
+              layout={layout}
+              length={length}
+              onEntryCancel={() => setEntryText(undefined)}
+              onEntryChange={setEntryText}
+              onEntryCommit={commitEntry}
+              onScrub={scrubTo}
+              onScrubStart={startScrub}
+              poster={poster}
+              onPosterError={() => setInitializationFailed(true)}
+              onPosterLoad={() => setPosterLoaded(poster)}
+              previewRef={posterPreviewRef}
+              progress={progress}
+              showingVideoFrame={showingVideoFrame}
+            />,
+            sidebar
+          )}
+      </div>
+    </>
   )
 }

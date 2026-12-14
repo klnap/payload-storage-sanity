@@ -1,6 +1,7 @@
+import type { SanityMediaDocument } from '@/assets/document'
 import { mediaSyncStatus } from '@/assets/sync/assetSync'
 import { isUnavailableSyncStatus, normalizeSyncStatus } from '@/assets/sync/status'
-import type { SanityMediaDocument } from '@/assets/document'
+import { applyImageParams, type ImageSize } from '@/consumers/imageParams'
 import { getSanityAssetPath, getSanityAssetUrl } from '@/sanity/assets'
 import {
   isSanityCompatibleHost,
@@ -10,7 +11,6 @@ import {
   trimTrailingSlash,
 } from '@/sanity/cdn'
 import { classifySanityAssetType } from './classifySanityAssetType'
-import { applyImageParams, type ImageSize } from '@/consumers/imageParams'
 
 const DEFAULT_CDN_ORIGIN = 'https://cdn.sanity.io'
 

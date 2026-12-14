@@ -39,14 +39,15 @@ const strings = {
   documentPreviewUnavailable:
     'Could not load the document preview. Use the toolbar to open or download the file.',
   imageProcessingError: '{{reason}}',
-  imageProcessingPreparing: 'Preparing image…',
-  videoProcessingPreparing: 'Preparing video…',
-  videoProcessingProgress: 'Processing video ({{percent}}%)',
   videoCancelProcessing: 'Cancel processing',
+  nativeProcessingBusy: 'The server is processing other media. Try again shortly.',
+  nativeProcessingFailed:
+    'The server could not prepare this media. Try again or contact your administrator.',
   videoProcessingFailed:
     'Could not prepare the video. Try again, use a different browser or select another file.',
   videoProcessingColor:
     'This video uses HDR, wide-gamut colors or an unsupported HEVC color format. Export an SDR version and try again.',
+  videoCropTimecodeOmitted: 'The cropped video does not include the original timecode metadata.',
   videoProcessingTracks:
     'The video contains tracks that cannot be preserved in the resulting MP4. Export a compatible file and try again.',
   videoProcessingNoSavings:
@@ -56,10 +57,28 @@ const strings = {
   videoProcessingAudio:
     'The audio cannot be converted to AAC on this device. Export a file with compatible audio or try another browser.',
   videoProcessingSize: 'The result exceeds the {{size}} limit. Select a smaller or shorter video.',
+  videoProcessingAnalysisLimit:
+    'This video exceeds the browser analysis limit. Try a shorter clip.',
+  videoOutputMimeRejected: 'This collection does not accept the MP4 required for this edit.',
+  videoSourceUnsupported: 'This editor cannot process this video format.',
+  videoSourceMalformed:
+    'The video structure could not be read. Check that the source file is intact.',
+  videoTrackInventoryUnavailable:
+    'This editor cannot verify that all tracks would be preserved in the resulting MP4.',
+  videoProcessingDecoder: 'This browser cannot decode a track required for the requested edit.',
+  videoProcessingEncoder:
+    'This browser cannot encode the requested video output. Try another browser or a smaller crop.',
+  videoSourceRangeFailed:
+    'The video server did not provide the byte range needed for editing. Check video access or try the local file.',
   videoProcessingInput:
     'The source video could not be read or is outside the editing limits. Select a compatible source within the processing limits.',
   videoDownloadFailed:
     'Could not read the source video. Check your connection and video access, then try again.',
+  processingProgress: 'Processing ({{percent}}%)',
+  processing: 'Processing…',
+  imageSourceUnavailable:
+    'Could not read the source image. Check image access and try again. The original file is unchanged.',
+  imageSourceMalformed: 'The image file is damaged or has an invalid structure.',
   videoPosterSkipped:
     'The browser could not capture a poster. You can still upload the original video.',
   uploadNetworkUnavailable:
@@ -69,9 +88,6 @@ const strings = {
   uploadRequestAborted: 'Upload cancelled.',
   uploadRedirectMismatch:
     'The upload service redirected the request. Check the configured upload URL.',
-  uploadBusy: 'Uploading…',
-  uploadProgress: 'Upload ({{percent}}%)',
-  uploadSaving: 'Saving…',
   uploadReplaceFile: 'Replace file',
   cropAspectRatio: 'Aspect ratio preset',
   cropAspectLock: 'Lock proportions',
@@ -167,6 +183,8 @@ const strings = {
   uploadImageLoading: 'Loading image',
   uploadVideoCannotPlay: 'Could not play this video.',
   uploadVideoSourceUnavailable: 'Video source unavailable.',
+  uploadAudioSourceUnavailable: 'Audio source unavailable.',
+  uploadAudioLoading: 'Loading audio',
   uploadRetry: 'Retry',
   uploadMetadataSize: 'Size',
   uploadMetadataDimensions: 'Dimensions',
@@ -187,6 +205,7 @@ const strings = {
   uploadPosterSelectedFrame: 'Selected poster frame',
   uploadPosterLoading: 'Loading poster preview',
   uploadPosterTimeline: 'Poster frame timeline',
+  uploadPosterTimeEntry: 'Poster frame time',
   gallerySaveLayoutFailed: 'Could not save the media layout preference.',
   galleryLoading: 'Loading media',
   galleryResults: 'Media results',
@@ -205,7 +224,7 @@ const strings = {
   galleryUntitledAudio: 'Untitled audio',
   galleryUntitledFile: 'Untitled file',
   videoCropWorkerFailed: 'Video processing failed. The original is unchanged.',
-  externalUploadFailed: 'External upload failed.',
+  externalUploadFailed: 'Something went wrong while uploading. Please try again.',
   imageCropUnsupportedFormat:
     'The image format could not be safely identified for physical cropping.',
   imageCropInvalidDimensions: 'The source image has invalid pixel dimensions.',
@@ -257,6 +276,14 @@ const strings = {
   videoFrameReadFailed: 'Could not read the video preview.',
   posterPreparationFailed: 'Could not prepare the poster.',
   posterFileLimit: 'The selected poster is too large.',
+  externalUploadTicketUnavailable:
+    'Could not request an upload ticket from Payload. Check that the Payload app is reachable, then try again.',
+  externalUploadLocalUnavailable:
+    'Could not connect to the local upload service. Start the local Worker or upload server and check its configured URL, then try again.',
+  externalUploadServiceUnavailable:
+    'Could not connect to the external upload service. Check the upload URL, service availability, and whether it allows requests from this Admin origin.',
+  externalUploadTooLarge:
+    'The file exceeds an upload size limit (HTTP 413). Choose a smaller file.',
   externalUploadTicketMismatch: 'Upload ticket response does not match the configured transport.',
   externalUploadReceiptMissing: 'External upload response has no signed receipt.',
   externalUploadTicketFailed: 'Upload ticket request failed ({{status}}).',
@@ -316,8 +343,17 @@ export const sanityStoragePluginTranslations = {
       uploadRequestTimeout:
         'Przesyłanie lub zapis trwały zbyt długo. Spróbuj ponownie lub wybierz mniejszy plik.',
       uploadRequestAborted: 'Anulowano przesyłanie.',
+      externalUploadFailed: 'Coś poszło nie tak podczas przesyłania. Spróbuj ponownie.',
       uploadRedirectMismatch:
         'Usługa przekierowała żądanie. Sprawdź skonfigurowany adres przesyłania.',
+      externalUploadTicketUnavailable:
+        'Nie udało się pobrać biletu przesyłania z Payload. Sprawdź, czy aplikacja Payload jest dostępna, i spróbuj ponownie.',
+      externalUploadLocalUnavailable:
+        'Nie udało się połączyć z lokalną usługą przesyłania. Uruchom lokalnego Workera lub serwer przesyłania, sprawdź jego adres i spróbuj ponownie.',
+      externalUploadServiceUnavailable:
+        'Nie udało się połączyć z zewnętrzną usługą przesyłania. Sprawdź jej adres, dostępność oraz to, czy zezwala na żądania z adresu tego panelu Admin.',
+      externalUploadTooLarge:
+        'Plik przekracza limit rozmiaru przesyłania (HTTP 413). Wybierz mniejszy plik.',
       sanityUsageDrawerTitle: 'Wykorzystanie zasobów',
       sanityUsageBillingPeriod: 'Okres rozliczeniowy {{period}} (UTC)',
       sanityUsageUpdated: 'Zaktualizowano {{time}}',
@@ -359,14 +395,15 @@ export const sanityStoragePluginTranslations = {
         'Podgląd PDF jest tutaj niedostępny. Otwórz lub pobierz plik z paska narzędzi.',
       documentPreviewUnavailable:
         'Nie udało się wczytać podglądu dokumentu. Otwórz lub pobierz plik z paska narzędzi.',
-      imageProcessingPreparing: 'Przygotowywanie zdjęcia…',
-      videoProcessingPreparing: 'Przygotowywanie filmu…',
-      videoProcessingProgress: 'Przetwarzanie wideo ({{percent}}%)',
       videoCancelProcessing: 'Anuluj przetwarzanie',
+      nativeProcessingBusy: 'Serwer przetwarza inne pliki. Spróbuj ponownie za chwilę.',
+      nativeProcessingFailed:
+        'Serwer nie mógł przygotować pliku. Spróbuj ponownie lub skontaktuj się z administratorem.',
       videoProcessingFailed:
         'Nie udało się przygotować filmu. Spróbuj ponownie, użyj innej przeglądarki lub wybierz inny plik.',
       videoProcessingColor:
         'Film używa HDR, szerokiej gamy kolorów lub nieobsługiwanego formatu kolorów HEVC. Wyeksportuj wersję SDR i spróbuj ponownie.',
+      videoCropTimecodeOmitted: 'Wykadrowany film nie zawiera oryginalnego kodu czasowego.',
       videoProcessingTracks:
         'Nie można zachować wszystkich ścieżek filmu w wynikowym MP4. Wyeksportuj zgodny plik i spróbuj ponownie.',
       videoProcessingNoSavings:
@@ -377,10 +414,27 @@ export const sanityStoragePluginTranslations = {
         'To urządzenie nie może przekonwertować dźwięku do AAC. Wyeksportuj plik ze zgodnym dźwiękiem lub użyj innej przeglądarki.',
       videoProcessingSize:
         'Plik wynikowy przekracza limit {{size}}. Wybierz mniejszy plik lub krótszy film.',
+      videoProcessingAnalysisLimit:
+        'Film przekracza limit analizy w przeglądarce. Spróbuj użyć krótszego klipu.',
+      videoOutputMimeRejected: 'Ta kolekcja nie przyjmuje plików MP4 wymaganych do tej edycji.',
+      videoSourceUnsupported: 'Edytor nie obsługuje tego formatu wideo.',
+      videoSourceMalformed: 'Nie można odczytać struktury filmu. Sprawdź, czy plik jest kompletny.',
+      videoTrackInventoryUnavailable:
+        'Edytor nie może potwierdzić, że wszystkie ścieżki zostaną zachowane w wynikowym MP4.',
+      videoProcessingDecoder: 'Przeglądarka nie może zdekodować ścieżki potrzebnej do tej edycji.',
+      videoProcessingEncoder:
+        'Przeglądarka nie może zakodować wyniku. Spróbuj w innej przeglądarce lub wybierz mniejszy kadr.',
+      videoSourceRangeFailed:
+        'Serwer nie zwrócił fragmentu potrzebnego do edycji. Sprawdź dostęp do filmu lub użyj pliku lokalnego.',
       videoProcessingInput:
         'Nie można odczytać pliku lub przekracza on limity edytora. Wybierz zgodny plik w granicach limitów przetwarzania.',
       videoDownloadFailed:
         'Nie udało się odczytać filmu. Sprawdź połączenie i dostęp do pliku, a następnie spróbuj ponownie.',
+      processingProgress: 'Przetwarzanie ({{percent}}%)',
+      processing: 'Przetwarzanie…',
+      imageSourceUnavailable:
+        'Nie udało się odczytać obrazu źródłowego. Sprawdź dostęp do obrazu i spróbuj ponownie. Plik oryginalny pozostał bez zmian.',
+      imageSourceMalformed: 'Plik obrazu jest uszkodzony lub ma nieprawidłową strukturę.',
       videoPosterSkipped:
         'Przeglądarka nie mogła pobrać klatki na plakat. Wciąż możesz zapisać oryginalny film.',
     },

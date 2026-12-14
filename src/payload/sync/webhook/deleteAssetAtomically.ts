@@ -1,9 +1,9 @@
 import type { SanityClient } from '@sanity/client'
 import type { Payload, PayloadRequest } from 'payload'
-import { createSanityAssetFetchCache } from '../fetch/sanityAssetCache'
-import { fetchSanityAssetSafe } from '../fetch/fetchAsset'
-import { markMediaBySanityAssetId } from '../markAsset'
 import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
+import { fetchSanityAssetSafe } from '../fetch/fetchAsset'
+import { createSanityAssetFetchCache } from '../fetch/sanityAssetCache'
+import { markMediaBySanityAssetId } from '../markAsset'
 
 export type AtomicAssetDeleteOutcome =
   | { kind: 'deleted'; rows: number }

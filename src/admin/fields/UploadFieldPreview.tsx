@@ -1,220 +1,32 @@
 'use client'
 
 import {
-  Thumbnail,
   UploadField,
   useConfig,
-  useDocumentEvents,
   useFieldPath,
   useFormFields,
   useLocale,
   useTranslation,
 } from '@payloadcms/ui'
 import type { UploadFieldClientProps } from 'payload'
-import { formatAdminURL } from 'payload/shared'
-import {
-  type CSSProperties,
-  Fragment,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { type CSSProperties, Fragment, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { applyImageParams, isImagePath } from '@/consumers/imageParams'
-import { mediaTypeFromMimeType } from '@/core/asset-kind'
 import { type ResolvedPreviewSize, resolvePreviewSize } from '@/core/config/previewSize'
 import { isSanityCompatibleHost } from '@/sanity/cdn'
-import { justifiedRatio, justify } from '../gallery/justified'
-import { AssetPreviewFrame } from '../upload/preview/AssetPreviewFrame'
-import { useJustifiedDropAnimation } from './useJustifiedDropAnimation'
+import { getSanityHasAlpha, getSanityLqip } from '../gallery/lqip'
+import { AssetPreview } from '../upload/preview/AssetPreview'
+import { resolveAmbientBackdrop } from '../upload/preview/ambientBackdrop'
+import { RelationshipImagePreview, RelationshipVideoPreview, RowPreview } from './RelationshipMedia'
+import { absoluteURL, matchPreviewRows, selectedAssets } from './relationshipPreview'
+import { usePreviewDocuments } from './usePreviewDocuments'
+import { useJustifiedTiles } from './useJustifiedTiles'
+import { useUploadRows } from './useUploadRows'
 
-const detailsClass = 'upload-relationship-details'
 const defaultSize = resolvePreviewSize(undefined, 'admin.previewSize')
 const tileThumbnailSide = 390
 const largeThumbnail = resolvePreviewSize('large', 'admin.previewSize')
 const minTileSize = 80
-
-type SelectedAsset = { collection: string; id: string }
-type PreviewDocument = {
-  id: string | number
-  filename?: string
-  height?: number
-  mimeType?: string
-  thumbnailURL?: string
-  url?: string
-  width?: number
-}
-type PreviewRow = {
-  node: HTMLElement
-  drag?: HTMLElement | null
-  filenameNode: HTMLElement | null
-  sortableItem?: HTMLElement | null
-  url?: string
-  filename?: string
-  key: number
-}
-
-function selectedAssets(value: unknown, relationTo: UploadFieldClientProps['field']['relationTo']) {
-  const allowed = Array.isArray(relationTo) ? relationTo : [relationTo]
-  return (Array.isArray(value) ? value : [value]).flatMap((selection): SelectedAsset[] => {
-    const relation = selection && typeof selection === 'object' && 'relationTo' in selection
-    const collection = relation ? selection.relationTo : allowed[0]
-    const selected = relation && 'value' in selection ? selection.value : selection
-    const id = selected && typeof selected === 'object' && 'id' in selected ? selected.id : selected
-    return typeof collection === 'string' &&
-      allowed.includes(collection) &&
-      (typeof id === 'number' || (typeof id === 'string' && id.length > 0))
-      ? [{ collection, id: String(id) }]
-      : []
-  })
-}
-
-function usePreviewDocuments(selection: SelectedAsset[], api: string, locale: string) {
-  const { mostRecentUpdate } = useDocumentEvents()
-  // Reordering a field changes display order without changing the documents to fetch.
-  const request = JSON.stringify(
-    [...selection].sort(
-      (a, b) => a.collection.localeCompare(b.collection) || a.id.localeCompare(b.id)
-    )
-  )
-  const revision = selection.some(
-    ({ collection, id }) =>
-      mostRecentUpdate?.entitySlug === collection && String(mostRecentUpdate.id) === id
-  )
-    ? mostRecentUpdate?.updatedAt
-    : undefined
-  const [results, setResults] = useState<{
-    locale: string
-    revision?: string
-    request: string
-    docs: Map<string, PreviewDocument>
-  }>()
-  useEffect(() => {
-    const selection = JSON.parse(request) as SelectedAsset[]
-    if (!selection.length) return
-    const controller = new AbortController()
-    const groups = new Map<string, Set<string>>()
-    for (const { collection, id } of selection) {
-      const ids = groups.get(collection) ?? new Set<string>()
-      ids.add(id)
-      groups.set(collection, ids)
-    }
-    void Promise.allSettled(
-      [...groups].map(async ([collection, ids]) => {
-        // Match Payload UploadInput's read operation, including draft and locale selection.
-        const body = new URLSearchParams({
-          depth: '0',
-          draft: 'true',
-          limit: String(ids.size),
-          locale,
-        })
-        for (const [index, id] of [...ids].entries()) body.set(`where[id][in][${index}]`, id)
-        const response = await fetch(formatAdminURL({ apiRoute: api, path: `/${collection}` }), {
-          body,
-          credentials: 'same-origin',
-          headers: { 'X-Payload-HTTP-Method-Override': 'GET' },
-          method: 'POST',
-          signal: controller.signal,
-        })
-        if (!response.ok) return []
-        const { docs } = (await response.json()) as { docs?: PreviewDocument[] }
-        return Array.isArray(docs)
-          ? docs
-              .filter((doc) => doc && ids.has(String(doc.id)))
-              .map((doc) => [JSON.stringify([collection, String(doc.id)]), doc] as const)
-          : []
-      })
-    ).then((batches) => {
-      if (!controller.signal.aborted) {
-        const docs = new Map(
-          batches.flatMap((batch) => (batch.status === 'fulfilled' ? batch.value : []))
-        )
-        setResults({ locale, revision, request, docs })
-      }
-    })
-    return () => controller.abort()
-  }, [request, api, locale, revision])
-  return results?.request === request && results.locale === locale && results.revision === revision
-    ? results.docs
-    : undefined
-}
-
-function absoluteURL(input: unknown, base?: string): URL | undefined {
-  if (typeof input !== 'string' || !input) return
-  try {
-    const url = new URL(
-      input,
-      base || (typeof document === 'undefined' ? undefined : document.baseURI)
-    )
-    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url
-  } catch {
-    return
-  }
-}
-
-function RowPreview({
-  hoverTarget,
-  image,
-  showVideoIndicator,
-  video,
-  visual,
-}: {
-  hoverTarget?: HTMLElement | null
-  image?: string
-  showVideoIndicator: boolean
-  video?: string
-  visual: boolean
-}) {
-  const [preview, setPreview] = useState<'idle' | 'loading' | 'playing'>('idle')
-  const thumbnail = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    // The native drag surface covers the thumbnail in sortable cards.
-    const target = hoverTarget ?? thumbnail.current
-    if (!video || !target) return
-
-    const start = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch') setPreview('loading')
-    }
-    const stop = () => setPreview('idle')
-    target.addEventListener('pointerenter', start)
-    target.addEventListener('pointerleave', stop)
-    return () => {
-      target.removeEventListener('pointerenter', start)
-      target.removeEventListener('pointerleave', stop)
-    }
-  }, [hoverTarget, video])
-
-  return (
-    <div
-      aria-hidden='true'
-      className={`pss-upload-field-preview__thumbnail${visual ? ' pss-upload-field-preview__thumbnail--visual' : ''}`}
-      ref={thumbnail}
-    >
-      <Thumbnail fileSrc={image} size='none' />
-      {video && preview !== 'idle' && (
-        <video
-          autoPlay
-          className='pss-upload-field-preview__video'
-          data-playing={preview === 'playing'}
-          loop
-          muted
-          onError={() => setPreview('idle')}
-          onPlaying={() => setPreview('playing')}
-          playsInline
-          src={video}
-        />
-      )}
-      {showVideoIndicator && preview !== 'playing' && (
-        <svg className='pss-upload-field-preview__play' fill='currentColor' viewBox='0 0 24 24'>
-          <path d='M8 5.5v13l10-6.5z' />
-        </svg>
-      )}
-    </div>
-  )
-}
 
 type UploadFieldPreviewProps = UploadFieldClientProps & {
   cdnBaseUrl?: string
@@ -257,143 +69,18 @@ export function UploadFieldPreview({
   )
   const docs = usePreviewDocuments(selection, config.routes.api, locale)
   const root = useRef<HTMLDivElement>(null)
-  const [rows, setRows] = useState<PreviewRow[]>([])
-  const [tileList, setTileList] = useState<HTMLElement | null>(null)
-  const [tileListWidth, setTileListWidth] = useState(0)
-  const animateDrop = useJustifiedDropAnimation(tileList)
 
-  useEffect(() => {
-    if (disabled) return
-    const wrapper = root.current
-    if (!wrapper) return
-    const keys = new WeakMap<HTMLElement, number>()
-    let nextKey = 0
-    const sync = () => {
-      // Payload also puts `.upload` on the inner has-one and has-many cards.
-      const cardList = wrapper.querySelector(':scope > .upload > .upload__dropzoneAndUpload')
-      if (multiple) {
-        setTileList(
-          cardList?.querySelector<HTMLElement>('.upload--has-many__draggable-rows') ?? null
-        )
-      }
-      const nodes =
-        cardList?.querySelectorAll<HTMLElement>(`.${detailsClass}__imageAndDetails`) ?? []
-      const current = [...nodes]
-        .filter((node) => node.closest('.upload__dropzoneAndUpload') === cardList)
-        .map((node) => {
-          if (!keys.has(node)) keys.set(node, ++nextKey)
-          const drag = multiple
-            ? node
-                .closest('.upload-field-card')
-                ?.querySelector<HTMLElement>(':scope > .upload--has-many__drag')
-            : undefined
-          const filenameNode = node.querySelector<HTMLElement>(`.${detailsClass}__filename`)
-          const nativeLink = filenameNode?.querySelector<HTMLAnchorElement>(
-            ':scope > a:not(.pss-upload-field-preview__link)'
-          )
-          return {
-            drag,
-            filename: nativeLink?.textContent ?? filenameNode?.textContent ?? undefined,
-            filenameNode,
-            key: keys.get(node) ?? 0,
-            node,
-            sortableItem: multiple
-              ? node.closest<HTMLElement>('.upload--has-many__dragItem')
-              : undefined,
-            url: nativeLink?.href,
-          }
-        })
-      setRows((previous) =>
-        previous.length === current.length &&
-        previous.every(
-          (row, i) =>
-            row.node === current[i]?.node &&
-            row.filenameNode === current[i]?.filenameNode &&
-            row.drag === current[i]?.drag &&
-            row.sortableItem === current[i]?.sortableItem &&
-            row.url === current[i]?.url &&
-            row.filename === current[i]?.filename
-        )
-          ? previous
-          : current
-      )
-    }
-    const observer = new MutationObserver(sync)
-    observer.observe(wrapper, { attributeFilter: ['href'], childList: true, subtree: true })
-    sync()
-    return () => observer.disconnect()
-  }, [disabled, multiple])
-
-  useLayoutEffect(() => {
-    if (!tileList) return
-    const measure = () => {
-      const width = Math.floor(tileList.getBoundingClientRect().width)
-      if (width > 0) setTileListWidth(width)
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(tileList)
-    measure()
-    return () => observer.disconnect()
-  }, [tileList])
+  const { rows, tileList } = useUploadRows(root, { disabled, multiple })
 
   const items = useMemo(() => {
     const assets = selection.map(({ collection, id }) => {
       const doc = docs?.get(JSON.stringify([collection, id]))
       return { collection, doc, url: absoluteURL(doc?.url, config.serverURL) }
     })
-    return rows.map((row, index) => {
-      // Use Payload's current row to avoid showing a stale preview during reloads.
-      const matches = assets.filter(({ url }) => url?.href && url.href === row.url)
-      const named = matches.filter(({ doc }) => doc?.filename === row.filename)
-      const candidates = named.length ? named : matches
-      const ordered = rows.length === assets.length ? assets[index] : undefined
-      const asset =
-        candidates.length === 1
-          ? candidates[0]
-          : ordered && candidates.includes(ordered)
-            ? ordered
-            : undefined
-      const collection = (asset ?? ordered)?.collection
-      const enabled = !collection || !previewCollections || previewCollections.includes(collection)
-      const media = mediaTypeFromMimeType(
-        typeof asset?.doc?.mimeType === 'string' ? asset.doc.mimeType : undefined
-      )
-      return { row, asset, enabled, media }
-    })
+    return matchPreviewRows(rows, assets, previewCollections)
   }, [selection, docs, config.serverURL, rows, previewCollections])
 
-  const sizes = useMemo(() => {
-    if (!tileList || !docs || !items.every(({ enabled, row }) => enabled && row.sortableItem))
-      return []
-    return justify(
-      items.map(({ asset, media }) => {
-        const { width, height } = asset?.doc ?? {}
-        const ratio = width && height ? width / height : 4 / 3
-        return media === 'video' ? ratio : justifiedRatio(ratio)
-      }),
-      tileListWidth
-    )
-  }, [docs, items, tileList, tileListWidth])
-
-  useLayoutEffect(() => {
-    const positioned = items.flatMap(({ row }, index) => {
-      const size = sizes[index]
-      if (!size || !row.sortableItem) return []
-      const { style } = row.sortableItem
-      style.setProperty('--pss-upload-tile-width', `${size.width}px`)
-      style.setProperty('--pss-upload-tile-height', `${size.height}px`)
-      style.setProperty('--pss-upload-tile-row-end', `${size.marginInlineEnd ?? 0}px`)
-      return [row.sortableItem]
-    })
-    animateDrop(positioned)
-    return () => {
-      for (const { style } of positioned) {
-        style.removeProperty('--pss-upload-tile-width')
-        style.removeProperty('--pss-upload-tile-height')
-        style.removeProperty('--pss-upload-tile-row-end')
-      }
-    }
-  }, [items, sizes, animateDrop])
+  const sizes = useJustifiedTiles({ docs, items, tileList })
 
   const readOnly = props.readOnly || schemaReadOnly || field.admin?.readOnly
   if (disabled) return <UploadField {...props} readOnly={readOnly} />
@@ -442,6 +129,17 @@ export function UploadFieldPreview({
             : managed && media !== 'image'
               ? undefined
               : (still?.href ?? thumbnail?.href ?? (media === 'image' ? file?.href : undefined))
+        const backdrop =
+          media === 'image' || media === 'video'
+            ? resolveAmbientBackdrop({
+                kind: media,
+                lqip: doc ? getSanityLqip(doc as Record<string, unknown>) : undefined,
+                image,
+                poster: image,
+                mime: typeof doc?.mimeType === 'string' ? doc.mimeType : undefined,
+                hasAlpha: doc ? getSanityHasAlpha(doc as Record<string, unknown>) : undefined,
+              })
+            : undefined
         const video =
           media === 'video' &&
           managed &&
@@ -454,14 +152,20 @@ export function UploadFieldPreview({
         const previewTarget = (cover || multiple) && row.node.parentElement
         const link = !cover && !multiple && managed && isSanitySource(file) ? file?.href : undefined
         const preview = (
-          <RowPreview
-            key={video ?? image}
-            hoverTarget={multiple ? row.node.closest<HTMLElement>('.upload-field-card') : undefined}
-            image={image}
-            showVideoIndicator={multiple ? media === 'video' : Boolean(video)}
-            video={video}
-            visual={visual || multiple}
-          />
+          <RowPreview backdrop={backdrop} key={video ?? image}>
+            {media === 'video' ? (
+              <RelationshipVideoPreview
+                hoverTarget={
+                  multiple ? row.node.closest<HTMLElement>('.upload-field-card') : undefined
+                }
+                poster={image}
+                showVideoIndicator={multiple || Boolean(video)}
+                src={video}
+              />
+            ) : (
+              <RelationshipImagePreview src={image} />
+            )}
+          </RowPreview>
         )
         return (
           <Fragment key={row.key}>
@@ -480,7 +184,16 @@ export function UploadFieldPreview({
                     : undefined
                 }
               >
-                {cover ? <AssetPreviewFrame>{preview}</AssetPreviewFrame> : preview}
+                {cover ? (
+                  <AssetPreview.Frame fitViewport={false}>
+                    <AssetPreview.Toolbar>
+                      <span />
+                    </AssetPreview.Toolbar>
+                    <AssetPreview.Content>{preview}</AssetPreview.Content>
+                  </AssetPreview.Frame>
+                ) : (
+                  preview
+                )}
               </div>,
               previewTarget || row.node
             )}
@@ -499,7 +212,6 @@ export function UploadFieldPreview({
                   href={link}
                   rel='noopener noreferrer'
                   target='_blank'
-                  title={link}
                 >
                   {link}
                 </a>,

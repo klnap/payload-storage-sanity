@@ -2,7 +2,7 @@ import { sha1 } from '@noble/hashes/legacy'
 import { bytesToHex } from '@noble/hashes/utils'
 import { MAX_POSTER_DRAFT_BYTES, type PosterDraft } from '@/core/contracts'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
-import { MediaError } from '../../mediaError'
+import { MediaError } from '@/core/processing/error'
 
 const videoHashes = new WeakMap<File, Promise<string>>()
 const HASH_CHUNK_BYTES = 1024 * 1024

@@ -2,7 +2,7 @@ export type { VideoCropRect } from './videoCropGeometry'
 
 import type { ResolvedVideoOptimization } from '@/core/config/assetOptimization'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
-import { MediaError } from '../mediaError'
+import { MediaError } from '@/core/processing/error'
 import type { VideoCropRect } from './videoCropGeometry'
 
 export { normalizeVideoCrop } from './videoCropGeometry'
@@ -30,11 +30,19 @@ type WorkerResponse =
       height: number
       duration: number
       crop?: VideoCropRect
+      omittedTimecode?: boolean
     }
   | { id: number; type: 'error'; key: MediaError['key']; vars?: Record<string, string> }
 
 export type VideoProcessingResult =
-  | { file: File; width: number; height: number; duration: number; crop?: VideoCropRect }
+  | {
+      file: File
+      width: number
+      height: number
+      duration: number
+      crop?: VideoCropRect
+      omittedTimecode?: boolean
+    }
   | { file?: undefined; size: number | null }
 
 export function cropVideoFile({
@@ -46,14 +54,24 @@ export function cropVideoFile({
   onProgress,
   signal,
 }: CropRequest): Promise<VideoProcessingResult> {
+  if (signal?.aborted)
+    return Promise.reject(new DOMException('Processing cancelled.', 'AbortError'))
   if (typeof Worker === 'undefined') {
     return Promise.reject(new MediaError(K.videoCropWorkerUnavailable))
   }
-  if (signal?.aborted)
-    return Promise.reject(new DOMException('Processing cancelled.', 'AbortError'))
 
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./videoCrop.worker.js', import.meta.url), { type: 'module' })
+    let worker: Worker
+    try {
+      worker = new Worker(new URL('./videoCrop.worker.js', import.meta.url), { type: 'module' })
+    } catch (error) {
+      reject(
+        error instanceof DOMException && ['SecurityError', 'NotSupportedError'].includes(error.name)
+          ? new MediaError(K.videoCropWorkerUnavailable)
+          : error
+      )
+      return
+    }
     const id = 1
     let settled = false
     const cleanup = () => {
@@ -109,6 +127,7 @@ export function cropVideoFile({
           height: message.height,
           duration: message.duration,
           crop: message.crop,
+          omittedTimecode: message.omittedTimecode === true,
         })
       }
     }
