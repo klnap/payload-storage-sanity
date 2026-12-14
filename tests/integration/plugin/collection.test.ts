@@ -31,7 +31,7 @@ describe('sanityStorage collection', () => {
 
     expect(media).toBeDefined()
     expect(media!.admin?.defaultColumns).toEqual(['filename', 'id', 'updatedAt'])
-    expect(media!.admin?.useAsTitle).toBe('id')
+    expect(media!.admin?.useAsTitle).toBe('title')
 
     const upload = media!.upload
     expect(typeof upload).toBe('object')
@@ -39,6 +39,22 @@ describe('sanityStorage collection', () => {
     expect((upload as { displayPreview?: boolean }).displayPreview).toBe(true)
     expect(media?.fields?.some((f) => 'name' in f && f.name === 'sanityStablePreview')).toBe(false)
     expect(media?.fields?.some((f) => 'name' in f && f.name === 'sanityAssetList')).toBe(false)
+  })
+
+  test('uses an existing title, respects explicit labels and handles disabled title input', () => {
+    const config = applyPluginOptions(
+      [
+        { slug: 'library', upload: true, fields: [{ name: 'title', type: 'text' }] },
+        { slug: 'files', upload: true, fields: [], admin: { useAsTitle: 'filename' } },
+        { slug: 'untitled', upload: true, fields: [] },
+      ],
+      { collections: { library: true, files: true, untitled: { admin: { titleInput: false } } } }
+    )
+    const label = (slug: string) =>
+      config.collections?.find((c) => c.slug === slug)?.admin?.useAsTitle
+    expect(label('library')).toBe('title')
+    expect(label('files')).toBe('filename')
+    expect(label('untitled')).toBe('id')
   })
 
   test('sets disableLocalStorage on configured upload collections', () => {

@@ -711,7 +711,7 @@ Supported document previews include PDFs and compatible bounded text, Markdown, 
 
 Preview availability depends on the file type, browser and response headers. The crop canvas keeps a neutral background.
 
-The plugin adds an editorial title input by default when the collection does not already define a title field.
+The plugin adds an editorial title input by default when the collection does not already define a title field. Payload uses `title` for the document heading when the field exists, unless the collection sets `admin.useAsTitle`.
 
 ### Image and video editing
 

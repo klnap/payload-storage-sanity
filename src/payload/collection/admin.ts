@@ -7,6 +7,7 @@ import type { SanityUsageAccess } from '@/core/config/usageAccess'
 import type { ProcessingMode } from '@/core/processing/options'
 import {
   ASSET_UPLOAD_IMPORT,
+  collectionHasTitleField,
   MEDIA_GALLERY_LIST_IMPORT,
   MEDIA_UPLOAD_BUSY_SHIELD_IMPORT,
   SANITY_USAGE_ACTION_IMPORT,
@@ -49,7 +50,9 @@ export function mediaAdmin(collection: CollectionConfig, input: MediaAdminInput)
   return {
     ...admin,
     disableCopyToLocale: admin?.disableCopyToLocale ?? true,
-    useAsTitle: admin?.useAsTitle ?? 'id',
+    useAsTitle:
+      admin?.useAsTitle ??
+      (input.titleInput || collectionHasTitleField(collection.fields) ? 'title' : 'id'),
     defaultColumns: admin?.defaultColumns ?? ['filename', 'id', 'updatedAt'],
     components: {
       ...admin?.components,

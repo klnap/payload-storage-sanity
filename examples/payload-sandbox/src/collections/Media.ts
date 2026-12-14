@@ -12,7 +12,6 @@ export const Media: CollectionConfig = {
   },
   admin: {
     defaultColumns: ['filename', 'caption', 'updatedAt'],
-    useAsTitle: 'filename',
   },
   upload: {
     crop: true,
