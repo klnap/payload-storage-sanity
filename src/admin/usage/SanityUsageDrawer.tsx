@@ -13,7 +13,7 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 import { formatAdminURL } from 'payload/shared'
-import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
@@ -27,7 +27,6 @@ import {
   sanityUsageRetryAfter,
 } from '@/core/sanityUsage'
 import { MediaLoadBoundary } from '../MediaLoadBoundary'
-import { SanityUsageToolbarContext } from './SanityUsageToolbarSlot'
 import '../styles/sanity-usage.css'
 
 const SanityUsageContent = lazy(() =>
@@ -77,9 +76,8 @@ export function SanityUsageDrawer({
   userCollection: string
   userId: string | number
 }) {
-  const inToolbar = useContext(SanityUsageToolbarContext)
   const { user } = useAuth()
-  if (!inToolbar || !user || user.collection !== userCollection || user.id !== userId) return null
+  if (!user || user.collection !== userCollection || user.id !== userId) return null
   return <UsageDrawer projectId={projectId} />
 }
 

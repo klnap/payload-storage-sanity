@@ -12,7 +12,6 @@ export {
   ASSET_UPLOAD_IMPORT,
   MEDIA_GALLERY_LIST_IMPORT,
   MEDIA_UPLOAD_BUSY_SHIELD_IMPORT,
-  SANITY_USAGE_ACTION_IMPORT,
 } from './layout/importMapPaths'
 export {
   collectionHasAltField,
