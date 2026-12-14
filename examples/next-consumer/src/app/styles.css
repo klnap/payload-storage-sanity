@@ -86,6 +86,7 @@ h2 {
 
 .background-caption {
   position: absolute;
+  z-index: 2;
   inset: 0;
   display: grid;
   place-items: center;
@@ -98,8 +99,7 @@ h2 {
   text-align: center;
 }
 
-.content-image,
-.video-player {
+.content-image {
   display: block;
   width: auto;
   height: auto;

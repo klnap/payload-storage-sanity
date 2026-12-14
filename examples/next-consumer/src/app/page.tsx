@@ -48,6 +48,10 @@ export default async function HomePage() {
   }
 
   const { image, video } = readPlaygroundMedia(playground)
+  const poster = {
+    loading: 'eager',
+    sizes: '(max-width: 1088px) calc(100vw - 48px), 1040px',
+  } as const
   const imageWidth =
     image?.width && image.height
       ? Math.min(image.width, (680 * image.width) / image.height)
@@ -135,6 +139,7 @@ export default async function HomePage() {
                       muted: true,
                       objectFit: 'cover',
                       playsInline: true,
+                      poster,
                       preload: 'metadata',
                     }}
                   />
@@ -151,13 +156,7 @@ export default async function HomePage() {
               <h2>Video player</h2>
             </div>
             {video ? (
-              <SanityVideo
-                asset={video}
-                className='video-player'
-                controls
-                playsInline
-                preload='metadata'
-              />
+              <SanityVideo asset={video} controls playsInline poster={poster} preload='metadata' />
             ) : (
               <div className='missing-media'>Select a video in Payload</div>
             )}
