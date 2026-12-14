@@ -1,4 +1,9 @@
 @import "./gallery.css";
 @import "./asset-preview.css";
-@import "./detail.css";
+@import "./asset-upload.css";
+@import "./image-editor.css";
+@import "./media-preview.css";
+@import "./video-poster-editor.css";
+@import "./document-preview.css";
+@import "./usage-list.css";
 @import "./upload-field.css";

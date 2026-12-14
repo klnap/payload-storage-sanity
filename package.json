@@ -196,7 +196,6 @@
     "knip": "6.48.0",
     "next": "16.4.6",
     "next-video": "2.8.3",
-    "npm": "12.2.3",
     "payload": "3.94.1",
     "pg": "8.23.1",
     "player.style": "0.3.5",
@@ -209,7 +208,7 @@
     "typescript": "7.0.2",
     "webpack": "5.112.2",
     "webpack-cli": "7.3.1",
-    "wrangler": "4.168.0"
+    "wrangler": "4.171.0"
   },
   "overrides": {
     "esbuild@<=0.24.2": "0.25.12",

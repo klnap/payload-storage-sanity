@@ -41,11 +41,12 @@ export function planSavePreparation(input: SavePlanInput): SavePlan {
   const { submitted, selectedFile } = input
   const sourceChanged = selectedFile ? submitted !== selectedFile : submitted instanceof File
   if (input.busy) return failure(K.uploadVideoCropBusy)
-  if (input.stagedUploadReady) return { kind: 'reuse-staged' }
+  if (input.stagedUploadReady) {
+    return sourceChanged ? failure(K.uploadVideoCropSourceChanged) : { kind: 'reuse-staged' }
+  }
   if (input.pendingImageCrop) {
     if (sourceChanged) return failure(K.uploadVideoCropSourceChanged)
     if (input.processing?.image === 'server') return { kind: 'image-crop', engine: 'server' }
-    if (!selectedFile) return failure(K.uploadVideoCropSourceChanged)
     return { kind: 'image-crop', engine: 'browser' }
   }
   if (input.pendingVideoEdit) {

@@ -17,7 +17,6 @@ export const Media: CollectionConfig = {
   upload: {
     crop: true,
     focalPoint: true,
-    mimeTypes: ['image/*', 'video/*', 'audio/*', 'application/pdf', 'text/plain'],
   },
   fields: [],
 }

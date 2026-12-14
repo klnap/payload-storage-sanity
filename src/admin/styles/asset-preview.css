@@ -63,6 +63,9 @@
 }
 
 .pss-asset-preview-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: grid;
   min-width: 0;
   min-height: 0;
@@ -80,7 +83,21 @@
 .pss-asset-preview-thumbnail {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+}
+
+/* Persistent ambient fill: the same media, cover-fitted and blurred, never an LQIP loading effect.
+   The negative inset keeps blurred edges outside the clipped surface; no layer is promoted. */
+.pss-ambient-backdrop {
+  --pss-ambient-blur: 1.25rem;
+
+  position: absolute;
+  z-index: 0;
+  inset: calc(var(--pss-ambient-blur) * -2);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  filter: blur(var(--pss-ambient-blur));
+  pointer-events: none;
 }
 
 /* Detail uses the full viewport and reserves space for the common metadata footer. */

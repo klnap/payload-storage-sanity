@@ -21,7 +21,12 @@ export type BrowserPreparationEnv = {
   results: PreparedResults
   selectedFile: File | undefined
   isSelected(file: File): boolean
-  image: { optimization: ResolvedImageOptimization; maxOutputBytes: number }
+  image: {
+    optimization: ResolvedImageOptimization
+    maxOutputBytes: number
+    storedSource?: { id: string; url: string; filename: string; mimeType: string }
+    isCurrentCrop?(pending: PendingImageCrop): boolean
+  }
   video: {
     optimization: ResolvedVideoOptimization
     maxOutputBytes: number
@@ -63,25 +68,43 @@ async function cropImage(
   pending: PendingImageCrop,
   { signal, begin }: PreparationContext
 ) {
-  const source = env.selectedFile
-  if (!source) throw new MediaError(K.uploadVideoCropSourceChanged)
+  const stored = env.image.storedSource
+  const identity = env.selectedFile ?? stored?.id
+  if (!identity || identity !== pending.source) throw new MediaError(K.uploadImageChanged)
+  const checkSource = () => {
+    signal.throwIfAborted()
+    if (
+      (env.selectedFile && !env.isSelected(env.selectedFile)) ||
+      env.image.isCurrentCrop?.(pending) === false
+    )
+      throw cancelled()
+  }
+  checkSource()
   const reusable = env.results.crop
-  if (reusable?.pending === pending && reusable.source === source) return { file: reusable.file }
+  if (reusable?.pending === pending && reusable.source === identity) return { file: reusable.file }
   begin()
-  const { prepareImageFile } = await import('../imageOptimization')
+  const { prepareImageFile, readStoredImage } = await import('../imageOptimization')
+  const source = env.selectedFile ?? (stored && (await readStoredImage(stored, signal)))
+  if (!source) throw new MediaError(K.imageSourceUnavailable)
+  checkSource()
   const cropped = await prepareImageFile({
     source,
-    crop: pending.crop,
+    crop: {
+      unit: 'px',
+      x: pending.rect.left,
+      y: pending.rect.top,
+      width: pending.rect.width,
+      height: pending.rect.height,
+    },
     maxLongEdge: env.image.optimization ? env.image.optimization.maxLongEdge : Infinity,
+    quality: env.image.optimization ? env.image.optimization.quality : undefined,
     maxOutputBytes: env.image.maxOutputBytes,
     signal,
   })
-  signal.throwIfAborted()
+  checkSource()
   if (!cropped) throw new MediaError(K.uploadImageProcessingFailed)
-  if (!env.isSelected(source)) throw new MediaError(K.uploadImageChanged)
   // The crop already includes any resize, so the optimizer must not process it again.
-  env.results.image = { source: cropped.file, file: cropped.file }
-  env.results.crop = { pending, source, file: cropped.file }
+  env.results.crop = { pending, source: identity, file: cropped.file }
   return { file: cropped.file }
 }
 
@@ -100,6 +123,7 @@ async function optimizeImage(
     const result = await prepareImageForUpload({
       source: file,
       maxLongEdge: optimization.maxLongEdge,
+      quality: optimization.quality,
       maxOutputBytes: env.image.maxOutputBytes,
       signal,
       translate: env.translate,
@@ -112,7 +136,7 @@ async function optimizeImage(
       env.results.image = { source: file, file: result.image.file }
       return result.image
     }
-    env.results.image = { source: file }
+    if (result.status === 'unchanged') env.results.image = { source: file }
     return undefined
   } catch (error) {
     if (isMediaCancellation(error)) throw error

@@ -1,8 +1,8 @@
 /** Representative persisted media documents for the documented storage contract. */
 import { describe, expect, test } from 'bun:test'
-import { readMediaSync } from '@/payload/sync'
 import { resolvePublicUrl } from '@/assets/delivery'
 import type { SanityMediaDocument } from '@/payload/document'
+import { readMediaSync } from '@/payload/sync'
 import { getSanityAssetFromMedia, getSanityAssetId } from '@/sanity/assets'
 
 const baselinePersistedMedia: SanityMediaDocument = {

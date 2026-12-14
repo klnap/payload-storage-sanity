@@ -4,6 +4,7 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { BasePayload, buildConfig } from 'payload'
 import { Client } from 'pg'
 import { sanityStorage } from '../../src/payload/plugin'
+import { dropDatabase } from '../helpers/dropDatabase'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
 process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = 'true'
@@ -24,7 +25,7 @@ describe.skipIf(!baseUrl)('external upload replay ledger with PostgreSQL', () =>
     const admin = new Client({ connectionString: adminUrl.toString() })
     await admin.connect()
     for (const database of createdDatabases) {
-      await admin.query(`drop database if exists "${database}" with (force)`)
+      await dropDatabase(admin, database)
     }
     await admin.end()
   })

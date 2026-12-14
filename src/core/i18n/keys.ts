@@ -59,6 +59,7 @@ export const SANITY_STORAGE_I18N_KEYS = {
   videoProcessingInput: `${ns}:videoProcessingInput`,
   videoDownloadFailed: `${ns}:videoDownloadFailed`,
   imageSourceUnavailable: `${ns}:imageSourceUnavailable`,
+  imageSourceMalformed: `${ns}:imageSourceMalformed`,
   processingProgress: `${ns}:processingProgress`,
   processing: `${ns}:processing`,
   videoPosterSkipped: `${ns}:videoPosterSkipped`,

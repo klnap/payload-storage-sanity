@@ -1,13 +1,49 @@
 import { formatBytesForMessage } from '@/core/config/uploadMaxSize'
 import { SANITY_STORAGE_I18N_KEYS as K, type SanityStorageI18nKey } from '@/core/i18n'
 import { MediaError } from '@/core/processing/error'
-import { ImagePreparationSkipped } from '@/core/processing/rasterMetadata'
-import { type ImageCrop, type RasterHeader, rasterHeader } from './physicalImageCrop'
+import { ImagePreparationSkipped } from '@/core/processing/rasterValidation'
+import {
+  type ImageCrop,
+  type RasterHeader,
+  rasterHeader,
+  renderRasterImage,
+} from './physicalImageCrop'
 
 const MAX_HEADER_BYTES = 2 * 1024 * 1024
 const MAX_SOURCE_BYTES = 50 * 1024 * 1024
 const MAX_PIXELS = 64_000_000
 const MAX_OUTPUT_BYTES = 100_000_000
+
+export async function readStoredImage(
+  source: { url: string; filename: string; mimeType: string },
+  signal: AbortSignal
+): Promise<File> {
+  const response = await fetch(source.url, {
+    credentials: 'omit',
+    redirect: 'error',
+    signal,
+  }).catch(() => {
+    signal.throwIfAborted()
+    throw new MediaError(K.imageSourceUnavailable)
+  })
+  if (!response.ok || !response.body) {
+    await response.body?.cancel()
+    throw new MediaError(K.imageSourceUnavailable)
+  }
+  let size = 0
+  const body = response.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        size += chunk.byteLength
+        if (size > MAX_SOURCE_BYTES) throw new MediaError(K.imageCropFileLimit)
+        controller.enqueue(chunk)
+      },
+    })
+  )
+  const blob = await new Response(body).blob()
+  signal.throwIfAborted()
+  return new File([blob], source.filename, { type: source.mimeType })
+}
 
 type PreparedImage = {
   file: File
@@ -27,9 +63,14 @@ export type ImageWorkerRequest = {
   maxLongEdge: number
   maxOutputBytes: number
   maxPixels: number
+  quality: number
 }
 
-type ImageWorkerResponse = { result: PreparedImage } | { skipped: string } | { error: string }
+type ImageWorkerResponse =
+  | { result: PreparedImage }
+  | { unavailable: true }
+  | { skipped: string }
+  | { error: string }
 
 export async function planImagePreparation(source: File, maxLongEdge: number, crop?: ImageCrop) {
   const mime = source.type.toLowerCase()
@@ -39,12 +80,25 @@ export async function planImagePreparation(source: File, maxLongEdge: number, cr
       ((!mime || mime === 'application/octet-stream') && /\.svg$/i.test(source.name)))
   )
     return
-  const prefix = new Uint8Array(await source.slice(0, MAX_HEADER_BYTES).arrayBuffer())
+  let prefix = new Uint8Array(await source.slice(0, MAX_HEADER_BYTES).arrayBuffer())
   if (!crop && /^(GIF87a|GIF89a)$/.test(String.fromCharCode(...prefix.subarray(0, 6)))) return
 
   let header: RasterHeader
   try {
-    header = rasterHeader(prefix)
+    try {
+      header = rasterHeader(prefix)
+    } catch (error) {
+      // A JPEG may have enough APP segments to put the frame beyond the usual prefix.
+      if (
+        prefix[0] !== 0xff ||
+        prefix[1] !== 0xd8 ||
+        source.size <= prefix.length ||
+        source.size > MAX_SOURCE_BYTES
+      )
+        throw error
+      prefix = new Uint8Array(await source.arrayBuffer())
+      header = rasterHeader(prefix)
+    }
   } catch (error) {
     const bytes = String.fromCharCode(...prefix.subarray(0, 12))
     const knownRaster =
@@ -88,6 +142,7 @@ export async function prepareImageFile({
   source,
   crop,
   maxLongEdge,
+  quality,
   maxOutputBytes,
   signal,
   onProcessing,
@@ -95,6 +150,7 @@ export async function prepareImageFile({
   source: File
   crop?: ImageCrop
   maxLongEdge: number
+  quality?: number
   maxOutputBytes: number
   signal: AbortSignal
   onProcessing?: () => void
@@ -103,23 +159,34 @@ export async function prepareImageFile({
   const header = await planImagePreparation(source, maxLongEdge, crop)
   signal.throwIfAborted()
   if (!header) return
-  if (typeof Worker === 'undefined') {
-    if (!crop) throw new ImagePreparationSkipped('This browser does not support image workers.')
-    throw new Error('This browser does not support background image preparation.')
-  }
+  const canvasQuality = quality === undefined ? 0.92 : quality / 100
   const limit = Math.min(maxOutputBytes, MAX_OUTPUT_BYTES)
+  onProcessing?.()
+  const prepareOnMainThread = async (): Promise<PreparedImage> => {
+    signal.throwIfAborted()
+    const rendered = await renderRasterImage(source, source.name, header.mimeType, {
+      crop,
+      signal,
+      maxLongEdge,
+      maxPixels: MAX_PIXELS,
+      quality: canvasQuality,
+    })
+    if (rendered.file.size > limit) {
+      throw new ImagePreparationSkipped(
+        `The prepared image exceeds the ${formatBytesForMessage(limit)} preparation limit.`
+      )
+    }
+    return rendered
+  }
+  if (typeof Worker === 'undefined') return prepareOnMainThread()
   return new Promise((resolve, reject) => {
     let worker: Worker
     try {
       worker = new Worker(new URL('./imageOptimization.worker.js', import.meta.url), {
         type: 'module',
       })
-    } catch (error) {
-      reject(
-        crop
-          ? error
-          : new ImagePreparationSkipped('This browser could not start image preparation.')
-      )
+    } catch {
+      void prepareOnMainThread().then(resolve, reject)
       return
     }
     const cleanup = () => {
@@ -132,18 +199,23 @@ export async function prepareImageFile({
     }
     const abort = () => fail(signal.reason)
     signal.addEventListener('abort', abort, { once: true })
-    worker.onerror = () =>
-      fail(
-        crop
-          ? new Error('The browser could not prepare the cropped image.')
-          : new ImagePreparationSkipped('The browser could not prepare the image.')
-      )
+    worker.onerror = () => {
+      cleanup()
+      void prepareOnMainThread().then((result) => {
+        resolve(result)
+      }, fail)
+    }
     const outputFailure = (message: string) =>
       crop ? new Error(message) : new ImagePreparationSkipped(message)
     worker.onmessageerror = () => fail(outputFailure('The prepared image could not be read.'))
     worker.onmessage = ({ data }: MessageEvent<ImageWorkerResponse>) => {
+      if ('unavailable' in data) {
+        cleanup()
+        void prepareOnMainThread().then(resolve, reject)
+        return
+      }
       if ('skipped' in data) {
-        fail(crop ? new Error(data.skipped) : new ImagePreparationSkipped(data.skipped))
+        fail(outputFailure(data.skipped))
         return
       }
       if ('error' in data) {
@@ -171,7 +243,6 @@ export async function prepareImageFile({
       resolve(result)
     }
     try {
-      onProcessing?.()
       worker.postMessage({
         source,
         crop,
@@ -179,6 +250,7 @@ export async function prepareImageFile({
         maxLongEdge,
         maxOutputBytes: limit,
         maxPixels: MAX_PIXELS,
+        quality: canvasQuality,
       } satisfies ImageWorkerRequest)
     } catch (error) {
       fail(error)
@@ -186,10 +258,11 @@ export async function prepareImageFile({
   })
 }
 
-/** Run automatic image optimization without making a safe skip block the upload. */
+/** Optional preparation can retain the original within the effective upload limit. */
 export async function prepareImageForUpload({
   source,
   maxLongEdge,
+  quality,
   maxOutputBytes,
   signal,
   onProcessing,
@@ -197,6 +270,7 @@ export async function prepareImageForUpload({
 }: {
   source: File
   maxLongEdge: number
+  quality?: number
   maxOutputBytes: number
   signal: AbortSignal
   onProcessing?: () => void
@@ -206,13 +280,20 @@ export async function prepareImageForUpload({
     const image = await prepareImageFile({
       source,
       maxLongEdge,
+      quality,
       maxOutputBytes,
       signal,
       onProcessing,
     })
     return image ? { status: 'prepared', image } : { status: 'unchanged' }
   } catch (error) {
-    if (!(error instanceof ImagePreparationSkipped)) throw error
+    const unsupportedCapability =
+      error instanceof MediaError &&
+      (error.key === K.imageCropUnsupportedBrowser ||
+        error.key === K.imageCropUnsupportedEncoder ||
+        error.key === K.imageCropEncodingFailed ||
+        error.key === K.imageCropPreparationFailed)
+    if (!(error instanceof ImagePreparationSkipped) && !unsupportedCapability) throw error
     signal.throwIfAborted()
     if (source.size > maxOutputBytes) {
       const vars = {
@@ -226,6 +307,9 @@ export async function prepareImageForUpload({
         translate?.(K.uploadMaxSizeExceeded, vars)
       )
     }
-    return { status: 'skipped', reason: error.message }
+    return {
+      status: 'skipped',
+      reason: error instanceof Error ? error.message : 'Image preparation is unsupported.',
+    }
   }
 }

@@ -6,9 +6,16 @@ import { Client } from 'pg'
 import sharp from 'sharp'
 import { POSTER_DRAFT_FIELD } from '@/core/contracts'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { retrySanityAssetCleanup } from '@/payload/lifecycle/assetCleanup'
+import { SANITY_ASSET_CLEANUP_COLLECTION } from '@/payload/lifecycle/assetCleanup/collection'
+import {
+  SANITY_UPLOAD_FINALIZATION_SUFFIX,
+  SANITY_UPLOAD_SESSION_COLLECTION,
+} from '@/payload/upload-transport/sessionCollection'
 import { getSanityAssetId } from '@/sanity/assets'
 import { createSanityClient } from '@/sanity/client'
 import { signSanityUploadReceipt, verifySanityUploadTicket } from '@/transports/protocol'
+import { resolveNativeExecutables } from '../../src/native/executables'
 import { sanityStorage } from '../../src/server'
 import { createSanityFixture } from '../helpers/sanityFixture'
 
@@ -43,7 +50,7 @@ describe.skipIf(!baseUrl)('native image processing over Payload REST and Postgre
     }
   })
 
-  test.each(['internal', 'external'] as const)(
+  test.each(['internal', 'external', 'external-reused'] as const)(
     '%s upload stages once and rejects unauthorized, cancelled, and stale saves',
     async (transportMode) => {
       const verifyVideo = transportMode === 'internal' && process.env.PSS_TEST_NATIVE_VIDEO === '1'
@@ -52,7 +59,7 @@ describe.skipIf(!baseUrl)('native image processing over Payload REST and Postgre
         return { width, height }
       })
       const transport =
-        transportMode === 'external'
+        transportMode !== 'internal'
           ? {
               endpoint: 'https://upload.example.test/upload',
               protocolVersion: 2 as const,
@@ -83,7 +90,7 @@ describe.skipIf(!baseUrl)('native image processing over Payload REST and Postgre
         upload: transport ? { transport } : undefined,
         optimization: { image: { maxLongEdge: 32 } },
         folders: false,
-        deleteSanityAssets: false,
+        deleteSanityAssets: Boolean(transport),
         resolveFetch: fixture.resolveFetch,
       })
       const config = await buildConfig(
@@ -160,6 +167,7 @@ describe.skipIf(!baseUrl)('native image processing over Payload REST and Postgre
       expect((await request(target, encoded, false)).status).toBe(403)
       expect(fixture.assets.size).toBe(0)
       let external: unknown
+      let stagedSourceId: string | undefined
       if (transport) {
         const ticketReply = await call('/api/sanity-storage/upload/tickets', {
           method: 'POST',
@@ -191,6 +199,11 @@ describe.skipIf(!baseUrl)('native image processing over Payload REST and Postgre
           contentType: target.mimeType,
           filename: target.filename,
         })
+        stagedSourceId = source._id
+        if (transportMode === 'external') {
+          const transferred = [...fixture.assets.values()].find((asset) => asset._id === source._id)
+          transferred!._createdAt = new Date().toISOString()
+        }
         const receipt = await signSanityUploadReceipt(
           {
             ...claims,
@@ -221,6 +234,12 @@ describe.skipIf(!baseUrl)('native image processing over Payload REST and Postgre
       }
       mayCreate = false
       expect((await save(reference)).status).toBe(403)
+      if (stagedSourceId) {
+        expect(
+          (await payload.count({ collection: SANITY_ASSET_CLEANUP_COLLECTION })).totalDocs
+        ).toBe(0)
+        expect(fixture.deleteAttempts).toEqual([])
+      }
       mayCreate = true
       const attempts = await Promise.all([save(reference), save(reference)])
       expect(attempts.filter(({ status }) => status === 201)).toHaveLength(1)
@@ -243,6 +262,51 @@ describe.skipIf(!baseUrl)('native image processing over Payload REST and Postgre
 
       const document = response.doc
       const sourceAssetId = getSanityAssetId(document)
+      if (stagedSourceId) {
+        expect(sourceAssetId).not.toBe(stagedSourceId)
+        const candidate = await payload.find({
+          collection: SANITY_ASSET_CLEANUP_COLLECTION,
+          where: { assetId: { equals: stagedSourceId } },
+        })
+        expect(candidate.docs).toHaveLength(transportMode === 'external-reused' ? 0 : 1)
+      }
+      if (stagedSourceId && transportMode === 'external') {
+        expect(
+          (
+            await payload.find({
+              collection: SANITY_ASSET_CLEANUP_COLLECTION,
+              where: { assetId: { equals: stagedSourceId } },
+            })
+          ).docs[0]?.status
+        ).toBe('retained')
+        expect(fixture.deleteAttempts).toEqual([])
+
+        // Expire only this test's native claim, then exercise the existing reconciliation runner.
+        const pins = await payload.find({
+          collection: SANITY_UPLOAD_SESSION_COLLECTION,
+          where: { processingSourceAssetId: { equals: stagedSourceId } },
+        })
+        expect(pins.docs).toHaveLength(1)
+        expect(String(pins.docs[0]?.id)).not.toEndWith(SANITY_UPLOAD_FINALIZATION_SUFFIX)
+        await payload.update({
+          collection: SANITY_UPLOAD_SESSION_COLLECTION,
+          id: pins.docs[0]!.id,
+          data: { expiresAt: Date.now() - 1 },
+        })
+        const result = await retrySanityAssetCleanup({
+          payload,
+          client: createSanityClient({
+            projectId: 'demo',
+            dataset: 'production',
+            token: 'synthetic-fixture-token',
+            resolveFetch: fixture.resolveFetch,
+          }),
+          collectionSlugs: ['media'],
+        })
+        expect(result).toMatchObject({ deleted: 1, failed: 0 })
+        expect(fixture.deleteAttempts).toEqual([stagedSourceId])
+        expect([...fixture.assets.values()].map(({ _id }) => _id)).toEqual([sourceAssetId!])
+      }
       const cropTarget = {
         ...target,
         operation: 'update',
@@ -378,7 +442,7 @@ describe.skipIf(!baseUrl)('native image processing over Payload REST and Postgre
       if (verifyVideo) {
         const count = fixture.assets.size
         const video = Bun.spawnSync([
-          `${process.env.PAYLOAD_SANITY_FFMPEG_DIR}/ffmpeg`,
+          (await resolveNativeExecutables()).ffmpeg,
           '-v',
           'error',
           '-f',

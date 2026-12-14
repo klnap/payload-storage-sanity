@@ -23,10 +23,12 @@ describe('physical image crop geometry', () => {
   })
 
   test('discards and closes a decoded image when cancellation arrives during decoding', async () => {
-    const header = new Uint8Array(24)
+    const header = new Uint8Array(36)
     header.set([0x89, 0x50, 0x4e, 0x47], 0)
     new DataView(header.buffer).setUint32(16, 2)
     new DataView(header.buffer).setUint32(20, 2)
+    new DataView(header.buffer).setUint32(8, 4)
+    header.set([0x49, 0x45, 0x4e, 0x44], 28) // IEND, with zero length
     const original = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap')
     let resolveBitmap: ((bitmap: ImageBitmap) => void) | undefined
     let markDecodeStarted: (() => void) | undefined
@@ -53,6 +55,7 @@ describe('physical image crop geometry', () => {
           crop: { unit: '%', x: 0, y: 0, width: 50, height: 50 },
           signal: controller.signal,
           maxPixels: 50_000_000,
+          quality: 1,
         }
       )
       await decodeStarted

@@ -54,7 +54,7 @@ test('rejects invalid limits and retired options', () => {
 
 test('resolves image and video settings independently', () => {
   expect(resolveAssetOptimization(undefined)).toEqual({
-    image: { maxLongEdge: 4096 },
+    image: { maxLongEdge: 3840 },
     video: defaults,
   })
   expect(resolveAssetOptimization({})).toEqual(resolveAssetOptimization(undefined))
@@ -67,7 +67,17 @@ test('resolves image and video settings independently', () => {
   expect(() => resolveAssetOptimization({ image: { maxLongEdge: 0 } })).toThrow(
     'optimization.image.maxLongEdge'
   )
-  expect(() => resolveAssetOptimization({ image: { quality: 0.8 } })).toThrow(
-    'optimization.image.quality'
-  )
+  expect(resolveAssetOptimization({ image: { quality: 92 } }).image).toEqual({
+    maxLongEdge: 3840,
+    quality: 92,
+  })
+  expect(resolveAssetOptimization({ image: { maxLongEdge: 1280, quality: 1 } }).image).toEqual({
+    maxLongEdge: 1280,
+    quality: 1,
+  })
+  for (const quality of [0, 0.8, 92.5, 101, Infinity, null, '92']) {
+    expect(() => resolveAssetOptimization({ image: { quality } })).toThrow(
+      'optimization.image.quality'
+    )
+  }
 })

@@ -7,6 +7,7 @@ import {
   EncodedPacketSink,
   HLS,
   Input,
+  type InputAudioTrack,
   type InputVideoTrack,
   MATROSKA,
   MP4,
@@ -14,15 +15,12 @@ import {
   Output,
   QTFF,
   Quality,
-  StreamTarget,
   UnsupportedInputFormatError,
-  UrlSource,
   VideoSampleSink,
   WEBM,
 } from 'mediabunny'
 import type { ResolvedVideoOptimization } from '@/core/config/assetOptimization'
 import { formatBytesForMessage } from '@/core/config/uploadMaxSize'
-import { isVideoSourcePath } from '@/core/endpointPaths'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { MediaError } from '@/core/processing/error'
 import { inspectMp4 } from '@/core/processing/isoMedia'
@@ -35,15 +33,9 @@ import {
   videoOperation,
 } from '@/core/processing/videoPolicy'
 import { normalizeVideoCrop } from './videoCropGeometry'
+import { createOutputBuffer } from './videoCropOutput'
+import { createVideoSource, type VideoSourceRequest } from './videoCropSource'
 import { remoteVideoHeaders } from './videoRangeSource'
-
-function requiresColorManagement(color: VideoColorSpaceInit) {
-  return (
-    ['pq', 'hlg', 'smpte2084', 'arib-std-b67'].includes(color.transfer ?? '') ||
-    ['bt2020', 'smpte432', 'smpte431'].includes(color.primaries ?? '') ||
-    String(color.matrix) === 'bt2020-ncl'
-  )
-}
 
 async function measureLimitedRate(track: InputVideoTrack, limit: number, timeResolution: number) {
   const sink = new EncodedPacketSink(track)
@@ -65,11 +57,23 @@ async function measureLimitedRate(track: InputVideoTrack, limit: number, timeRes
   return count > 1 ? (count - 1) / (last - first) : limit
 }
 
+function requiresColorManagement(color: VideoColorSpaceInit) {
+  return (
+    ['pq', 'hlg', 'smpte2084', 'arib-std-b67'].includes(color.transfer ?? '') ||
+    ['bt2020', 'smpte432', 'smpte431'].includes(color.primaries ?? '') ||
+    String(color.matrix) === 'bt2020-ncl'
+  )
+}
+
 const MAX_SOURCE_BYTES = 1024 * 1024 * 1024
+const MAX_OUTPUT_BYTES = 100_000_000
+const MAX_VIDEO_PACKETS = 500_000
+const MAX_DURATION_SECONDS = 30 * 60
+const MAX_TRANSCODE_PIXELS = 9_000_000
 
 type RequestMessage = {
   id: number
-  source: { type: 'file'; file: File } | { type: 'url'; url: string }
+  source: VideoSourceRequest
   crop?: { left: number; top: number; width: number; height: number }
   optimization?: Exclude<ResolvedVideoOptimization, false>
   maxOutputBytes?: number
@@ -84,53 +88,151 @@ type WorkerScope = {
 }
 const worker = self as unknown as WorkerScope
 worker.addEventListener('message', (event: MessageEvent<RequestMessage>) => {
-  void process(event.data)
+  void processVideo(event.data)
 })
-
-const PAGE_BYTES = 2 * 1024 * 1024
-const MAX_OUTPUT_BYTES = 100_000_000
-const MAX_VIDEO_PACKETS = 500_000
 
 const FILE_FORMATS = ALL_FORMATS.filter((format) => format !== HLS)
 
-async function process(message: RequestMessage): Promise<void> {
+type TranscodeFacts = {
+  videoTrack: InputVideoTrack
+  videoCodec: string | null
+  codecString: string | null
+  dimensions: { width: number; height: number }
+  source: { width: number; height: number; codedWidth: number; codedHeight: number }
+  quality: Quality
+}
+
+/** Checks the decoder, encoder, color and pixel limits before a transcode starts. */
+async function assertTranscodable({
+  videoTrack,
+  videoCodec,
+  codecString,
+  dimensions,
+  source,
+  quality,
+}: TranscodeFacts) {
+  const color = await videoTrack.getColorSpace()
+  const decoderConfig = await videoTrack.getDecoderConfig()
+  const description = decoderConfig?.description
+  const hevcConfig = ArrayBuffer.isView(description)
+    ? new Uint8Array(description.buffer, description.byteOffset, description.byteLength)
+    : description && new Uint8Array(description)
+  // HDR can also be present in Main 10 and Dolby Vision streams with missing color tags.
+  if (
+    requiresColorManagement(color) ||
+    /^dv/i.test(codecString ?? '') ||
+    (videoCodec === 'hevc' && (!hevcConfig || hevcConfig.length < 23 || (hevcConfig[17] & 7) > 0))
+  ) {
+    throw new MediaError(K.videoProcessingColor)
+  }
+  if (await videoTrack.canBeTransparent()) {
+    throw new MediaError(K.videoProcessingTracks)
+  }
+  if (
+    dimensions.width < 2 ||
+    dimensions.height < 2 ||
+    source.codedWidth * source.codedHeight > MAX_TRANSCODE_PIXELS ||
+    source.width * source.height > MAX_TRANSCODE_PIXELS ||
+    dimensions.width * dimensions.height > MAX_TRANSCODE_PIXELS
+  ) {
+    throw new MediaError(K.videoCropSourcePixelLimit)
+  }
+  if (!(await videoTrack.canDecode())) throw new MediaError(K.videoProcessingDecoder)
+  if (!(await canEncodeVideo('avc', { ...dimensions, quality }))) {
+    throw new MediaError(K.videoProcessingEncoder)
+  }
+  const sample = await new VideoSampleSink(videoTrack).getSample(
+    await videoTrack.getFirstTimestamp()
+  )
+  if (!sample) throw new MediaError(K.videoProcessingCodec)
+  const unsafeColor = requiresColorManagement(sample.colorSpace)
+  sample.close()
+  if (unsafeColor) throw new MediaError(K.videoProcessingColor)
+}
+
+/** Confirms every kept audio track can be encoded to AAC, loading the fallback encoder when needed. */
+async function assertAudioEncodable(audioTracks: InputAudioTrack[], audioQuality: Quality) {
+  let aacFallback: Promise<void> | undefined
+  for (const audioTrack of audioTracks) {
+    if ((await audioTrack.getCodec()) === 'aac') continue
+    const [numberOfChannels, sampleRate, decodable] = await Promise.all([
+      audioTrack.getNumberOfChannels(),
+      audioTrack.getSampleRate(),
+      audioTrack.canDecode(),
+    ])
+    const config = { numberOfChannels, sampleRate, quality: audioQuality }
+    if (!decodable) throw new MediaError(K.videoProcessingAudio)
+    if (!(await canEncodeAudio('aac', config))) {
+      aacFallback ??= import('@mediabunny/aac-encoder').then(({ registerAacEncoder }) =>
+        registerAacEncoder()
+      )
+      await aacFallback.catch(() => {
+        throw new MediaError(K.videoProcessingAudio)
+      })
+      if (await canEncodeAudio('aac', config)) continue
+      throw new MediaError(K.videoProcessingAudio)
+    }
+  }
+}
+
+/** Reads the finished file back and checks it against the expected tracks, size and rate. */
+async function verifyOutputFile(
+  blob: Blob,
+  expected: {
+    expectedCodec: string | null
+    audioCount: number
+    dimensions: { width: number; height: number }
+    sourceDuration: number
+    cap?: number
+  }
+) {
+  const outputInput = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS })
+  try {
+    const [outputVideo, outputAudio, duration] = await Promise.all([
+      outputInput.getPrimaryVideoTrack(),
+      outputInput.getAudioTracks(),
+      outputInput.computeDuration(),
+    ])
+    if (
+      !outputVideo ||
+      (await outputVideo.getCodec()) !== expected.expectedCodec ||
+      outputAudio.length !== expected.audioCount ||
+      (await Promise.all(outputAudio.map((track) => track.getCodec()))).some(
+        (codec) => codec !== 'aac'
+      )
+    ) {
+      throw new MediaError(K.videoCropInvalidTracks)
+    }
+    const width = await outputVideo.getDisplayWidth()
+    const height = await outputVideo.getDisplayHeight()
+    if (width !== expected.dimensions.width || height !== expected.dimensions.height) {
+      throw new MediaError(K.videoCropOutputDimensions)
+    }
+    if (Math.abs(duration - expected.sourceDuration) > 0.25) {
+      throw new MediaError(K.videoCropOutputDuration)
+    }
+    if (expected.cap) {
+      const outputRates = await outputVideo.computeFrameRateMetrics({
+        targetPacketCount: MAX_VIDEO_PACKETS + 1,
+      })
+      if (outputRates.probedPacketCount > 1 && outputRates.maxFrameRate > expected.cap * 1.001) {
+        throw new MediaError(K.videoProcessingFailed)
+      }
+    }
+    return { width, height, duration }
+  } finally {
+    outputInput.dispose()
+  }
+}
+
+async function processVideo(message: RequestMessage): Promise<void> {
   let input: Input | undefined
   let conversion: Conversion | undefined
   let originalForFallback: { size: number; limit: number } | undefined
   const operation = videoOperation(message?.crop, message?.optimization?.removeAudio === true)
   try {
     if (!message?.source) throw new MediaError(K.videoCropMissingSource)
-    let source: BlobSource | UrlSource
-    if (message.source.type === 'file' && message.source.file instanceof File) {
-      source = new BlobSource(message.source.file)
-    } else if (message.source.type === 'url') {
-      const url = new URL(message.source.url)
-      const sameOriginVideoRoute =
-        url.origin === self.location.origin && isVideoSourcePath(url.pathname)
-      if ((url.protocol !== 'https:' && !sameOriginVideoRoute) || url.username || url.password) {
-        throw new MediaError(K.videoCropUnsupportedUrl)
-      }
-      source = new UrlSource(url, {
-        maxCacheSize: 32 * 1024 * 1024,
-        parallelism: 2,
-        getRetryDelay: (attempt) => (attempt <= 2 ? attempt : null),
-        fetchFn: async (request, init) => {
-          try {
-            const response = await fetch(request, init)
-            if (!response.ok) {
-              await response.body?.cancel().catch(() => undefined)
-              throw new MediaError(K.videoDownloadFailed)
-            }
-            return response
-          } catch (error) {
-            if (init?.signal?.aborted) throw error
-            throw new MediaError(K.videoDownloadFailed)
-          }
-        },
-      })
-    } else {
-      throw new MediaError(K.videoCropMissingFile)
-    }
+    const source = createVideoSource(message.source, () => self.location.origin)
     const uploadLimit = message.maxOutputBytes ?? Infinity
     const maxOutputBytes = Math.min(MAX_OUTPUT_BYTES, uploadLimit)
     const sourceSize = await source.getSizeOrNull()
@@ -207,15 +309,8 @@ async function process(message: RequestMessage): Promise<void> {
         : undefined
     const { omittedTimecode } = inspectTrackPreservation(operation, inventory, tracks)
     const audioOnlyEdit = operation === 'remove-audio'
-    if (audioOnlyEdit && audioTracks.length === 0) {
-      if (sourceSize > uploadLimit) {
-        throw new MediaError(K.videoProcessingSize, { size: formatBytesForMessage(uploadLimit) })
-      }
-      worker.postMessage({ id: message.id, type: 'unchanged', size: sourceSize })
-      return
-    }
     const declaredDuration = await input.getDurationFromMetadata(retainedTracks)
-    if (declaredDuration && declaredDuration > 30 * 60) {
+    if (declaredDuration && declaredDuration > MAX_DURATION_SECONDS) {
       throw new MediaError(K.videoCropDurationLimit)
     }
     const sourceDuration = await input.computeDuration(retainedTracks)
@@ -223,14 +318,12 @@ async function process(message: RequestMessage): Promise<void> {
       throw new MediaError(K.videoSourceMalformed)
     }
 
-    if (sourceDuration > 30 * 60) throw new MediaError(K.videoCropDurationLimit)
+    if (sourceDuration > MAX_DURATION_SECONDS) throw new MediaError(K.videoCropDurationLimit)
     const [codecString, audioCodecs, stats, rates] = await Promise.all([
       videoTrack.getCodecParameterString(),
       Promise.all(audioTracks.map((track) => track.getCodec())),
-      !audioOnlyEdit &&
-        videoTrack.computePacketStats(message.optimization ? MAX_VIDEO_PACKETS + 1 : 256),
-      !audioOnlyEdit &&
-        message.optimization &&
+      videoTrack.computePacketStats(message.optimization ? MAX_VIDEO_PACKETS + 1 : 256),
+      message.optimization &&
         videoTrack.computeFrameRateMetrics({ targetPacketCount: MAX_VIDEO_PACKETS + 1 }),
     ])
     if (rates && rates.probedPacketCount > MAX_VIDEO_PACKETS) {
@@ -242,7 +335,8 @@ async function process(message: RequestMessage): Promise<void> {
     const sourceProperties = {
       policy: message.optimization,
       dimensions: cropped,
-      videoCompatible,
+      // Audio-only edits can keep the original codec when no video settings require encoding.
+      videoCompatible: videoCompatible || audioOnlyEdit,
       audioCompatible,
       hasAudio: audioTracks.length > 0,
       fastStart: format === MP4 && file?.type === 'video/mp4' && iso?.fastStart === true,
@@ -258,15 +352,8 @@ async function process(message: RequestMessage): Promise<void> {
     }
     const initialPlan = planVideoProcessing(sourceProperties)
     const timeResolution = initialPlan.cap ? await videoTrack.getTimeResolution() : undefined
-    const plan = audioOnlyEdit
-      ? {
-          ...initialPlan,
-          mode: 'remux' as const,
-          dimensions: { width: sourceWidth, height: sourceHeight },
-          cap: undefined,
-          rejectGrowth: false,
-        }
-      : initialPlan.cap && timeResolution
+    const plan =
+      initialPlan.cap && timeResolution
         ? planVideoProcessing({
             ...sourceProperties,
             limitedFps: await measureLimitedRate(videoTrack, initialPlan.cap, timeResolution),
@@ -286,110 +373,28 @@ async function process(message: RequestMessage): Promise<void> {
     const transcode = plan.mode === 'transcode'
     const quality = new Quality({ bitrate: plan.bitrate, bitrateMode: 'variable' })
     if (transcode) {
-      const color = await videoTrack.getColorSpace()
-      const decoderConfig = await videoTrack.getDecoderConfig()
-      const description = decoderConfig?.description
-      const hevcConfig = ArrayBuffer.isView(description)
-        ? new Uint8Array(description.buffer, description.byteOffset, description.byteLength)
-        : description && new Uint8Array(description)
-      // HDR can also be present in Main 10 and Dolby Vision streams with missing color tags.
-      if (
-        requiresColorManagement(color) ||
-        /^dv/i.test(codecString ?? '') ||
-        (videoCodec === 'hevc' &&
-          (!hevcConfig || hevcConfig.length < 23 || (hevcConfig[17] & 7) > 0))
-      ) {
-        throw new MediaError(K.videoProcessingColor)
-      }
-      if (await videoTrack.canBeTransparent()) {
-        throw new MediaError(K.videoProcessingTracks)
-      }
-      if (
-        dimensions.width < 2 ||
-        dimensions.height < 2 ||
-        codedWidth * codedHeight > 9_000_000 ||
-        sourceWidth * sourceHeight > 9_000_000 ||
-        dimensions.width * dimensions.height > 9_000_000
-      ) {
-        throw new MediaError(K.videoCropSourcePixelLimit)
-      }
-      if (!(await videoTrack.canDecode())) throw new MediaError(K.videoProcessingDecoder)
-      if (!(await canEncodeVideo('avc', { ...dimensions, quality }))) {
-        throw new MediaError(K.videoProcessingEncoder)
-      }
-      const sample = await new VideoSampleSink(videoTrack).getSample(
-        await videoTrack.getFirstTimestamp()
-      )
-      if (!sample) throw new MediaError(K.videoProcessingCodec)
-      const unsafeColor = requiresColorManagement(sample.colorSpace)
-      sample.close()
-      if (unsafeColor) throw new MediaError(K.videoProcessingColor)
+      await assertTranscodable({
+        videoTrack,
+        videoCodec,
+        codecString,
+        dimensions,
+        source: { width: sourceWidth, height: sourceHeight, codedWidth, codedHeight },
+        quality,
+      })
     }
     const audioQuality = new Quality({ bitrate: 192_000, bitrateMode: 'variable' })
-    let aacFallback: Promise<void> | undefined
-    for (const audioTrack of keepAudio ? audioTracks : []) {
-      if ((await audioTrack.getCodec()) === 'aac') continue
-      const [numberOfChannels, sampleRate, decodable] = await Promise.all([
-        audioTrack.getNumberOfChannels(),
-        audioTrack.getSampleRate(),
-        audioTrack.canDecode(),
-      ])
-      const config = { numberOfChannels, sampleRate, quality: audioQuality }
-      if (!decodable) throw new MediaError(K.videoProcessingAudio)
-      if (!(await canEncodeAudio('aac', config))) {
-        aacFallback ??= import('@mediabunny/aac-encoder').then(({ registerAacEncoder }) =>
-          registerAacEncoder()
-        )
-        await aacFallback.catch(() => {
-          throw new MediaError(K.videoProcessingAudio)
-        })
-        if (await canEncodeAudio('aac', config)) continue
-        throw new MediaError(K.videoProcessingAudio)
-      }
-    }
+    await assertAudioEncodable(keepAudio ? audioTracks : [], audioQuality)
 
-    const parts: Blob[] = []
-    const pages = new Map<number, Uint8Array<ArrayBuffer>>()
-    let size = 0
-    let tooLarge = false
-    const checkSize = (end: number) => {
-      size = Math.max(size, end)
-      if (size > maxOutputBytes) {
-        tooLarge = true
-        throw new RangeError('Video processing output exceeds the size limit.')
-      }
-    }
-    // A regular Fast Start MP4 patches its reserved metadata and media header in-place.
-    const target = new StreamTarget(
-      new WritableStream({
-        write({ data, position }) {
-          checkSize(position + data.length)
-          for (let offset = 0; offset < data.length; ) {
-            const index = Math.floor(position / PAGE_BYTES)
-            const start = position % PAGE_BYTES
-            const count = Math.min(data.length - offset, PAGE_BYTES - start)
-            let page = pages.get(index)
-            if (!page) {
-              page = new Uint8Array(Math.min(PAGE_BYTES, maxOutputBytes - index * PAGE_BYTES))
-              pages.set(index, page)
-            }
-            page.set(data.subarray(offset, offset + count), start)
-            offset += count
-            position += count
-          }
-        },
-      })
-    )
-    const output = new Output({
-      format: new Mp4OutputFormat({ fastStart: 'reserve' }),
-      target,
-    })
+    const output = createOutputBuffer(maxOutputBytes)
     const selectFrame =
       plan.cap && timeResolution && createFrameRateLimiter(plan.cap, timeResolution)
     const videoEnd = selectFrame && (await videoTrack.computeDuration())
     conversion = await Conversion.init({
       input,
-      output,
+      output: new Output({
+        format: new Mp4OutputFormat({ fastStart: 'reserve' }),
+        target: output.target,
+      }),
       tracks: 'all',
       trim: transcode ? { start: 0 } : undefined,
       copy: transcode || (keepAudio && !audioCompatible) ? undefined : { mode: 'forced' },
@@ -433,19 +438,10 @@ async function process(message: RequestMessage): Promise<void> {
     try {
       await conversion.execute()
     } catch (error) {
-      if (!tooLarge) throw error
+      // Stopping at the size limit is reported by toBlob, which knows the limit was reached.
+      if (!output.tooLarge) throw error
     }
-    if (tooLarge || size > maxOutputBytes)
-      throw new MediaError(K.videoProcessingSize, {
-        size: formatBytesForMessage(maxOutputBytes),
-      })
-    for (let offset = 0; offset < size; offset += PAGE_BYTES) {
-      const index = offset / PAGE_BYTES
-      const length = Math.min(PAGE_BYTES, size - offset)
-      parts.push(new Blob([pages.get(index)?.subarray(0, length) ?? new Uint8Array(length)]))
-      pages.delete(index)
-    }
-    const blob = new Blob(parts, { type: 'video/mp4' })
+    const blob = output.toBlob()
     if (blob.size === 0) throw new MediaError(K.videoCropEmptyOutput)
     if (!(await inspectMp4(blob))?.fastStart) {
       throw new MediaError(K.videoProcessingFailed)
@@ -454,55 +450,23 @@ async function process(message: RequestMessage): Promise<void> {
       throw new MediaError(K.videoProcessingNoSavings)
     }
 
-    const outputInput = new Input({
-      source: new BlobSource(blob),
-      formats: ALL_FORMATS,
+    const { width, height, duration } = await verifyOutputFile(blob, {
+      expectedCodec: audioOnlyEdit && !transcode ? videoCodec : 'avc',
+      audioCount: keepAudio ? audioTracks.length : 0,
+      dimensions,
+      sourceDuration,
+      cap: plan.cap,
     })
-    try {
-      const [outputVideo, outputAudio, duration] = await Promise.all([
-        outputInput.getPrimaryVideoTrack(),
-        outputInput.getAudioTracks(),
-        outputInput.computeDuration(),
-      ])
-      if (
-        !outputVideo ||
-        (await outputVideo.getCodec()) !== (audioOnlyEdit ? videoCodec : 'avc') ||
-        outputAudio.length !== (keepAudio ? audioTracks.length : 0) ||
-        (await Promise.all(outputAudio.map((track) => track.getCodec()))).some(
-          (codec) => codec !== 'aac'
-        )
-      ) {
-        throw new MediaError(K.videoCropInvalidTracks)
-      }
-      const width = await outputVideo.getDisplayWidth()
-      const height = await outputVideo.getDisplayHeight()
-      if (width !== dimensions.width || height !== dimensions.height) {
-        throw new MediaError(K.videoCropOutputDimensions)
-      }
-      if (Math.abs(duration - sourceDuration) > 0.25) {
-        throw new MediaError(K.videoCropOutputDuration)
-      }
-      if (plan.cap) {
-        const outputRates = await outputVideo.computeFrameRateMetrics({
-          targetPacketCount: MAX_VIDEO_PACKETS + 1,
-        })
-        if (outputRates.probedPacketCount > 1 && outputRates.maxFrameRate > plan.cap * 1.001) {
-          throw new MediaError(K.videoProcessingFailed)
-        }
-      }
-      worker.postMessage({
-        id: message.id,
-        type: 'complete',
-        blob,
-        width,
-        height,
-        duration,
-        crop,
-        omittedTimecode,
-      })
-    } finally {
-      outputInput.dispose()
-    }
+    worker.postMessage({
+      id: message.id,
+      type: 'complete',
+      blob,
+      width,
+      height,
+      duration,
+      crop,
+      omittedTimecode,
+    })
   } catch (error) {
     const fallback = originalVideoOnOptimizationFailure(operation, error, originalForFallback)
     if (fallback?.status === 'original') {

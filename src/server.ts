@@ -34,7 +34,7 @@ const native: NativeProcessing & { createEndpoints: typeof createNativeProcessin
         await (await import('@/native/image')).nativeImage.verify()
       } catch (cause) {
         throw new Error(
-          'payload-storage-sanity: install a compatible Sharp build for server image processing.',
+          'payload-storage-sanity: server image processing (processing.image: "server") requires a compatible Sharp build. Install sharp in the application, or use browser image processing.',
           { cause }
         )
       }

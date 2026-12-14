@@ -4,9 +4,9 @@ import type {
   UploadTransport,
 } from '../../src'
 import { sanityStorage } from '../../src'
-import type { SanityUploadTicketClaims } from '../../src/upload-protocol'
 import type { Asset } from '../../src/consumers'
 import { type Asset as NextAsset, SanityImage } from '../../src/consumers/next'
+import type { SanityUploadTicketClaims } from '../../src/upload-protocol'
 
 const credentials = {
   projectId: 'project',

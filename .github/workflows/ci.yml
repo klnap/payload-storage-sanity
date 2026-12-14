@@ -48,6 +48,9 @@ jobs:
           node-version: 24.22.3
           package-manager-cache: false
 
+      - name: Use the pinned npm CLI
+        run: bash scripts/setup-release-npm.sh
+
       - run: bun install --frozen-lockfile
       - run: bun run check
 
@@ -55,15 +58,13 @@ jobs:
         env:
           TARBALL_DIR: ${{ runner.temp }}
         run: |
-          ./node_modules/.bin/npm pack --pack-destination "$TARBALL_DIR" --json > "$TARBALL_DIR/pack.json"
+          npm pack --pack-destination "$TARBALL_DIR" --json > "$TARBALL_DIR/pack.json"
           TARBALL="$(node -e 'const path = require("node:path"); const output = require(process.argv[1]); const pack = Array.isArray(output) ? output[0] : Object.values(output)[0]; process.stdout.write(path.join(process.env.TARBALL_DIR, pack.filename));' "$TARBALL_DIR/pack.json")"
           bun run check:pack -- "$TARBALL"
           bun run check:release-matrix -- --tarball "$TARBALL" --use-dist
 
   security:
     runs-on: ubuntu-24.04
-    env:
-      SECURITY_EXCEPTION_RELEASE: 0.5.0
     permissions:
       contents: read
     steps:
@@ -77,8 +78,21 @@ jobs:
           no-cache: true
 
       - run: bun install --frozen-lockfile
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+
+      - name: Use the pinned npm CLI
+        run: bash scripts/setup-release-npm.sh
+
       - run: bun run check:security-release
 
-      - uses: zizmorcore/zizmor-action@bd12b495c90993a4301c73398142281a61499af3 # v0.9.0
+      - name: Audit the pinned npm CLI separately
+        if: ${{ !cancelled() }}
+        run: bash scripts/audit-release-npm.sh
+
+      - if: ${{ !cancelled() }}
+        uses: zizmorcore/zizmor-action@bd12b495c90993a4301c73398142281a61499af3 # v0.9.0
         with:
           advanced-security: false

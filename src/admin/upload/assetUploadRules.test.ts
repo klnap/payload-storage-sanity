@@ -3,6 +3,10 @@ import {
   canEditAssetPreview,
   canReplaceAssetFile,
   extractDuplicateMediaId,
+  previewEditAction,
+  resolveUploadPreviewState,
+  uploadRootClassName,
+  type UploadPreviewFacts,
   shouldHideNativeUpload,
   shouldRenderAssetPreview,
 } from './assetUploadRules'
@@ -53,5 +57,64 @@ describe('asset upload rules', () => {
         'This file is already in your media library, but you cannot view it. Ask an administrator for access.'
       )
     ).toBeUndefined()
+  })
+})
+
+describe('upload preview state', () => {
+  const none: UploadPreviewFacts = {
+    kind: 'file',
+    hasDetailRecord: false,
+    selected: false,
+    localImage: false,
+    localVideo: false,
+    localFile: false,
+    savedImage: false,
+    videoSource: false,
+    document: false,
+    selectedMimeType: undefined,
+  }
+
+  test('each kind shows the preview for its own source or a saved record', () => {
+    expect(resolveUploadPreviewState(none).show).toBe(false)
+    expect(resolveUploadPreviewState({ ...none, hasDetailRecord: true }).show).toBe(true)
+    expect(resolveUploadPreviewState({ ...none, kind: 'image', localImage: true }).show).toBe(true)
+    expect(resolveUploadPreviewState({ ...none, kind: 'image', savedImage: true }).show).toBe(true)
+    expect(resolveUploadPreviewState({ ...none, kind: 'image', selected: true }).show).toBe(false)
+    expect(resolveUploadPreviewState({ ...none, kind: 'video', videoSource: true }).show).toBe(true)
+    expect(resolveUploadPreviewState({ ...none, kind: 'audio', localFile: true }).show).toBe(true)
+    expect(resolveUploadPreviewState({ ...none, kind: 'file', selected: true }).show).toBe(true)
+    expect(resolveUploadPreviewState({ ...none, kind: 'file', document: true }).show).toBe(true)
+  })
+
+  test('Payload upload control hides once the plugin previews the selected file itself', () => {
+    expect(
+      resolveUploadPreviewState({ ...none, selectedMimeType: 'image/png' }).hideNativeUpload
+    ).toBe(true)
+    expect(
+      resolveUploadPreviewState({ ...none, kind: 'video', localVideo: true }).hideNativeUpload
+    ).toBe(true)
+    expect(resolveUploadPreviewState({ ...none, document: true }).hideNativeUpload).toBe(true)
+    expect(
+      resolveUploadPreviewState({ ...none, kind: 'audio', localFile: true }).hideNativeUpload
+    ).toBe(false)
+  })
+
+  test('builds the root class from the state', () => {
+    expect(uploadRootClassName({ duplicate: false, hideNativeUpload: false, show: true })).toBe(
+      'pss-asset-upload'
+    )
+    expect(uploadRootClassName({ duplicate: true, hideNativeUpload: true, show: false })).toBe(
+      'pss-asset-upload pss-asset-upload--duplicate-warning pss-asset-upload--hide-native-upload pss-asset-upload--empty'
+    )
+  })
+
+  test('offers the image editor or the poster editor, never both', () => {
+    const base = { canEdit: true, imageEditable: true, videoSource: true }
+    expect(previewEditAction({ ...base, kind: 'image' })).toBe('image')
+    expect(previewEditAction({ ...base, kind: 'video' })).toBe('video')
+    expect(previewEditAction({ ...base, kind: 'image', imageEditable: false })).toBeUndefined()
+    expect(previewEditAction({ ...base, kind: 'video', videoSource: false })).toBeUndefined()
+    expect(previewEditAction({ ...base, kind: 'image', canEdit: false })).toBeUndefined()
+    expect(previewEditAction({ ...base, kind: 'audio' })).toBeUndefined()
   })
 })

@@ -1,8 +1,15 @@
 'use client'
 
 import { Button } from '@payloadcms/ui'
-import { type ComponentType, type CSSProperties, type ReactEventHandler, useState } from 'react'
+import {
+  type ComponentType,
+  type CSSProperties,
+  type ReactEventHandler,
+  Suspense,
+  useState,
+} from 'react'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
+import { MediaLoadBoundary } from '../../MediaLoadBoundary'
 import { useMediaTranslation } from '../../useMediaTranslation'
 import { DEFAULT_VIDEO_RATIO } from '../../videoDimensions'
 import { posterPreviewLayout, videoCropInsets } from '../videoCropGeometry'
@@ -94,6 +101,10 @@ export function VideoAssetPreview({
         }
       : undefined
 
+  const customPlayer = Player && props && (
+    <Player key={`${src}:${retry}`} {...props} detachedControls={fill} />
+  )
+
   return (
     <div
       className='pss-video-preview'
@@ -133,7 +144,17 @@ export function VideoAssetPreview({
     >
       {props ? (
         Player ? (
-          <Player key={`${src}:${retry}`} {...props} detachedControls={fill} />
+          fill ? (
+            customPlayer
+          ) : (
+            <MediaLoadBoundary
+              fallback={<AssetPreview.NativeVideo {...props} controls playsInline />}
+            >
+              <Suspense fallback={poster ? <img alt='' slot='poster' src={poster} /> : null}>
+                {customPlayer}
+              </Suspense>
+            </MediaLoadBoundary>
+          )
         ) : (
           <AssetPreview.NativeVideo
             key={`${src}:${retry}`}

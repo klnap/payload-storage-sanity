@@ -3,12 +3,14 @@ import sharp from 'sharp'
 import type { ResolvedImageOptimization } from '@/core/config/assetOptimization'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { MediaError } from '@/core/processing/error'
+import { imageOutputDimensions } from '@/core/processing/imageGeometry'
 import type { NativeAdapter } from '@/core/processing/nativeContract'
 import { NATIVE_IMAGE_BYTES } from '@/core/processing/nativeLimits'
-import { ImagePreparationSkipped, inspectRasterMetadata } from '@/core/processing/rasterMetadata'
+import { isAnimatedPng } from '@/core/processing/rasterValidation'
 import { assertCrop, nativeRun } from './resources'
 
-const PIXELS = 25_000_000
+const JPEG_INPUT_PIXELS = 60_000_000
+const OTHER_IMAGE_INPUT_PIXELS = 25_000_000
 const formats = {
   'image/jpeg': 'jpeg',
   'image/png': 'png',
@@ -33,20 +35,24 @@ export const nativeImage: NativeAdapter<ResolvedImageOptimization> = {
           throw new MediaError(K.imageCropPreparationFailed)
         const bytes = await readFile(source, { signal })
         const crop = input.operation.kind === 'crop' ? input.operation.rect : undefined
-        let preservation: ReturnType<typeof inspectRasterMetadata>
-        try {
-          preservation = inspectRasterMetadata(bytes, input.mimeType, Boolean(crop))
-        } catch (error) {
-          if (error instanceof ImagePreparationSkipped)
-            throw new MediaError(K.imageCropPreparationFailed)
-          throw new MediaError(K.videoSourceMalformed)
-        }
-        const options = { limitInputPixels: PIXELS, failOn: 'warning' } as const
+        const limitInputPixels = format === 'jpeg' ? JPEG_INPUT_PIXELS : OTHER_IMAGE_INPUT_PIXELS
+        const options = { limitInputPixels, failOn: 'warning' } as const
         const raster = sharp(bytes, options)
-        const metadata = await raster.metadata()
+        let metadata: Awaited<ReturnType<typeof raster.metadata>>
+        try {
+          metadata = await raster.metadata()
+        } catch (error) {
+          if (error instanceof Error && error.message === 'Input image exceeds pixel limit')
+            throw new MediaError(K.imageCropPixelLimit)
+          throw new MediaError(K.imageSourceMalformed)
+        }
+        if (!metadata.width || !metadata.height) throw new MediaError(K.imageSourceMalformed)
+        if (metadata.width * metadata.height > limitInputPixels)
+          throw new MediaError(K.imageCropPixelLimit)
         const { width, height } = metadata.autoOrient
         const longEdge = policy ? policy.maxLongEdge : Math.max(width, height)
-        if (metadata.format !== format || (metadata.pages ?? 1) !== 1 || metadata.hasProfile)
+        if (metadata.format !== format) throw new MediaError(K.imageCropMimeMismatch)
+        if ((metadata.pages ?? 1) !== 1 || (format === 'png' && isAnimatedPng(bytes)))
           throw new MediaError(K.imageCropPreparationFailed)
         if (!crop && Math.max(width, height) <= longEdge) return null
         if (crop) assertCrop(crop, width, height)
@@ -54,7 +60,7 @@ export const nativeImage: NativeAdapter<ResolvedImageOptimization> = {
         // Sharp applies crop before rotation in some pipelines. Normalize in a separate
         // bounded raw image only when an oriented crop needs a stable coordinate space.
         const oriented =
-          crop && preservation.orientation !== 1
+          crop && (metadata.orientation ?? 1) !== 1
             ? await raster
                 .autoOrient()
                 .raw()
@@ -66,19 +72,19 @@ export const nativeImage: NativeAdapter<ResolvedImageOptimization> = {
           ? sharp(oriented.data, { ...options, raw: oriented.info })
           : raster.autoOrient()
         if (crop) image.extract(crop)
-        const transformed = await image
-          .resize({ width: longEdge, height: longEdge, fit: 'inside', withoutEnlargement: true })
-          .toFormat(format)
-          .timeout({ seconds: 25 })
-          .toBuffer({ resolveWithObject: true })
-        const dimensions = { width: transformed.info.width, height: transformed.info.height }
-        const restored = await preservation.restore(
-          new Blob([new Uint8Array(transformed.data)], { type: input.mimeType }),
-          dimensions
+        const dimensions = imageOutputDimensions(
+          crop?.width ?? width,
+          crop?.height ?? height,
+          longEdge
         )
-        if (restored.size > Math.min(input.maxOutputBytes, NATIVE_IMAGE_BYTES))
+        const quality = policy ? policy.quality : undefined
+        const result = await image
+          .resize({ ...dimensions, fit: 'fill' })
+          .toFormat(format, format === 'png' || quality === undefined ? undefined : { quality })
+          .timeout({ seconds: 25 })
+          .toBuffer()
+        if (result.length > Math.min(input.maxOutputBytes, NATIVE_IMAGE_BYTES))
           throw new MediaError(K.imageCropFileLimit)
-        const result = Buffer.from(await restored.arrayBuffer())
         const verified = await sharp(result, options).metadata()
         if (
           verified.format !== format ||

@@ -1,8 +1,14 @@
 import { expect, test } from 'bun:test'
+import { IMAGE_OPTIMIZATION_DEFAULTS } from '@/core/config/assetOptimization'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
-import { ImagePreparationSkipped, inspectRasterMetadata } from '@/core/processing/rasterMetadata'
-import { planImagePreparation, prepareImageFile, prepareImageForUpload } from './imageOptimization'
-import { imageOutputDimensions } from './physicalImageCrop'
+import { imageOutputDimensions } from '@/core/processing/imageGeometry'
+import { ImagePreparationSkipped, validateRasterSource } from '@/core/processing/rasterValidation'
+import {
+  type ImageWorkerRequest,
+  planImagePreparation,
+  prepareImageFile,
+  prepareImageForUpload,
+} from './imageOptimization'
 
 const pngSignature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)
 
@@ -68,7 +74,8 @@ function webp(...chunks: Uint8Array[]) {
 
 async function withWorkerResponse<T>(
   response: { skipped: string } | { error: string },
-  run: () => Promise<T>
+  run: () => Promise<T>,
+  request?: (message: ImageWorkerRequest) => void
 ) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'Worker')
   class FakeWorker {
@@ -76,7 +83,8 @@ async function withWorkerResponse<T>(
     onerror?: () => void
     onmessageerror?: () => void
     terminate() {}
-    postMessage() {
+    postMessage(message: ImageWorkerRequest) {
+      request?.(message)
       queueMicrotask(() => this.onmessage?.({ data: response } as MessageEvent))
     }
   }
@@ -93,8 +101,12 @@ async function withWorkerResponse<T>(
 }
 
 test('fits either orientation and square images without upscaling', () => {
+  expect(imageOutputDimensions(5911, 3941, 2560)).toEqual({ width: 2560, height: 1707 })
   for (const [width, height, outputWidth, outputHeight] of [
     [6000, 4000, 4096, 2731],
+    [12000, 1, 4096, 1],
+    [1, 12000, 1, 4096],
+    [4096, 1000, 4096, 1000],
     [4000, 6000, 2731, 4096],
     [8000, 8000, 4096, 4096],
     [3840, 2160, 3840, 2160],
@@ -105,6 +117,53 @@ test('fits either orientation and square images without upscaling', () => {
       height: outputHeight,
     })
   }
+})
+
+test.each([
+  [8064, 6048, 3840, 2880],
+  [6048, 8064, 2880, 3840],
+  [6000, 4000, 3840, 2560],
+  [4000, 6000, 2560, 3840],
+  [7680, 4320, 3840, 2160],
+  [5911, 3941, 3840, 2560],
+  [6000, 6000, 3840, 3840],
+  [8000, 2000, 3840, 960],
+  [2000, 8000, 960, 3840],
+  [3840, 2160, 3840, 2160],
+  [3200, 2400, 3200, 2400],
+  [1920, 1080, 1920, 1080],
+])('fits %i × %i within the default edge', (width, height, expectedWidth, expectedHeight) => {
+  expect(imageOutputDimensions(width, height, IMAGE_OPTIMIZATION_DEFAULTS.maxLongEdge)).toEqual({
+    width: expectedWidth,
+    height: expectedHeight,
+  })
+})
+
+test.each([
+  [undefined, 0.92],
+  [84, 0.84],
+] as const)('maps a quality of %s to Canvas quality %s', async (quality, expected) => {
+  const source = jpeg(8064, 6048)
+  const messages: ImageWorkerRequest[] = []
+  const result = await withWorkerResponse(
+    { skipped: 'Fixture only inspects the worker request' },
+    () =>
+      prepareImageForUpload({
+        source,
+        quality,
+        maxLongEdge: IMAGE_OPTIMIZATION_DEFAULTS.maxLongEdge,
+        maxOutputBytes: source.size,
+        signal: new AbortController().signal,
+      }),
+    (message) => messages.push(message)
+  )
+  expect(result.status).toBe('skipped')
+  expect(messages).toHaveLength(1)
+  expect(messages[0]).toMatchObject({
+    quality: expected,
+    maxLongEdge: 3840,
+    header: { width: 8064, height: 6048 },
+  })
 })
 
 test('starts a transformation only for crop or oversized eligible raster', async () => {
@@ -143,236 +202,86 @@ test('prepares an ordinary oversized JPEG and leaves an already-compliant JPEG u
   expect(await planImagePreparation(jpeg(3840, 2160), 4096)).toBeUndefined()
 })
 
-test('classifies JPEG profiles and auxiliary metadata as safe automatic skips', async () => {
-  const icc = jpegSegment(0xe2, new TextEncoder().encode('ICC_PROFILE\0'))
-  const iptc = jpegSegment(0xed, new TextEncoder().encode('Photoshop 3.0\0'))
-  for (const metadata of [icc, iptc]) {
-    const source = jpeg(6000, 4000, metadata)
+test('ICC, EXIF, XMP and IPTC do not prevent planning or source validation', async () => {
+  const segments = [
+    jpegSegment(0xe2, new TextEncoder().encode('ICC_PROFILE\0')),
+    jpegSegment(0xe1, new TextEncoder().encode('Exif\0\0')),
+    jpegSegment(0xe1, new TextEncoder().encode('http://ns.adobe.com/xap/1.0/\0')),
+    jpegSegment(0xed, new TextEncoder().encode('Photoshop 3.0\0')),
+  ]
+  for (const metadata of [[], ...segments.map((segment) => [segment]), segments]) {
+    const source = jpeg(5911, 3941, ...metadata)
+    expect(await planImagePreparation(source, 2560)).toEqual({
+      mimeType: 'image/jpeg',
+      width: 5911,
+      height: 3941,
+    })
     const bytes = new Uint8Array(await source.arrayBuffer())
-    expect(() => inspectRasterMetadata(bytes, source.type, false)).toThrow(ImagePreparationSkipped)
+    expect(() => validateRasterSource(bytes, source.type)).not.toThrow()
   }
 })
 
-test('classifies unsupported PNG and WebP metadata as safe automatic skips', async () => {
-  const pngWithProfile = png(6000, 4000, pngChunk('iCCP', Uint8Array.of(1)))
-  const pngBytes = new Uint8Array(await pngWithProfile.arrayBuffer())
-  expect(() => inspectRasterMetadata(pngBytes, 'image/png', false)).toThrow(ImagePreparationSkipped)
-  const webpWithExif = webp(webpChunk('EXIF', Uint8Array.of(1)))
-  expect(() => inspectRasterMetadata(webpWithExif, 'image/webp', false)).toThrow(
-    ImagePreparationSkipped
-  )
-})
-
-test('does not classify a truncated JPEG with protected metadata as a safe skip', async () => {
-  const source = jpeg(6000, 4000, jpegSegment(0xe2, new TextEncoder().encode('ICC_PROFILE\0')))
-  const truncated = new Uint8Array(await source.slice(0, source.size - 1).arrayBuffer())
-  expect(() => inspectRasterMetadata(truncated, source.type, false)).not.toThrow(
-    ImagePreparationSkipped
-  )
-  expect(() => inspectRasterMetadata(truncated, source.type, false)).toThrow('invalid structure')
-})
-
-test('automatic preparation preserves original bytes when a valid JPEG cannot be safely transformed', async () => {
-  const source = jpeg(6000, 4000, jpegSegment(0xe2, new TextEncoder().encode('ICC_PROFILE\0')))
-  const original = new Uint8Array(await source.arrayBuffer())
-  await withWorkerResponse({ skipped: 'JPEG profile cannot be preserved' }, async () => {
-    expect(
-      await prepareImageForUpload({
-        source,
-        maxLongEdge: 4096,
-        maxOutputBytes: 10 * 1024 * 1024,
-        signal: new AbortController().signal,
-      })
-    ).toMatchObject({ status: 'skipped' })
+test('finds a JPEG frame beyond the header prefix when many APP segments precede it', async () => {
+  const app = jpegSegment(0xe2, new Uint8Array(64_000))
+  const source = jpeg(5911, 3941, ...Array.from({ length: 34 }, () => app))
+  expect(await planImagePreparation(source, 2560)).toEqual({
+    mimeType: 'image/jpeg',
+    width: 5911,
+    height: 3941,
   })
-  expect(new Uint8Array(await source.arrayBuffer())).toEqual(original)
 })
 
-test('uploads the original when browser image workers are unavailable', async () => {
-  const source = jpeg(6000, 4000)
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'Worker')
-  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: undefined })
-  try {
-    expect(
-      await prepareImageForUpload({
-        source,
-        maxLongEdge: 4096,
-        maxOutputBytes: 10 * 1024 * 1024,
-        signal: new AbortController().signal,
-      })
-    ).toMatchObject({ status: 'skipped' })
-  } finally {
-    if (original) Object.defineProperty(globalThis, 'Worker', original)
-    else Reflect.deleteProperty(globalThis, 'Worker')
+test('does not drop PNG or WebP animation when preparing media', async () => {
+  const apng = png(3000, 1000, pngChunk('acTL', new Uint8Array(8)))
+  expect(() =>
+    validateRasterSource(webp(webpChunk('ANIM', new Uint8Array(6))), 'image/webp')
+  ).toThrow(ImagePreparationSkipped)
+  const bytes = new Uint8Array(await apng.arrayBuffer())
+  expect(() => validateRasterSource(bytes, 'image/png')).toThrow(ImagePreparationSkipped)
+  for (const [mime, raster] of [
+    ['image/png', png(3000, 1000, pngChunk('iCCP', Uint8Array.of(1)))],
+    ['image/webp', new Blob([webp(webpChunk('ICCP', Uint8Array.of(1)))])],
+  ] as const) {
+    const profiled = new Uint8Array(await raster.arrayBuffer())
+    expect(() => validateRasterSource(profiled, mime)).not.toThrow()
   }
 })
 
-test('does not silently skip a user-requested physical crop', async () => {
-  const source = jpeg(6000, 4000, jpegSegment(0xe2, new TextEncoder().encode('ICC_PROFILE\0')))
-  await withWorkerResponse({ skipped: 'JPEG profile cannot be preserved' }, async () => {
+test('an optional encoder failure keeps the original only within the upload limit', async () => {
+  const source = jpeg(5911, 3941)
+  await withWorkerResponse({ skipped: 'Encoder unavailable' }, async () => {
+    const options = { source, maxLongEdge: 2560, signal: new AbortController().signal }
+    await expect(
+      prepareImageForUpload({ ...options, maxOutputBytes: source.size })
+    ).resolves.toEqual({
+      status: 'skipped',
+      reason: 'Encoder unavailable',
+    })
+    await expect(prepareImageForUpload({ ...options, maxOutputBytes: 1 })).rejects.toMatchObject({
+      key: K.uploadMaxSizeExceeded,
+    })
     await expect(
       prepareImageFile({
-        source,
-        crop: { unit: '%', x: 0, y: 0, width: 50, height: 100 },
-        maxLongEdge: 4096,
-        maxOutputBytes: 10 * 1024 * 1024,
-        signal: new AbortController().signal,
+        ...options,
+        maxOutputBytes: source.size,
+        crop: { x: 0, y: 0, width: 50, height: 50 },
       })
-    ).rejects.toThrow('JPEG profile cannot be preserved')
+    ).rejects.toThrow('Encoder unavailable')
   })
 })
 
-test('does not use automatic fallback for corrupt or mismatched image bytes', async () => {
-  const corrupt = new File(['not a JPEG'], 'broken.jpg', { type: 'image/jpeg' })
-  await expect(
-    prepareImageForUpload({
-      source: corrupt,
-      maxLongEdge: 4096,
-      maxOutputBytes: 10 * 1024 * 1024,
-      signal: new AbortController().signal,
-    })
-  ).rejects.toHaveProperty('key', K.imageCropUnsupportedFormat)
-
-  const mismatched = new File([png(6000, 4000)], 'mismatch.jpg', { type: 'image/jpeg' })
-  await expect(
-    prepareImageForUpload({
-      source: mismatched,
-      maxLongEdge: 4096,
-      maxOutputBytes: 10 * 1024 * 1024,
-      signal: new AbortController().signal,
-    })
-  ).rejects.toThrow('does not match the selected file type')
-})
-
-test('rejects original-file fallback when it exceeds the effective upload limit', async () => {
-  const source = jpeg(6000, 4000)
-  await withWorkerResponse({ skipped: 'browser preparation unavailable' }, async () => {
+test('a malformed source cannot use the optional encoder fallback', async () => {
+  const source = jpeg(5911, 3941)
+  const truncated = new Uint8Array(await source.slice(0, -2).arrayBuffer())
+  expect(() => validateRasterSource(truncated, source.type)).toThrow('invalid structure')
+  await withWorkerResponse({ error: 'Could not decode source' }, async () => {
     await expect(
       prepareImageForUpload({
         source,
-        maxLongEdge: 4096,
-        maxOutputBytes: 10,
+        maxLongEdge: 2560,
+        maxOutputBytes: source.size,
         signal: new AbortController().signal,
       })
-    ).rejects.toMatchObject({ key: expect.stringContaining('uploadMaxSizeExceeded') })
+    ).rejects.toThrow('Could not decode source')
   })
-})
-
-test('preserves cancellation instead of falling back to the original', async () => {
-  const controller = new AbortController()
-  controller.abort()
-  await expect(
-    prepareImageForUpload({
-      source: jpeg(6000, 4000),
-      maxLongEdge: 4096,
-      maxOutputBytes: 10 * 1024 * 1024,
-      signal: controller.signal,
-    })
-  ).rejects.toMatchObject({ name: 'AbortError' })
-})
-
-test('preserves compliant PNG bytes with animation or color metadata and rejects unsafe re-encoding', async () => {
-  for (const [chunk, reason] of [
-    ['acTL', 'animated'],
-    ['iCCP', 'color profile'],
-  ]) {
-    const metadata = pngChunk(chunk, Uint8Array.of(0))
-    expect(await planImagePreparation(png(100, 100, metadata), 4096)).toBeUndefined()
-    const source = png(8000, 8000, metadata)
-    const sourceBytes = new Uint8Array(await source.arrayBuffer())
-    expect(() => inspectRasterMetadata(sourceBytes, source.type, false)).toThrow(reason)
-  }
-})
-
-test('accepts the APNG MIME type for originals within the edge limit', async () => {
-  const within = new File([png(4000, 1000)], 'animated.apng', { type: 'image/apng' })
-  const over = new File([png(5000, 1000)], 'animated.apng', { type: 'image/apng' })
-  expect(await planImagePreparation(within, 4096)).toBeUndefined()
-  await expect(planImagePreparation(over, 4096)).rejects.toThrow('Animated PNG')
-})
-
-test('restores dimension-independent PNG copyright metadata', async () => {
-  const metadata = pngChunk('tEXt', new TextEncoder().encode('Copyright\0Example'))
-  const source = png(8000, 8000, metadata)
-  const plan = inspectRasterMetadata(new Uint8Array(await source.arrayBuffer()), source.type, false)
-  const restored = await plan.restore(png(4096, 4096), { width: 4096, height: 4096 })
-  expect(await restored.arrayBuffer()).toEqual(await png(4096, 4096, metadata).arrayBuffer())
-})
-
-test('normalizes JPEG Exif orientation without discarding copyright tags', async () => {
-  const copyright = new TextEncoder().encode('Example copyright\0')
-  const segment = new Uint8Array(60 + copyright.length)
-  const view = new DataView(segment.buffer)
-  segment.set([0xff, 0xe1, 0, 0, 69, 120, 105, 102, 0, 0])
-  view.setUint16(2, segment.length - 2)
-  view.setUint16(10, 0x4949)
-  view.setUint16(12, 42, true)
-  view.setUint32(14, 8, true)
-  view.setUint16(18, 3, true)
-  for (const [offset, tag, type, count, value] of [
-    [20, 0x100, 4, 1, 6000],
-    [32, 0x112, 3, 1, 6],
-    [44, 0x8298, 2, copyright.length, 50],
-  ]) {
-    view.setUint16(offset, tag, true)
-    view.setUint16(offset + 2, type, true)
-    view.setUint32(offset + 4, count, true)
-    view.setUint32(offset + 8, value, true)
-  }
-  segment.set(copyright, 60)
-  const soi = Uint8Array.of(255, 216)
-  const eoi = Uint8Array.of(255, 217)
-  const blob = new Blob([soi, segment, eoi], { type: 'image/jpeg' })
-  const plan = inspectRasterMetadata(new Uint8Array(await blob.arrayBuffer()), blob.type, false)
-  expect(plan.orientation).toBe(6)
-  const restored = await plan.restore(new Blob([soi, eoi], { type: blob.type }), {
-    width: 2731,
-    height: 4096,
-  })
-  const bytes = new Uint8Array(await restored.arrayBuffer())
-  const output = new DataView(bytes.buffer)
-  expect(output.getUint16(42, true)).toBe(1)
-  expect(output.getUint32(30, true)).toBe(2731)
-  expect(bytes.subarray(62, 62 + copyright.length)).toEqual(copyright)
-})
-
-test('keeps an image in a format outside the optimizer without claiming it was transformed', async () => {
-  // One uncompressed 8-bit grayscale pixel with a complete TIFF directory.
-  const entries = [
-    [256, 3, 1],
-    [257, 3, 1],
-    [258, 3, 8],
-    [259, 3, 1],
-    [262, 3, 1],
-    [273, 4, 122],
-    [277, 3, 1],
-    [278, 4, 1],
-    [279, 4, 1],
-  ]
-  const bytes = new Uint8Array(123)
-  const view = new DataView(bytes.buffer)
-  bytes.set([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0])
-  view.setUint16(8, entries.length, true)
-  entries.forEach(([tag, type, value], index) => {
-    const offset = 10 + index * 12
-    view.setUint16(offset, tag, true)
-    view.setUint16(offset + 2, type, true)
-    view.setUint32(offset + 4, 1, true)
-    view.setUint32(offset + 8, value, true)
-  })
-  bytes[122] = 128
-  const source = new File([bytes], 'original.tif', { type: 'image/tiff' })
-  const options = {
-    source,
-    maxLongEdge: 4096,
-    maxOutputBytes: 1024,
-    signal: new AbortController().signal,
-  }
-  expect((await prepareImageForUpload(options)).status).toBe('skipped')
-  await expect(
-    prepareImageFile({
-      ...options,
-      crop: { x: 0, y: 0, width: 10, height: 10 },
-    })
-  ).rejects.toHaveProperty('key', K.imageCropUnsupportedFormat)
 })

@@ -5,6 +5,7 @@ import { FileTypeIcon } from '../file-type/FileTypeIcon'
 import { AssetPreview } from '../upload/preview/AssetPreview'
 import { useMediaTranslation } from '../useMediaTranslation'
 import type { presentMedia } from './asset'
+import { hasLetterbox } from '../upload/preview/ambientBackdrop'
 import { layoutRatio, maxTileWidth, type TileSize, targetHeight, tileRatio } from './justified'
 
 type Media = ReturnType<typeof presentMedia>
@@ -24,6 +25,7 @@ function FileFooter({ className, label }: { className: string; label: string }) 
 }
 
 function Preview({
+  backdrop,
   extension,
   family,
   kind,
@@ -31,6 +33,7 @@ function Preview({
   src,
   onRatio,
 }: Pick<Media, 'family' | 'kind' | 'lqip'> & {
+  backdrop?: string
   extension?: string
   src?: string
   onRatio?: (source: string, ratio: number) => void
@@ -40,7 +43,7 @@ function Preview({
   const [loaded, setLoaded] = useState(false)
   const available = src && !failed
   return (
-    <AssetPreview.ThumbnailSurface className='pss-gallery-card__surface'>
+    <AssetPreview.ThumbnailSurface backdrop={backdrop} className='pss-gallery-card__surface'>
       {available ? (
         <>
           {lqip && !loaded && (
@@ -122,6 +125,8 @@ export function MediaCard({
     return clearPreview
   }, [clearPreview, previewing])
   const ratio = layout === 'justified' ? layoutRatio(media.ratio) : tileRatio(media.ratio)
+  // Grid tiles are 4:3; justified tiles only letterbox once the ratio is clamped.
+  const showBackdrop = hasLetterbox(media.ratio, layout === 'justified' ? ratio : 4 / 3)
   // Files are identified without hover, so their filename is always visible.
   const name = media.format ? `${media.label}, ${media.format}` : media.label
   const stopPreview = () => {
@@ -131,6 +136,7 @@ export function MediaCard({
   const content = (
     <>
       <Preview
+        backdrop={showBackdrop ? media.backdrop : undefined}
         extension={media.extension}
         family={media.family}
         key={media.kind === 'video' ? media.poster : media.thumbnail}

@@ -1,5 +1,8 @@
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { MediaError } from '@/core/processing/error'
+import { imageOutputDimensions } from '@/core/processing/imageGeometry'
+import { validateRasterSource } from '@/core/processing/rasterValidation'
+
 export type ImageCrop = {
   unit?: string
   x: number
@@ -35,15 +38,17 @@ export function rasterHeader(bytes: Uint8Array): RasterHeader {
     let offset = 2
     while (offset + 4 <= bytes.length) {
       if (bytes[offset] !== 0xff) break
-      const marker = bytes[offset + 1]
-      offset += 2
+      while (bytes[offset] === 0xff) offset++
+      const marker = bytes[offset++]
+      if (offset + 2 > bytes.length) break
       if (marker === 0xd9 || marker === 0xda) break
       const length = view.getUint16(offset)
       if (length < 2 || offset + length > bytes.length) break
       if (
         [0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(
           marker
-        )
+        ) &&
+        length >= 8
       ) {
         return {
           mimeType: 'image/jpeg',
@@ -76,7 +81,6 @@ export function rasterHeader(bytes: Uint8Array): RasterHeader {
     }
     if (
       chunk === 'VP8 ' &&
-      bytes.length >= 30 &&
       bytes.length >= 30 &&
       bytes[23] === 0x9d &&
       bytes[24] === 0x01 &&
@@ -194,22 +198,15 @@ function canvasBlob(
   type: string,
   quality: number
 ): Promise<Blob> {
-  if ('convertToBlob' in canvas) return canvas.convertToBlob({ type, quality })
+  const lossyQuality = type === 'image/png' ? undefined : quality
+  if ('convertToBlob' in canvas) return canvas.convertToBlob({ type, quality: lossyQuality })
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new MediaError(K.imageCropEncodingFailed))),
       type,
-      quality
+      lossyQuality
     )
   })
-}
-
-export function imageOutputDimensions(width: number, height: number, maxLongEdge = Infinity) {
-  const scale = Math.min(1, maxLongEdge / Math.max(width, height))
-  return {
-    width: Math.max(1, Math.round(width * scale)),
-    height: Math.max(1, Math.round(height * scale)),
-  }
 }
 
 export async function renderRasterImage(
@@ -221,31 +218,25 @@ export async function renderRasterImage(
     signal,
     maxPixels,
     maxLongEdge,
-    quality = 0.92,
-    expectedDimensions,
+    quality,
   }: {
     crop?: ImageCrop
     signal?: AbortSignal
     maxPixels: number
     maxLongEdge?: number
-    quality?: number
-    expectedDimensions?: { width: number; height: number }
+    quality: number
   }
 ) {
   if (typeof createImageBitmap !== 'function') {
     throw new MediaError(K.imageCropUnsupportedBrowser)
   }
+  validateRasterSource(new Uint8Array(await source.arrayBuffer()), mimeType)
+  signal?.throwIfAborted()
   const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' })
   try {
     if (signal?.aborted) throw new DOMException('Image processing cancelled.', 'AbortError')
     if (bitmap.width * bitmap.height > maxPixels) {
       throw new MediaError(K.imageCropPixelLimit)
-    }
-    if (
-      expectedDimensions &&
-      (bitmap.width !== expectedDimensions.width || bitmap.height !== expectedDimensions.height)
-    ) {
-      throw new Error('The browser did not respect the source image orientation.')
     }
     const rect = crop
       ? resolvePhysicalImageCrop(crop, bitmap.width, bitmap.height, maxPixels)
@@ -272,11 +263,29 @@ export async function renderRasterImage(
       dimensions.width,
       dimensions.height
     )
-    const blob = await canvasBlob(canvas, mimeType, quality)
-    if (signal?.aborted) throw new DOMException('Image processing cancelled.', 'AbortError')
+    const blob = await canvasBlob(canvas, mimeType, quality).catch(() => {
+      signal?.throwIfAborted()
+      throw new MediaError(K.imageCropEncodingFailed)
+    })
+    signal?.throwIfAborted()
     if (blob.type !== mimeType) {
       throw new MediaError(K.imageCropUnsupportedEncoder, { mimeType })
     }
+    const header = new Uint8Array(await blob.slice(0, 2 * 1024 * 1024).arrayBuffer())
+    let actual: RasterHeader
+    try {
+      actual = rasterHeader(header)
+    } catch {
+      throw new MediaError(K.imageCropEncodingFailed)
+    }
+    if (
+      actual.mimeType !== mimeType ||
+      actual.width !== dimensions.width ||
+      actual.height !== dimensions.height
+    ) {
+      throw new MediaError(K.imageCropEncodingFailed)
+    }
+    signal?.throwIfAborted()
     const extension = mimeType === 'image/jpeg' ? 'jpg' : mimeType.slice('image/'.length)
     const stem = filename.replace(/\.[^.]+$/, '') || 'image'
     return {

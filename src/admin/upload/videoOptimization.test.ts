@@ -34,13 +34,30 @@ describe('video preparation policy', () => {
     expect(planVideoProcessing({ ...source, crop: true, videoCompatible: false }).mode).toBe(
       'transcode'
     )
-    expect(planVideoProcessing({ ...source, sourceBitrate: 12_000_000 }).rejectGrowth).toBe(true)
+    const highBitrate = { ...source, sourceBitrate: 12_000_000 }
+    expect(planVideoProcessing(highBitrate)).toMatchObject({
+      mode: 'original',
+      rejectGrowth: false,
+    })
+    expect(planVideoProcessing({ ...highBitrate, fastStart: false }).mode).toBe('remux')
+    expect(
+      planVideoProcessing({ ...highBitrate, policy: { ...policy, bitrate: 4_000_000 } })
+    ).toMatchObject({ mode: 'transcode', bitrate: 4_000_000, rejectGrowth: true })
+    expect(
+      planVideoProcessing({ ...highBitrate, dimensions: { width: 3840, height: 2160 } })
+    ).toMatchObject({
+      mode: 'transcode',
+      dimensions: { width: 1920, height: 1080 },
+      rejectGrowth: false,
+    })
   })
 
   test('fits landscape, portrait, square and ultrawide bounds without upscaling', () => {
     for (const [width, height, expectedWidth, expectedHeight] of [
       [3840, 2160, 1920, 1080],
       [2160, 3840, 1080, 1920],
+      [2880, 2160, 1440, 1080],
+      [2560, 1440, 1920, 1080],
       [2000, 2000, 1080, 1080],
       [640, 360, 640, 360],
       [4000, 1000, 1920, 480],

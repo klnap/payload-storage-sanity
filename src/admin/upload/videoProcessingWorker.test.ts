@@ -111,6 +111,17 @@ test('removes actual audio by copying the H.264 video without an encoder', async
   }
 })
 
+test('does not silently remux audio removal when video resize needs an encoder', async () => {
+  const result = await runWorker(await makeMp4('pcm'), {
+    ...options,
+    maxLongEdge: 24,
+    maxShortEdge: 18,
+    removeAudio: true,
+  })
+  // This runtime can remux but has no WebCodecs decoder for the necessary resize.
+  expect(result).toMatchObject({ type: 'error', key: K.videoProcessingDecoder })
+})
+
 test('classifies a malformed recognized MP4 separately from an unsupported upload', async () => {
   const unsupported = new File(['RIFF\x08\x00\x00\x00AVI '], 'unsupported.avi', {
     type: 'video/x-msvideo',

@@ -2,6 +2,8 @@
 
 This file defines package-specific technical requirements for coding agents working on `@klnap/payload-storage-sanity`.
 
+Maximum quality. Minimum necessary complexity.
+
 Inspect the actual implementation, public declarations, tests, and package configuration before making changes.
 
 ## Product boundaries
@@ -27,6 +29,7 @@ Maintain the existing dependency architecture:
 - `src/admin`: Payload Admin integration.
 - `src/consumers`: framework-neutral and Next.js consumer interfaces.
 - `src/cli`: transport setup and deployment tooling.
+- `src/native`: native server image and video execution, reachable from the dedicated server entrypoint.
 
 Verify the actual dependency-boundary configuration before moving modules or adding imports.
 
@@ -142,7 +145,7 @@ Native endpoint admission and result finalization must bind the requester, opera
 
 Native subprocesses may open only an inherited input descriptor. Keep executable paths administrator-controlled, restrict demuxers and protocols, bound the environment and resource budgets, and never send raw diagnostics to editors.
 
-Do not introduce a mandatory Sharp dependency.
+Do not introduce a mandatory Sharp dependency. Browser processing remains the default; choose the native server mode explicitly per media type. Do not silently switch engines. The server video capability check must include the seekable `fd` protocol, required codecs and the scale filter option `reset_sar`; never reject an otherwise compatible executable on its version number alone. FFmpeg 8.0 or newer is recommended and 8.1 is verified in integration tests. Do not distribute native executables in the package. FFmpeg and ffprobe are located only by `src/native/executables.ts`; scripts and tests call it instead of reading the environment or assuming a directory.
 
 Do not confuse browser preparation with server-side validation.
 
@@ -168,7 +171,7 @@ Do not introduce independent processing notifications, duplicate toasts, custom 
 
 Preserve internal cancellation, deadlines, stale-result protection, and resource cleanup.
 
-Browser and server engines must implement the same editorial lifecycle and preparation contract.
+Browser and server engines must implement the same editorial lifecycle and preparation contract. The save planner and shared video-edit plan own the operation decision; `executePreparation` and the preparation lifecycle own dispatch, cancellation, and progress. Adapters report progress through the preparation context, not through independent toasts. Preserve exact source binding for prepared results and invalidate them when relevant inputs change.
 
 ## Frontend consumers
 
@@ -207,9 +210,24 @@ Do not initialize video runtimes for image-only dispatch paths.
 
 Review security-sensitive changes against both normal and failure paths.
 
+Never run destructive tests against existing consumer assets or a production dataset. Use isolated databases and disposable datasets or deterministic provider fixtures. Database copies do not isolate remote asset ownership. Preserve the sandbox's production-dataset rejection and distinct-dataset requirement for dual-mode development. Do not broaden CORS or CSRF configuration to conceal an incorrect request origin.
+
+Keep release security checks fail-closed. A release exception is specific to its approved dependency graph, manifest, Changeset inventory, advisory inventory, release version, and expiration. Never renew, broaden, or bypass it without explicit maintainer authorization. Keep evidence and distinguish upstream findings from intrinsic product defects.
+
 ## Verification
 
 Use the existing verification scripts.
+
+Bun manages workspace installs and ordinary development. Package checks that invoke npm use the npm executable on `PATH`. For reproducible local release qualification, use Node 24.22.3 and provision the same checksum-pinned npm CLI as CI in a temporary directory outside the workspace.
+
+```bash
+pss_npm_dir=$(mktemp -d)
+RUNNER_TEMP="$pss_npm_dir" GITHUB_PATH="$pss_npm_dir/path" GITHUB_ENV="$pss_npm_dir/env" \
+  bash scripts/setup-release-npm.sh
+export PATH="$(cat "$pss_npm_dir/path"):$PATH"
+```
+
+The independent npm audit runs in CI before release packaging. It inventories the actual npm bundle and is separate from the workspace audit.
 
 Relevant commands include:
 
@@ -232,7 +250,9 @@ Select checks according to the changed contracts.
 
 Use real PostgreSQL integration tests when changing transaction coordination, replay protection, version restoration, reference protection, or asset cleanup.
 
-Use Worker runtime tests when changing the external transfer protocol.
+Use Worker runtime tests when changing the external transfer protocol; build the package before running the Worker fixture.
+
+For changes to server media preparation, exercise actual endpoint and adapter composition with PostgreSQL, Sharp, and FFmpeg where relevant. Enable the native video integration profile with `PSS_TEST_NATIVE_VIDEO=1`; FFmpeg is found the way the plugin finds it, and `PAYLOAD_SANITY_FFMPEG_DIR` is only an override. Report skipped tests separately. Browser codec and visual acceptance remain manual, not evidence from Bun mocks.
 
 Verify actual packed consumer behavior when changing public entrypoints, declarations, optional dependencies, CLI packaging, or runtime boundaries.
 
@@ -266,4 +286,4 @@ Do not maintain separate architecture trackers, glossaries, legacy API documenta
 
 Use native platform documentation for upstream APIs rather than reproducing them.
 
-Preserve release history without presenting historical implementation details as current contracts.
+Preserve release history without presenting historical implementation details as current contracts. Use immutable release references for historical documents that no longer exist on main. Describe required application schema changes in the README and Changesets; do not restore obsolete migration guides.

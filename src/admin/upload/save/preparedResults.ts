@@ -8,7 +8,7 @@ export type PreparedResults = {
   /** An optimized or cropped image. Without `file` the original was judged fine as it is. */
   image: { source: File; file?: File } | undefined
   /** The result of one pending crop request on one source. */
-  crop: { pending: object; source: File; file: File } | undefined
+  crop: { pending: object; source: File | string; file: File } | undefined
   video: { source: File; result: VideoProcessingResult } | undefined
 }
 

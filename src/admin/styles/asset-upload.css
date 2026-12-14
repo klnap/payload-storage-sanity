@@ -1,0 +1,138 @@
+/* Payload upload field and editor additions. All rules are scoped to plugin-owned classes. */
+.pss-media-tabs {
+  --pss-media-field-section-padding: calc(var(--base) * 1.5);
+  --pss-media-tab-content-gap: calc(var(--base) * 0.5);
+  overflow-anchor: none;
+  margin-block-start: calc(var(--base) * 0.5);
+  padding-block-start: var(--base);
+  border-block-start: 1px solid var(--theme-elevation-100);
+}
+
+.pss-media-tabs .tabs-field__tabs {
+  border-block-end: 1px solid var(--theme-elevation-100);
+}
+
+.pss-media-tabs .tabs-field__tabs-wrap {
+  margin-block-end: var(--pss-media-tab-content-gap);
+}
+
+.bulk-upload--file-manager__editView .pss-media-tabs {
+  margin-inline: calc(-1 * var(--gutter-h));
+
+  .tabs-field__content-wrap {
+    padding-inline: var(--gutter-h);
+  }
+
+  .tabs-field__tabs::before,
+  .tabs-field__tabs::after {
+    inline-size: var(--gutter-h);
+  }
+}
+
+.pss-media-tabs .pss-media-alt,
+.pss-media-tabs .pss-media-localized-field {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pss-media-tabs .pss-media-alt-row > .row__fields {
+  margin-block-end: 0;
+}
+
+.pss-media-tabs
+  .tabs-field__content-wrap
+  > .tabs-field__tab
+  > .render-fields
+  > :is(
+    .pss-media-alt-row,
+    .field-type:has(> .field-type__wrap > input[name="alt"]),
+    .pss-media-localized-field
+  ) {
+  position: relative;
+  margin-block: 0;
+  padding-block: var(--pss-media-field-section-padding);
+
+  &:first-child {
+    padding-block-start: calc(
+      var(--pss-media-field-section-padding) -
+      var(--pss-media-tab-content-gap)
+    );
+  }
+
+  &:has(~ .field-type)::after {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: calc(0px - var(--gutter-h));
+    border-block-start: 1px solid var(--theme-elevation-100);
+    content: "";
+  }
+}
+
+.pss-asset-upload {
+  position: relative;
+}
+
+.pss-asset-upload .file-details {
+  display: none;
+}
+
+.pss-asset-upload--duplicate-warning .field-error {
+  padding-inline-end: 2.5rem;
+}
+
+.pss-asset-upload--hide-native-upload .file-field__upload {
+  display: none;
+}
+
+.pss-asset-upload--empty .file-field {
+  margin-block: var(--base);
+}
+
+.pss-asset-title {
+  margin-block-end: var(--base);
+}
+
+.pss-audio-preview-content {
+  display: flex;
+  width: min(100%, 42rem);
+  min-height: 8rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.pss-audio-preview__player {
+  width: 100%;
+  max-width: 42rem;
+}
+
+.pss-asset-upload:has(> .pss-file-replacement-actions) {
+  margin-inline-start: max(0px, calc(2rem - var(--gutter-h)));
+}
+
+.pss-file-replacement-actions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 100%;
+  display: grid;
+  inline-size: max(2rem, var(--gutter-h));
+  place-items: center;
+}
+
+.pss-file-copy-action {
+  position: absolute;
+  z-index: 10;
+  top: calc(var(--base) * -1.25 - 6px);
+  right: calc(var(--base) * 0.25);
+}
+
+.pss-media-operation-shield {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  outline: none;
+  background: rgb(0 0 0 / 30%);
+  cursor: progress;
+  touch-action: none;
+}

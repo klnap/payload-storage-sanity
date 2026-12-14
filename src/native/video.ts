@@ -15,30 +15,20 @@ import {
 import type { InputFormat } from './ffmpeg'
 import { execute, isolatedInput, verifyFFmpeg } from './ffmpeg'
 import { assertCrop, nativeRun, readNativeFile } from './resources'
+import {
+  audioOutputArgs,
+  colorOutputArgs,
+  colors,
+  dispositionFlags,
+  ffmpegBaseArgs,
+  generatedContainerTags,
+  generatedStreamTags,
+  MAX_PIXELS,
+  type Stream,
+  safeColor,
+  videoFilterArgs,
+} from './videoArgs'
 
-type Stream = {
-  index: number
-  id?: string
-  codec_type?: string
-  codec_name?: string
-  codec_tag_string?: string
-  width?: number
-  height?: number
-  avg_frame_rate?: string
-  r_frame_rate?: string
-  bit_rate?: string
-  pix_fmt?: string
-  sample_aspect_ratio?: string
-  color_range?: string
-  color_space?: string
-  color_transfer?: string
-  color_primaries?: string
-  channels?: number
-  sample_rate?: string
-  disposition?: Record<string, number>
-  tags?: Record<string, string>
-  side_data_list?: { side_data_type?: string; rotation?: number }[]
-}
 type Inspection = {
   streams: Stream[]
   format: {
@@ -49,7 +39,6 @@ type Inspection = {
   }
   chapters?: unknown[]
 }
-const MAX_PIXELS = 9_000_000
 const MAX_DURATION = 120
 const MAX_STREAMS = 12
 
@@ -89,6 +78,26 @@ async function probe(path: string, format: InputFormat, signal: AbortSignal, pos
   if (!Array.isArray(metadata.streams) || !metadata.format || metadata.streams.length > MAX_STREAMS)
     throw new MediaError(K.videoProcessingAnalysisLimit)
   return metadata
+}
+
+/** Probes the source and picks its primary video stream, which is required. */
+async function probeSource(source: string, format: InputFormat, signal: AbortSignal) {
+  let info: Inspection
+  try {
+    info = await probe(source, format, signal)
+  } catch (error) {
+    signal.throwIfAborted()
+    if (error instanceof MediaError && error.key === K.videoProcessingFailed)
+      throw new MediaError(K.videoSourceMalformed)
+    throw error
+  }
+  const videos = info.streams.filter(
+    (stream) => stream.codec_type === 'video' && !stream.disposition?.attached_pic
+  )
+  const video = videos.find((stream) => stream.disposition?.default) ?? videos[0]
+  if (!video) throw new MediaError(K.videoSourceMalformed)
+  const audio = info.streams.filter(({ codec_type }) => codec_type === 'audio')
+  return { info, videos, video, audio }
 }
 
 function dimensions(stream: Stream) {
@@ -135,28 +144,6 @@ async function sourceContainer(path: string) {
   }
 }
 
-const colorFlags = {
-  color_primaries: '-color_primaries',
-  color_transfer: '-color_trc',
-  color_space: '-colorspace',
-  color_range: '-color_range',
-} as const
-const colors = Object.keys(colorFlags) as (keyof typeof colorFlags)[]
-const generatedContainerTags = new Set([
-  'major_brand',
-  'minor_version',
-  'compatible_brands',
-  'encoder',
-])
-const generatedStreamTags = new Set([
-  'vendor_id',
-  'encoder',
-  'duration',
-  'number_of_frames',
-  'number_of_bytes',
-  'bps',
-])
-
 function preservesTags(
   original: Record<string, string> | undefined,
   output: Record<string, string> | undefined,
@@ -184,21 +171,6 @@ function preservesDispositions(original: Stream, output: Stream, single: boolean
       (original.disposition?.[key] ?? 0) === (output.disposition?.[key] ?? 0)
   )
 }
-function dispositionFlags(stream: Stream) {
-  const flags = Object.entries(stream.disposition ?? {})
-    .filter(([name, enabled]) => enabled === 1 && /^[a-z_]+$/.test(name))
-    .map(([name]) => name)
-  return flags.join('+') || '0'
-}
-
-function safeColor(stream: Stream) {
-  return (
-    !/(?:10|12|14|16|f32|yuva|rgba|argb|gbrap|bgra)/.test(stream.pix_fmt ?? '') &&
-    !['smpte2084', 'arib-std-b67'].includes(stream.color_transfer ?? '') &&
-    !stream.color_primaries?.startsWith('bt2020') &&
-    !(stream.side_data_list ?? []).some(({ side_data_type }) => side_data_type !== 'Display Matrix')
-  )
-}
 
 async function extractPoster(
   source: string,
@@ -216,19 +188,7 @@ async function extractPoster(
   await execute(
     'ffmpeg',
     [
-      '-v',
-      'error',
-      '-nostdin',
-      '-xerror',
-      '-max_alloc',
-      '134217728',
-      '-threads',
-      '2',
-      '-filter_threads',
-      '2',
-      '-max_pixels',
-      String(MAX_PIXELS),
-      ...isolatedInput(format),
+      ...ffmpegBaseArgs(format),
       '-ss',
       String(timestamp),
       '-map',
@@ -269,10 +229,79 @@ async function extractPoster(
   return { mimeType: 'image/jpeg', width: poster.width, height: poster.height, size }
 }
 
+/** Checks the transcoded file against the plan and the source before it is accepted. */
+function verifyOutput(checks: {
+  info: Inspection
+  video: Stream
+  keptAudio: Stream[]
+  outputInfo: Inspection
+  expected: { width: number; height: number }
+  rotation: number
+  encode: boolean
+  duration: number
+  tolerance: number
+  omittedTimecode: boolean
+}) {
+  const {
+    info,
+    video,
+    keptAudio,
+    outputInfo,
+    expected,
+    rotation,
+    encode,
+    duration,
+    tolerance,
+    omittedTimecode,
+  } = checks
+  const processed = outputInfo.streams[0]
+  if (processed?.codec_name !== 'h264' || outputInfo.streams.length !== 1 + keptAudio.length)
+    throw new MediaError(K.videoCropInvalidTracks)
+  const actual = dimensions(processed)
+  if (
+    actual.width !== expected.width ||
+    actual.height !== expected.height ||
+    actual.rotation !== (encode ? 0 : rotation)
+  )
+    throw new MediaError(K.videoCropOutputDimensions)
+  const outputDuration = Number(outputInfo.format.duration)
+  if (!Number.isFinite(outputDuration) || Math.abs(outputDuration - duration) > tolerance)
+    throw new MediaError(K.videoCropOutputDuration)
+  if (
+    !preservesTags(
+      info.format.tags,
+      outputInfo.format.tags,
+      generatedContainerTags,
+      omittedTimecode
+    ) ||
+    !preservesTags(video.tags, processed.tags, generatedStreamTags, omittedTimecode) ||
+    !preservesDispositions(video, processed, true)
+  )
+    throw new MediaError(K.videoProcessingTracks)
+  if (colors.some((key) => video[key] && video[key] !== processed[key]))
+    throw new MediaError(K.videoProcessingColor)
+  if (
+    keptAudio.some((track, index) => {
+      const result = outputInfo.streams[index + 1]
+      return (
+        result?.codec_type !== 'audio' ||
+        result.codec_name !== 'aac' ||
+        result.channels !== track.channels ||
+        result.sample_rate !== track.sample_rate ||
+        !preservesTags(track.tags, result.tags, generatedStreamTags) ||
+        !preservesDispositions(track, result, keptAudio.length === 1)
+      )
+    })
+  )
+    throw new MediaError(K.videoCropInvalidTracks)
+  return processed
+}
+
 export const nativeVideo: NativeAdapter<ResolvedVideoOptimization> = {
   verify: verifyFFmpeg,
   run(input, policy, accept) {
-    const optional = input.operation.kind === 'optimize' && !(policy || undefined)?.removeAudio
+    const options = policy || undefined
+    const optional = input.operation.kind === 'optimize' && !options?.removeAudio
     return nativeRun(
       input,
       NATIVE_VIDEO_BYTES,
@@ -280,43 +309,12 @@ export const nativeVideo: NativeAdapter<ResolvedVideoOptimization> = {
       accept,
       async (source, output, signal) => {
         const { format, iso, inventory } = await sourceContainer(source)
-        let info: Inspection
-        try {
-          info = await probe(source, format, signal)
-        } catch (error) {
-          signal.throwIfAborted()
-          if (error instanceof MediaError && error.key === K.videoProcessingFailed)
-            throw new MediaError(K.videoSourceMalformed)
-          throw error
-        }
-        const videos = info.streams.filter(
-          (stream) => stream.codec_type === 'video' && !stream.disposition?.attached_pic
-        )
-        const video = videos.find((stream) => stream.disposition?.default) ?? videos[0]
-        if (!video) throw new MediaError(K.videoSourceMalformed)
-        const audio = info.streams.filter(({ codec_type }) => codec_type === 'audio')
+        const { info, videos, video, audio } = await probeSource(source, format, signal)
         const duration = Number(info.format.duration)
         if (!duration || duration > MAX_DURATION || !Number.isFinite(duration))
           throw new MediaError(K.videoCropDurationLimit)
         const { width, height, rotation } = dimensions(video)
-        const sar = video.sample_aspect_ratio
-        const primary = ['-map', `0:${video.index}`]
-        const base = [
-          '-v',
-          'error',
-          '-nostdin',
-          '-xerror',
-          '-max_alloc',
-          '134217728',
-          '-threads',
-          '2',
-          '-filter_threads',
-          '2',
-          '-max_pixels',
-          String(MAX_PIXELS),
-          ...isolatedInput(format),
-        ]
-        const max = Math.min(input.maxOutputBytes)
+        const max = input.maxOutputBytes
         if (input.operation.kind === 'poster') {
           return extractPoster(
             source,
@@ -331,14 +329,13 @@ export const nativeVideo: NativeAdapter<ResolvedVideoOptimization> = {
         }
         const crop = input.operation.kind === 'crop' ? input.operation.rect : undefined
         if (crop) assertCrop(crop, width, height)
-        const removeAudio = Boolean((policy || undefined)?.removeAudio)
-        if (removeAudio && !audio.length && !crop) return null
+        const removeAudio = Boolean(options?.removeAudio)
         const average = rate(video.avg_frame_rate)
         const peak = rate(video.r_frame_rate) || average
         if (peak > 240 || (average || peak || 240) * duration > 14_400)
           throw new MediaError(K.videoProcessingAnalysisLimit)
         const plan = planVideoProcessing({
-          policy: policy || undefined,
+          policy: options,
           dimensions: crop ?? { width, height },
           videoCompatible: video.codec_name === 'h264' && video.pix_fmt === 'yuv420p',
           audioCompatible: audio.every(({ codec_name }) => codec_name === 'aac'),
@@ -349,9 +346,8 @@ export const nativeVideo: NativeAdapter<ResolvedVideoOptimization> = {
           peakFps: peak,
           sourceBitrate: Number(video.bit_rate) || 0,
         })
-        if (plan.mode === 'original' && !(removeAudio && audio.length)) return null
-        const copyOnly = removeAudio && !crop && video.codec_name === 'h264'
-        const encode = !copyOnly && plan.mode === 'transcode'
+        if (plan.mode === 'original') return null
+        const encode = plan.mode === 'transcode'
         const available = info.streams.filter(
           (stream) => stream !== video && stream.codec_type !== 'audio'
         )
@@ -395,6 +391,7 @@ export const nativeVideo: NativeAdapter<ResolvedVideoOptimization> = {
         )
         if (info.chapters?.length || inventory.length !== info.streams.length)
           throw new MediaError(K.videoProcessingTracks)
+        const sar = video.sample_aspect_ratio
         if (encode && (!safeColor(video) || (sar && !['1:1', 'N/A'].includes(sar))))
           throw new MediaError(K.videoProcessingColor)
         const expected = encode ? plan.dimensions : { width, height }
@@ -404,33 +401,17 @@ export const nativeVideo: NativeAdapter<ResolvedVideoOptimization> = {
           expected.width * expected.height > MAX_PIXELS
         )
           throw new MediaError(K.videoCropOutputPixelLimit)
-        const filters = [
-          ...(crop ? [`crop=${crop.width}:${crop.height}:${crop.left}:${crop.top}:exact=1`] : []),
-          `scale=${expected.width}:${expected.height}`,
-          'setsar=1',
-          ...(plan.cap
-            ? [`select=isnan(prev_selected_t)+gte(t-prev_selected_t\\,${1 / plan.cap})`]
-            : []),
-        ]
         const keptAudio = removeAudio ? [] : audio
-        const audioArgs = keptAudio.flatMap((track, index) => [
-          '-map',
-          `0:${track.index}`,
-          `-disposition:a:${index}`,
-          dispositionFlags(track),
-          `-c:a:${index}`,
-          track.codec_name === 'aac' ? 'copy' : 'aac',
-          ...(track.codec_name === 'aac' ? [] : [`-b:a:${index}`, '192k']),
-        ])
         await execute(
           'ffmpeg',
           [
             ...(input.onProgress ? ['-progress', 'pipe:1', '-stats_period', '0.5'] : []),
-            ...base,
-            ...primary,
+            ...ffmpegBaseArgs(format),
+            '-map',
+            `0:${video.index}`,
             '-disposition:v:0',
             dispositionFlags(video),
-            ...audioArgs,
+            ...audioOutputArgs(keptAudio),
             '-map_metadata',
             '0',
             '-write_tmcd',
@@ -438,7 +419,7 @@ export const nativeVideo: NativeAdapter<ResolvedVideoOptimization> = {
             ...(encode
               ? [
                   '-vf',
-                  filters.join(','),
+                  videoFilterArgs(crop, expected, plan.cap).join(','),
                   '-fps_mode',
                   'vfr',
                   '-frames:v',
@@ -451,9 +432,7 @@ export const nativeVideo: NativeAdapter<ResolvedVideoOptimization> = {
                   'fast',
                   '-b:v',
                   String(plan.bitrate),
-                  ...colors.flatMap((key) =>
-                    /^[a-z0-9]+$/i.test(video[key] ?? '') ? [colorFlags[key], video[key]!] : []
-                  ),
+                  ...colorOutputArgs(video),
                 ]
               : ['-c:v', 'copy']),
             '-threads',
@@ -472,47 +451,19 @@ export const nativeVideo: NativeAdapter<ResolvedVideoOptimization> = {
             ((time) => input.onProgress!(Math.min(0.99, time / (duration * 1_000_000))))
         )
         const outputInfo = await probe(output, 'mov', signal)
-        const processed = outputInfo.streams[0]
-        if (processed?.codec_name !== 'h264' || outputInfo.streams.length !== 1 + keptAudio.length)
-          throw new MediaError(K.videoCropInvalidTracks)
-        const actual = dimensions(processed)
-        if (
-          actual.width !== expected.width ||
-          actual.height !== expected.height ||
-          actual.rotation !== (encode ? 0 : rotation)
-        )
-          throw new MediaError(K.videoCropOutputDimensions)
         const tolerance = 2 / (plan.cap || average || 24) + 0.05
-        const outputDuration = Number(outputInfo.format.duration)
-        if (!Number.isFinite(outputDuration) || Math.abs(outputDuration - duration) > tolerance)
-          throw new MediaError(K.videoCropOutputDuration)
-        if (
-          !preservesTags(
-            info.format.tags,
-            outputInfo.format.tags,
-            generatedContainerTags,
-            omittedTimecode
-          ) ||
-          !preservesTags(video.tags, processed.tags, generatedStreamTags, omittedTimecode) ||
-          !preservesDispositions(video, processed, true)
-        )
-          throw new MediaError(K.videoProcessingTracks)
-        if (colors.some((key) => video[key] && video[key] !== processed[key]))
-          throw new MediaError(K.videoProcessingColor)
-        if (
-          keptAudio.some((track, index) => {
-            const result = outputInfo.streams[index + 1]
-            return (
-              result?.codec_type !== 'audio' ||
-              result.codec_name !== 'aac' ||
-              result.channels !== track.channels ||
-              result.sample_rate !== track.sample_rate ||
-              !preservesTags(track.tags, result.tags, generatedStreamTags) ||
-              !preservesDispositions(track, result, keptAudio.length === 1)
-            )
-          })
-        )
-          throw new MediaError(K.videoCropInvalidTracks)
+        const processed = verifyOutput({
+          info,
+          video,
+          keptAudio,
+          outputInfo,
+          expected,
+          rotation,
+          encode,
+          duration,
+          tolerance,
+          omittedTimecode,
+        })
         if (optional && plan.rejectGrowth && (await stat(output)).size >= input.size) return null
         const timestamp = input.operation.posterTimestamp
         const posterPath = `${output}.jpg`
@@ -525,7 +476,7 @@ export const nativeVideo: NativeAdapter<ResolvedVideoOptimization> = {
                 'mov',
                 posterPath,
                 processed,
-                outputDuration,
+                Number(outputInfo.format.duration),
                 timestamp,
                 384 * 1024,
                 signal

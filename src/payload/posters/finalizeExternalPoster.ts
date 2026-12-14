@@ -81,7 +81,7 @@ async function validateImageAsset(
   ) {
     throw new Error('Sanity poster asset does not match its upload.')
   }
-  const signature = await readSanityAssetSignature(asset, cdnBaseUrl)
+  const signature = await readSanityAssetSignature(client, asset, cdnBaseUrl)
   const classification = classifyMedia({
     mimeType: expectedMimeType ?? asset.mimeType,
     filename: asset.originalFilename ?? 'poster',

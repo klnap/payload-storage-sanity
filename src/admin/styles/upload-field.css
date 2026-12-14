@@ -323,6 +323,11 @@
   }
 }
 
+/* Tiles are cover-fitted, so nothing is letterboxed and the backdrop is never fetched. */
+.pss-upload-field-preview__slot--tile .pss-ambient-backdrop {
+  display: none;
+}
+
 .pss-upload-field-preview__slot--tiny-media .pss-upload-field-preview__thumbnail img {
   inline-size: auto;
   block-size: auto;

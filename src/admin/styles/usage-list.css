@@ -1,0 +1,44 @@
+.pss-usage-sort-column {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--base) * 0.375);
+}
+
+.pss-usage-sort-column__buttons {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.pss-usage-sort-column__button {
+  display: inline-flex;
+  min-width: 24px;
+  min-height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--style-radius-s, 3px);
+  background: transparent;
+  color: var(--theme-elevation-600);
+  cursor: pointer;
+}
+
+.pss-usage-sort-column__button:hover,
+.pss-usage-sort-column__button:focus-visible,
+.pss-usage-sort-column__button--active {
+  background: var(--theme-elevation-100);
+  color: var(--theme-text);
+}
+
+.pss-usage-no-results {
+  padding: calc(var(--base) * 1.5);
+  color: var(--theme-elevation-600);
+}
+
+.no-results.pss-reference-no-results {
+  padding-block: calc(var(--base) * 1.5);
+}
+
+.pss-usage-table-scroll {
+  overflow-x: auto;
+}

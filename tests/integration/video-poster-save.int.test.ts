@@ -8,6 +8,7 @@ import sharp from 'sharp'
 import { POSTER_DRAFT_FIELD } from '@/core/contracts'
 import { getSanityAssetId } from '@/sanity/assets'
 import { sanityStorage } from '../../src/server'
+import { dropDatabase } from '../helpers/dropDatabase'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
 process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = 'true'
@@ -39,7 +40,7 @@ describe.skipIf(!baseUrl)('save a video and its draft poster', () => {
     if (!database) return
     const client = await admin()
     try {
-      await client.query(`drop database if exists "${database}" with (force)`)
+      await dropDatabase(client, database)
     } finally {
       await client.end()
     }

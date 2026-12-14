@@ -39,12 +39,12 @@ test('borrows Payload’s pending submit toast and leaves it for Payload to reso
   upload.progress(0.2499)
   upload.progress(0.7, 'processing')
   upload.release()
-  expect(items.map((item) => item.title)).toEqual(['Uploading'])
+  expect(items.map((item) => item.title)).toEqual(['Submitting'])
   expect(dismiss).not.toHaveBeenCalled()
   expect(loading.mock.calls.map(([title]) => title)).toEqual([
     'Uploading (24%)',
     'Processing (70%)',
-    'Uploading',
+    'Submitting',
   ])
 })
 

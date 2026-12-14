@@ -17,7 +17,7 @@ function setup(overrides: Partial<BrowserPreparationEnv> = {}, selected: File | 
     results: createPreparedResults(),
     selectedFile: selected ?? undefined,
     isSelected: (file) => file === selected,
-    image: { optimization: { maxLongEdge: 4096 } as never, maxOutputBytes: 1e9 },
+    image: { optimization: { maxLongEdge: 3840 }, maxOutputBytes: 1e9 },
     video: {
       optimization: { removeAudio: false } as never,
       maxOutputBytes: 1e9,
@@ -79,15 +79,15 @@ test('an image that is no longer selected is cancelled, not processed', async ()
   expect(began()).toBe(0)
 })
 
-test('a crop needs the local file it was drawn on', async () => {
+test('a crop needs the source it was drawn on', async () => {
   const { adapter, context } = setup({}, null)
   await expect(
     adapter.prepare({ kind: 'image-crop', pending: {} as PendingImageCrop }, context)
-  ).rejects.toMatchObject({ key: K.uploadVideoCropSourceChanged })
+  ).rejects.toMatchObject({ key: K.uploadImageChanged })
 })
 
 test('a crop is reused only for the same pending request and source', async () => {
-  const pending = {} as PendingImageCrop
+  const pending = { source: image } as PendingImageCrop
   const cropped = new File(['c'], 'c.jpg')
   const { env, adapter, context, began } = setup({}, image)
   env.results.crop = { pending, source: image, file: cropped }

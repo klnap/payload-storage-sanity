@@ -2,9 +2,32 @@
 
 This document records historical laboratory observations and their limitations.
 
-The measurements below are for `@klnap/payload-storage-sanity` version 0.3.4. They do not establish the performance of later versions.
+The main frontend comparison and Vercel fixture used `@klnap/payload-storage-sanity` version 0.3.4. A separate limited route-JavaScript smoke used a reconciled internal 0.4.0 archive, and the native processing smoke used the in-development server processor. These historical measurements do not establish the performance of the final 0.6.0 release.
 
 They are not field Web Vitals, production service-level measurements, or universal performance guarantees.
+
+## Release candidate Admin
+
+Compared the recovered serializer-fixed candidate with the deferred editors in the same Payload sandbox. Both used Next.js 16.4.6 production builds with Turbopack, Payload 3.94.1, Chromium 159, browser processing, internal transport, the same database and Sanity assets, and no throttling. Each route started in a fresh authenticated browser context. DevTools recorded encoded transfer bytes and script parse events. The totals include the shared Payload, Next.js, and React runtime.
+
+| Initial view               |    Before |     After |    Change |
+| -------------------------- | --------: | --------: | --------: |
+| Media gallery              | 982,958 B | 900,466 B | −82,492 B |
+| Image document             | 982,958 B | 900,466 B | −82,492 B |
+| Relation form              | 982,958 B | 900,466 B | −82,492 B |
+| Video document with poster | 982,958 B | 975,666 B |  −7,292 B |
+
+The gallery, image and relation routes went from 15 to 17 requested and parsed scripts while transferring 8.4% fewer JavaScript bytes. The video document reached 19 scripts once its optional themed player had loaded. The two themed player chunks contributed 75,200 transferred bytes. In another run the video form finished its initial observation before those chunks arrived, so the same 75,200 bytes appeared during the first drawer observation. Script parsing and transfer were recorded separately. Per-module execution time was outside the scope of this sample.
+
+The first image drawer requested 8,007 B of editor JavaScript, and the first video drawer requested 12,345 B once the player was available. Reopening either editor requested no additional editor JavaScript. Production inspection found the Mediabunny code in the video-processing Worker graph. The gallery, image and video documents, relation form, and image and video editor openings made no request for that Worker.
+
+The first drawer shell became observable in approximately 100–300 ms in most samples. After the change, observed cold completion took 653–1,005 ms for the image editor and 979–1,518 ms for the video editor. Warm completion took 128–274 ms for the image and 431–705 ms for the video. The previous video drawer exposed actions before its complete initial preview was ready, so the earlier action-visible timing has a different completion condition. These are individual local observations that include browser automation and media latency.
+
+Initial gallery traffic contained nine CDN image responses in each arm. The image document fetched a sized preview and its background, and requested the 768,205 B editing image only after opening the editor. The video document requested poster imagery and no video bytes before the drawer opened. In one matched 1.8 s opening window, the video editor received 532,617 B of Range data before the change and 146,874 B after it. Another run transferred more bytes in the new editor because it remained open until the required preview was ready. Range totals vary with buffering, cache state and the timing of cancellation.
+
+With editor chunks delayed, each drawer opened with one status indicator and zero visible editing actions. Both could close during the delay and reopen successfully. The hidden poster decoder count returned to zero after closing. The frame strip starts on scrub demand and releases its decoder when sampling ends or the editor closes.
+
+The closure run cross-checked the Turbopack module graph against Chromium script transfer, parsing, and execution coverage. The Admin includes small preparation dispatch and frame helpers. The browser video conversion Worker payload contains Mediabunny, and the optional AAC encoder remains a separate Worker-side import. The image editor, combined video crop and poster editor, and themed player each have deferred client outputs. This implementation samples poster thumbnails on scrub and has no separate waveform generator. The populated article relation transferred 914,976 B of JavaScript including its relation controls, compared with 900,466 B for the earlier unpopulated relation form.
 
 ## Environment
 
@@ -46,6 +69,23 @@ The ordinary native player used next-video's default preload behavior, while the
 The comparison is therefore not fully behavior-matched.
 
 The video route differences are measurable, but their avoidable portion was not established.
+
+## Historical 0.4.0 route-JavaScript smoke
+
+The reconciled 0.4.0 internal validation archive was installed in an isolated Next.js 16.4.5 / React 19.3.1 consumer. Chromium 159 ran one fresh-context sample per route at desktop 1280×800/DPR 1 and mobile 390×844/DPR 3, with browser cache disabled, no CPU throttling, and no controlled network throttling. The sample waited for page load plus 300 ms and summed CDP `Network.loadingFinished.encodedDataLength` for JavaScript requests. These are total route JavaScript encoded bytes, including Next.js, React, and native dependencies; they are not initial-only bytes, package-only bytes, or total wire transfer.
+
+| Route                                      |                                 Encoded JavaScript |
+| ------------------------------------------ | -------------------------------------------------: |
+| Native image                               |                                          144,062 B |
+| Direct SanityImage                         |                                 144,178 B (+116 B) |
+| SanityImageOrVideo image branch            | 146,250 B (+2,188 B vs native; +2,072 B vs direct) |
+| Native Player, fixed poster                |                                          206,676 B |
+| SanityVideo Player, fixed poster           |                              221,709 B (+15,033 B) |
+| Native BackgroundPlayer, fixed poster      |                                          139,930 B |
+| SanityVideo BackgroundPlayer, fixed poster |                              155,152 B (+15,222 B) |
+| SanityImageOrVideo mixed route             |                                          224,835 B |
+
+The desktop and mobile totals happened to match in this one-sample run. The media fixture URLs used by that run were invalid (Sanity responses were 400/404), so it did not verify image or poster rendering, playback, media transfer, first frame, LCP, CLS, CPU, hydration, or retained heap. The data is a limited route-JavaScript smoke only. The approximately 15 KB deltas therefore remain unexplained at package-module granularity and are not a complete performance acceptance result. No causal or performance-improvement claim is made. Raw route output and the measurement script are retained outside the package repository in the acceptance evidence directory.
 
 ## Module isolation
 
@@ -116,30 +156,16 @@ Synthetic page-load LCP is not field LCP or INP.
 
 ## Reproduction
 
-The checked-in production consumer provides these comparison routes:
+The historical results above used the fixtures and dependency versions available at the time. Reproducing those exact measurements requires their original tarball, route implementations, and environment. The current checked-in benchmark uses the following route mapping and preflight; a new run is not a reproduction of historical numbers unless all conditions match.
 
-| Native baseline      | Package integration |
-| -------------------- | ------------------- |
-| `/native-image`      | `/image-only`       |
-| `/native-player`     | `/player-only`      |
-| `/native-background` | `/background-only`  |
+The checked-in consumer separates direct components, dispatcher branches, and two poster profiles. For images, compare native Next Image on `/native-image` with direct `SanityImage` on `/sanity-image`; `/image-only` is the `SanityImageOrVideo` image branch. The native image baseline uses the package loader helper to keep the Sanity transformation equivalent, so this is not an independent URL-builder comparison. For fixed posters compare `/native-player` with `/player-equivalent`, and `/native-background` with `/background-equivalent`. For equivalent responsive managed posters compare `/native-player-managed` with `/player-only`, and `/native-background-managed` with `/background-only`. `/media` exercises union dispatch. Supply public URLs for small synthetic assets in a disposable Sanity dataset. Never supply a write token to the browser or this fixture.
 
-The direct image route uses the package's loader helper to keep the Sanity transformation equivalent.
+From the package root, install the exact tarball into an isolated copy of the consumer and build with the test asset URLs:
 
-The direct video routes use the installed native next-video components.
-
-Use an exact package tarball and public URLs for small synthetic assets in a disposable Sanity dataset.
-
-Never provide a Sanity write token to the browser benchmark fixture.
-
-From the package root, prepare an isolated consumer:
-
-```bash
-TARBALL=/absolute/path/to/payload-storage-sanity-0.3.4.tgz
+```sh
+TARBALL=/absolute/path/to/exact-candidate.tgz
 BENCH_DIR=$(mktemp -d)
-
 cp -R release-consumers/next-app/. "$BENCH_DIR/"
-
 node - "$BENCH_DIR/package.json" "$TARBALL" <<'NODE'
 const fs = require('node:fs')
 const path = require('node:path')
@@ -148,53 +174,28 @@ const pkg = JSON.parse(fs.readFileSync(file, 'utf8'))
 pkg.dependencies['@klnap/payload-storage-sanity'] = `file:${path.resolve(tarball)}`
 fs.writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
 NODE
-
 cd "$BENCH_DIR"
-
 npm install --no-audit --no-fund
-npm install --no-save playwright
 npx playwright install chromium
-```
-
-The recorded benchmark harness uses npm for isolated consumer installation. Retain the historical dependency and runtime versions when reproducing historical results.
-
-Build using public fixture URLs:
-
-```bash
-PSS_BENCH_IMAGE_URL='https://cdn.sanity.io/images/PROJECT/DATASET/IMAGE.jpg' \
-PSS_BENCH_VIDEO_URL='https://cdn.sanity.io/files/PROJECT/DATASET/VIDEO.webm' \
-PSS_BENCH_POSTER_URL='https://cdn.sanity.io/images/PROJECT/DATASET/POSTER.jpg' \
-PSS_BENCH_VIDEO_MIME='video/webm' npm run build
-```
-
-Inspect the production module graph:
-
-```bash
+export PSS_BENCH_IMAGE_URL='https://cdn.sanity.io/images/PROJECT/DATASET/IMAGE.jpg'
+export PSS_BENCH_VIDEO_URL='https://cdn.sanity.io/files/PROJECT/DATASET/VIDEO.webm'
+export PSS_BENCH_POSTER_URL='https://cdn.sanity.io/images/PROJECT/DATASET/POSTER.jpg'
+export PSS_BENCH_VIDEO_MIME='video/webm'
+npm run build
 npx next analyze --experimental-app-only --output --snapshot media
-npx next analyze export --snapshot media --route /image-only > image-only.jsonl
-```
-
-Run the benchmark:
-
-```bash
+npx next analyze export --snapshot media --route /sanity-image > sanity-image.jsonl
+npx next analyze export --snapshot media --route /image-only > image-dispatcher.jsonl
 npm run start -- -p 4800 > next.log 2>&1 &
 NEXT_PID=$!
-
-PSS_BENCH_BASE_URL=http://127.0.0.1:4800 \
-  node scripts/benchmark-media.mjs > results.json
-
+PSS_BENCH_BASE_URL=http://127.0.0.1:4800 node scripts/benchmark-media.mjs > results.json
 kill "$NEXT_PID"
 ```
 
-Replace the example URLs with actual task-owned fixture URLs.
+Replace the example URLs with the task-owned fixture URLs. The checked-in consumer declares Playwright as a development dependency; do not install it ad hoc. The script runs five samples per route and desktop/mobile profile by default; set `PSS_BENCH_SAMPLES` to change this. It records route timing, script transfer/encoded sizes, selected image URL and dimensions, video state, media response headers, LCP, CLS and console errors. Save `results.json` with the package checksum and environment notes. Remove only test-owned resources after the run. Network/cache variability remains and the script does not claim field metrics.
 
-The script uses five samples per route and desktop/mobile profile by default. `PSS_BENCH_SAMPLES` changes the sample count.
+Before collecting samples, the runner requires all three fixture URLs and checks their Sanity CDN response status and MIME type. Chromium must decode the 640×480 image and poster and present a frame from the video with valid dimensions and duration; any failed check aborts before benchmark runs.
 
-Recorded data includes route timing, script transfer and encoded sizes, selected image URL and dimensions, video state, media response headers, LCP, CLS, and console errors.
-
-Preserve the raw results, exact package checksum, dependency versions, browser version, and environment notes when recording new measurements.
-
-The benchmark is an explicit performance investigation, not a routine package or UI verification requirement.
+The benchmark is an explicit performance investigation, not a routine package or UI verification requirement. Preserve the exact tarball checksum, dependency versions, browser version, and raw evidence.
 
 ## Limitations
 
@@ -243,7 +244,7 @@ Measured December 4, 2026 on Linux x64. These are local Vercel Build Output API 
 - Create five clean Next.js applications with the same static landing page, `withPayload()` wrapper, dynamic Node.js `/api/[...slug]` route with all six Payload REST handlers, PostgreSQL adapter, one upload collection, and the default auth collection. Disable upload cleanup in all plugin arms.
 - Use Node.js **26.13.1**, npm **11.20.0**, Vercel CLI **65.11.0**, Next.js **16.4.5** with Turbopack, React and React DOM **19.3.1**, and Payload, `@payloadcms/next` and `@payloadcms/db-postgres` **3.94.1**. Install with independent lockfiles and empty `node_modules` directories. Payload resolves the same `range-parser` and `undici` versions in all arms. Adding the plugin graph caused npm to install an additional version of each.
 - Build and run `npm pack` for `@klnap/payload-storage-sanity@0.3.4`, then use that tarball in the four plugin arms. The measured tarball had SHA-256 `77837f67c248e2039db24255bd22280badecda0eebfc1bdffbbff391c0a24fff`. Pin `@sanity/client` to **8.17.0** and the Payload plugin peers and cloud storage adapter to **3.94.1**. Pin Sharp to **0.35.5** in the resolved graph. List it as a direct dependency in the server image arms only. All arms resolve the same Next.js optional Sharp dependency and its Linux x64 libvips package **1.3.4**. Omit the plugin in A, use the portable root in B, and use `/server` in C–E.
-- Stage the native CLI kit only for D and E. Use the catch-all include shown in the [README](./README.md#native-engine-installation). With local-only Vercel project settings, run `VERCEL_ANALYZE_BUILD_OUTPUT=1 VERCEL_SUPPORT_LARGE_FUNCTIONS=0 vercel build --standalone --prod --non-interactive` in each fixture. Read `.vercel/output/functions`, `.vc-config.json`, and the corresponding Next.js NFT manifests. The `--standalone` flag is the Vercel CLI option that materializes the function files.
+- Stage the native CLI kit only for D and E. Use the catch-all include shown in the [README](./README.md#vercel-deployment). With local-only Vercel project settings, run `VERCEL_ANALYZE_BUILD_OUTPUT=1 VERCEL_SUPPORT_LARGE_FUNCTIONS=0 vercel build --standalone --prod --non-interactive` in each fixture. Read `.vercel/output/functions`, `.vc-config.json`, and the corresponding Next.js NFT manifests. The `--standalone` flag is the Vercel CLI option that materializes the function files.
 - Sum regular file bytes by destination path, including function-local metadata. A hard-linked file under two deployment paths counts twice. Count symlinks as entries without charging the target’s contents again. Function aliases point at one existing function. The sum excludes static assets outside functions, ZIP headers, compression, and hosted runtime layers.
 - Attribute external files by package path. For minified server chunks, attribute generated byte ranges to the source named by their Turbopack source map. Charge unmapped ranges and function configuration to generated code. The byte totals reconcile exactly. Source-map attribution within minified chunks is an estimate.
 
@@ -335,7 +336,9 @@ All five emitted API functions ran through the Vercel launcher in a clean, read-
 
 The pruned artifact also processed the maintainer’s **11,257,700-byte** MP4. Optional optimization kept the original. The crop produced a **1440 × 1080** H.264 MP4 and a **1280 × 960** JPEG. Independent probe and decode verified the **7.340667 s** duration and BT.709 video metadata. The operation omitted linked timecode as designed and the original checksum was unchanged. These measurements do not establish Vercel cold-start performance, upload latency, or hosted execution.
 
-Use the standard deployment path when the actual consumer trace fits with headroom. According to the [current Vercel function limits](https://vercel.com/docs/functions/limitations), Large Functions is a **5 GB public beta** for eligible Node.js, Bun, and Python projects using Fluid Compute with Active CPU. The eligibility section does not impose a separate Pro or Enterprise requirement. Eligible new projects default to the beta for oversized functions. Existing projects can set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` and redeploy. Functions under the standard limit still use the standard path. This investigation measured no hosted cold-start or operational impact of the beta.
+Use the standard deployment path when the actual consumer trace fits with headroom. Vercel announced [Large Functions](https://vercel.com/changelog/vercel-functions-can-now-be-up-to-5-gb-in-package-size) on June 29, 2026. Its [current function limits](https://vercel.com/docs/functions/limitations#large-functions), checked December 7, 2026, describe a **5 GB uncompressed public beta** for Node.js, Bun, and Python on Fluid Compute with Active CPU. Eligible new projects have support enabled by default; existing projects can set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` and redeploy. Secure Compute and Static IPs are now supported; BYOC is not. The documented eligibility rules do not state a separate Pro or Enterprise requirement. Functions under the standard limit still use the standard path. This investigation measured no hosted cold-start or operational impact of the beta.
+
+Function package size is independent of request-body size. Vercel announced a separate [20 MiB inbound request-body beta](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib) on November 20, 2026, requiring Fluid Compute, an eligible runtime, Performance (4 GB) memory on Pro or Enterprise, and `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1`. The opt-in removes access to the request body in Routing Middleware; the Edge runtime retains its default limit. The default request-body limit is 4.5 MB. No request-body beta or hosted deployment was tested in this investigation. The recorded fixture sizes were not re-measured for the 0.6.0 release.
 
 ### Largest full-server files and dependency groups
 
@@ -394,3 +397,22 @@ Use the standard deployment path when the actual consumer trace fits with headro
 | pg                            |      86,580 |
 | semver                        |      86,338 |
 | sonic-boom                    |      84,872 |
+
+## Historical image quality 100 experiment
+
+Local measurements used Bun 1.4.5, Sharp 0.35.5 and libvips 8.18.7. Each row is one adapter run, including temporary-file I/O and processing, with output independently decoded by FFmpeg. Peak RSS includes the Bun process and native allocations. Times exclude FFmpeg verification and network transfer.
+
+| JPEG fixture                                              |       Source | Quality |                   Result | Duration | Peak RSS |
+| --------------------------------------------------------- | -----------: | ------: | -----------------------: | -------: | -------: |
+| Detailed beach photo with ICC                             |  5911 × 3941 |      80 |   2560 × 1707, 392,048 B |   685 ms |  123 MiB |
+| Same photo                                                |  5911 × 3941 |     100 | 3840 × 2560, 4,494,760 B |   784 ms |  150 MiB |
+| Same photo resampled to test 48 MP input                  |  8064 × 6048 |     100 | 3840 × 2880, 4,701,694 B |  1416 ms |  176 MiB |
+| Progressive JPEG with EXIF rotation, cropped then resized | 10000 × 6000 |     100 | 2302 × 3840, 4,116,569 B |  1937 ms |  440 MiB |
+
+The stored 3840-pixel JPEG can exceed the source byte size despite the resize. The 48 MP and 60 MP sources are resolution stress fixtures derived from the available photograph. These single-run results do not establish browser memory use, an upper bound for all inputs, or hosted runtime capacity.
+
+## Resize-first native measurements
+
+On the same local toolchain, the reported 5911 × 3941 JPEG went from 1,739,775 B to 795,030 B at 3840 × 2560 in one 197 ms adapter run. A JPEG fixture resampled to 8064 × 6048 with ICC went from 6,645,715 B to 831,827 B at 3840 × 2880 in 1077 ms. The two outputs used the default Sharp encoder settings and decoded independently with FFmpeg.
+
+A generated landscape H.264/AAC test clip went from 3840 × 2160 and 7,607,665 B to 1920 × 1080 and 469,056 B. Both files report 30 fps and one second of duration. The AAC packet hashes match. A generated 1080p60 clip with about 13 Mb/s of video kept its original bytes. These measurements describe the fixtures and do not predict production media sizes or browser performance.

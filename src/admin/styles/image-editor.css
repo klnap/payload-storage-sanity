@@ -1,0 +1,191 @@
+.pss-image-editor-drawer {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+
+/* Payload renders its built-in backdrop only for the first drawer. */
+.pss-media-editor-drawer.drawer--nested.drawer--is-open::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: color-mix(in srgb, var(--theme-bg) 75%, transparent);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  content: "";
+}
+
+.pss-image-editor-body {
+  min-height: 0;
+  flex: 1;
+}
+
+.pss-asset-edit-upload {
+  --pss-editor-section-padding: clamp(1.25rem, 3.8dvh, calc(var(--base) * 1.75));
+  position: relative;
+  height: 100%;
+}
+
+.pss-asset-edit-upload
+  .edit-upload__header:has(> .pss-asset-edit-title)
+  > :is(h2:not(.pss-asset-edit-title), .edit-upload__actions) {
+  display: none;
+}
+
+.pss-asset-edit-upload .edit-upload__header {
+  column-gap: var(--base);
+}
+
+.pss-asset-edit-upload .edit-upload__header .pss-asset-edit-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.pss-asset-editor-apply,
+.pss-asset-editor-cancel {
+  flex: none;
+}
+
+.pss-asset-edit-upload .pss-editor-focal-marker {
+  z-index: 2;
+  width: 2.25rem;
+  height: 2.25rem;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.pss-editor-focal-marker svg {
+  width: 100%;
+  height: 100%;
+}
+
+.pss-editor-focal-marker:active {
+  cursor: grabbing;
+}
+
+.pss-asset-edit-upload div.edit-upload__groupWrap > .edit-upload__description {
+  display: none;
+}
+
+.pss-asset-edit-upload .edit-upload__input > input {
+  display: block;
+  margin-block-start: 8px;
+}
+
+.pss-asset-edit-upload .pss-editor-focal-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(var(--base) * 0.6);
+}
+
+.pss-editor-focal-inputs .edit-upload__input {
+  min-width: 0;
+}
+
+.pss-asset-edit-upload .pss-editor-crop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
+.pss-editor-crop .ReactCrop__crop-selection {
+  transform: none;
+}
+
+.pss-editor-crop .ReactCrop__drag-elements > div {
+  z-index: 3;
+}
+
+.pss-editor-crop > .ReactCrop__child-wrapper,
+.pss-editor-crop-surface {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pss-editor-crop .ReactCrop__drag-handle:is(.ord-nw, .ord-n, .ord-ne) {
+  margin-top: 0;
+}
+
+.pss-editor-crop .ReactCrop__drag-handle:is(.ord-sw, .ord-s, .ord-se) {
+  margin-bottom: 0;
+}
+
+.pss-editor-crop .ReactCrop__drag-handle:is(.ord-nw, .ord-w, .ord-sw) {
+  margin-left: 0;
+}
+
+.pss-editor-crop .ReactCrop__drag-handle:is(.ord-ne, .ord-e, .ord-se) {
+  margin-right: 0;
+}
+
+.pss-image-editor-body .edit-upload__crop:has(.pss-editor-crop) {
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+}
+
+.pss-image-editor-body .edit-upload__focal-wrapper:has(> .pss-editor-crop) {
+  width: min(100cqw, calc(100cqh * var(--pss-editor-source-ratio)));
+  height: min(100cqh, calc(100cqw / var(--pss-editor-source-ratio)));
+}
+
+.pss-image-editor-body .edit-upload__focal-wrapper:where(:has(> .pss-editor-crop)) > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pss-editor-crop-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  align-items: center;
+  column-gap: var(--base);
+  margin-block-start: calc(var(--base) * 0.5);
+}
+
+.pss-aspect-preset-trigger.pill {
+  gap: calc(var(--base) * 0.25);
+}
+
+.pss-aspect-preset-chevron {
+  display: block;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 150ms ease;
+  }
+}
+
+.pss-aspect-preset-chevron[data-expanded="true"] {
+  transform: rotate(180deg);
+}
+
+.pss-editor-crop-options > .checkbox-input {
+  min-height: calc(var(--base) * 2);
+  align-items: center;
+  margin: 0;
+}
+
+.pss-editor-status {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.pss-editor-status__body {
+  display: grid;
+  place-items: center;
+}
+
+.pss-editor-status .drawer__header__close {
+  flex: none;
+}
+
+[data-editor-initializing="true"] {
+  visibility: hidden;
+}

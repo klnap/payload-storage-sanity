@@ -7,6 +7,7 @@ import { retrySanityAssetCleanup } from '../../src/payload/lifecycle/assetCleanu
 import { SANITY_ASSET_CLEANUP_COLLECTION } from '../../src/payload/lifecycle/assetCleanup/collection'
 import { sanityStorage } from '../../src/payload/plugin'
 import { createSanityClient } from '../../src/sanity/client'
+import { dropDatabase } from '../helpers/dropDatabase'
 import { createSanityFixture, pngVariant, uploadFile } from '../helpers/sanityFixture'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
@@ -175,7 +176,7 @@ if (childDatabase) {
           await restarted?.destroy()
           const pool = (restarted?.db as { pool?: import('pg').Pool } | undefined)?.pool
           await pool?.end()
-          await admin.query(`drop database "${name}" with (force)`)
+          await dropDatabase(admin, name)
           await admin.end()
         }
       })

@@ -13,7 +13,7 @@ export function applyUploadFieldPreviews(
   if (!managedSlugs.size) return config
   const nativePreviewDisabled = new Set(
     config.collections?.flatMap(({ slug, upload }) =>
-      typeof upload === 'object' && upload.displayPreview === false ? [slug] : []
+      typeof upload === 'object' && upload?.displayPreview === false ? [slug] : []
     )
   )
 

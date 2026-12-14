@@ -10,6 +10,7 @@ import { BasePayload, buildConfig, type Payload } from 'payload'
 import { Client } from 'pg'
 import { createSanityAssetFetchCache, createSanityReconcileEndpoint } from '@/payload/sync'
 import { RECONCILE_CONCURRENCY } from '@/payload/sync/reconcile/reconcileSanityAsset'
+import { dropDatabase } from '../../helpers/dropDatabase'
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
 process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = 'true'
@@ -149,7 +150,7 @@ describe.skipIf(!baseUrl)('reconcile authorization and pagination (postgres)', (
     } finally {
       const admin = new Client({ connectionString: adminUrl.replace(/\/[^/]*$/, '/postgres') })
       await admin.connect()
-      await admin.query(`drop database if exists "${databaseName}" with (force)`)
+      await dropDatabase(admin, databaseName)
       await admin.end()
     }
   })

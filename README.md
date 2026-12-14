@@ -1,60 +1,24 @@
 # @klnap/payload-storage-sanity
 
-Sanity asset storage, enhanced media management, and frontend media components for Payload CMS.
+Store images, video, audio and documents in Sanity Content Lake from Payload CMS. Payload manages access, editorial metadata, relationships, drafts and versions. Sanity stores the files and serves them through its CDN. Sanity Studio is optional.
 
-Store images, videos, audio, and files in Sanity Content Lake while managing media directly in Payload Admin. Deliver assets through Sanity's CDN and render them using native frontend components.
-
-Payload owns media records, editorial metadata, access control, relationships, drafts, and versions. Sanity owns the underlying asset files and CDN delivery.
-
-No Sanity Studio installation is required.
+Payload Admin includes a gallery, relationship previews, localized fields, reference inspection, image and video cropping, focal points and video posters. Frontends can use the framework-neutral asset helpers or the Next.js image and video components.
 
 > **Pre-1.0 software**
 >
-> This package is under active development. Its API and data model may change before version 1.0.0 without backward compatibility. Pin an exact version in production and review the [changelog](./CHANGELOG.md) before upgrading.
+> This package is under active development. Its API and data model may change before version 1.0.0 without backward compatibility. Pin an exact version in production and review the [changelog](./CHANGELOG.md) and required database schema changes before upgrading.
 
 ![Payload media gallery with image, video, audio and file records](./docs/assets/media-gallery.png)
 
-## Features
+## Choose your architecture
 
-### Storage
+| Configuration      | Responsibility                                    | Default                    |
+| ------------------ | ------------------------------------------------- | -------------------------- |
+| `processing`       | **Where** image and video transformations run     | `browser`                  |
+| `optimization`     | **What** automatic transformations are attempted  | Enabled in full mode       |
+| `upload.transport` | **How** supported Admin upload bytes reach Sanity | Internal (through Payload) |
 
-- Native Sanity image and file assets.
-- Automatic discovery of eligible Payload upload collections.
-- Collection-specific storage and metadata configuration.
-- Configurable folders, upload limits, and duplicate detection.
-- Native asset snapshots and Sanity CDN delivery.
-- Optional Cloudflare Worker and custom upload transports.
-
-### Media management
-
-- Justified, grid, and native list layouts.
-- Media filtering, selection, and bulk actions.
-- Image, video, audio, and supported document previews.
-- Physical image and video cropping.
-- Focal point and video poster editing.
-- Browser-side image optimization and video preparation.
-- Localized editorial metadata.
-- Upload relationship previews.
-- Reference inspection and Sanity usage information.
-
-### Asset lifecycle
-
-- Reference-aware Payload media deletion.
-- Automatic cleanup of replaced and deleted Sanity assets.
-- Draft and historical version protection.
-- Native Payload version restoration.
-- PostgreSQL-coordinated post-commit cleanup.
-- Durable deletion outbox and reconciliation.
-- Optional synchronization with Sanity asset events.
-
-### Frontend
-
-- Responsive `SanityImage` using Next.js Image and Sanity CDN transformations.
-- `SanityVideo` using native next-video player and background components.
-- `SanityImageOrVideo` for mixed image and video relationships.
-- Responsive posters, focal positioning, and image placeholders.
-- Framework-neutral asset types and URL utilities.
-- Reusable Next.js image loaders.
+Start with the internal transport and browser processing. Choose [server processing](#server-processing) for native codecs or [external uploads](#external-transport-optional) to keep large upload bodies out of Payload requests. The [processing and transport matrix](#combining-processing-and-transport) shows all four paths.
 
 ## Installation
 
@@ -64,11 +28,7 @@ bun add --exact @klnap/payload-storage-sanity
 npm install --save-exact @klnap/payload-storage-sanity
 ```
 
-The storage integration requires Payload, its Admin dependencies, React, and `@sanity/client`.
-
-Automatic remote asset cleanup requires Payload's PostgreSQL adapter.
-
-Next.js and video-player dependencies are optional. See [Compatibility](#compatibility).
+Install in an existing Payload application with the [required peers](#compatibility), including `@sanity/client`. PostgreSQL is required for automatic remote cleanup, external uploads and server processing. For browser processing with internal uploads on another adapter, set `deleteSanityAssets: false`.
 
 ## Quick start
 
@@ -115,11 +75,423 @@ Register the collection in your Payload configuration and configure application-
 
 Regenerate the Payload Admin import map and generated types after changing the configuration. Apply the required Payload database schema changes before deploying to production.
 
-> **Asset ownership:** Automatic Sanity asset cleanup is enabled by default. It requires PostgreSQL, a dedicated dataset, and coordinated writers. Set `deleteSanityAssets: false` when assets are shared with unrelated applications or their ownership cannot be established.
+> **Asset ownership:** Automatic Sanity asset cleanup is enabled by default. It requires PostgreSQL, a dedicated dataset, and coordinated writers. Independent databases must not share a dataset with cleanup enabled, even if they are copies of one another. Set `deleteSanityAssets: false` when assets are shared with unrelated applications or their ownership cannot be established.
 
 > **Public delivery:** Direct Sanity Content Lake asset URLs are public to anyone who knows the URL. Payload permissions do not make these URLs private. Do not use this storage model for confidential files requiring authenticated delivery.
 
-The configuration excerpts below belong inside your existing `sanityStorage()` options. Retain the required project, dataset, and credentials.
+### Editing stored media
+
+Allow the exact Admin origin in the [Sanity project CORS settings](https://www.sanity.io/manage). For example, `http://127.0.0.1:4700` and `http://localhost:4700` are distinct origins. Reading public originals for browser crops uses requests without credentials. A thumbnail can load even when the browser blocks the source read on Save. Check the original URL with the Admin origin and verify that the response allows that origin. Video seeking may also require range requests. Configure equivalent access on any custom CDN.
+
+### Upgrading from 0.5.0
+
+The default image long edge changes from 4096 to 3840 pixels. Set `optimization.image.maxLongEdge` to 4096 to keep the previous target for new uploads.
+
+Existing external-transport installations need a PostgreSQL migration even with browser processing. The hidden `sanity-upload-sessions` collection adds a `processing` kind, an index on `assetId`, and indexed `processingSourceAssetId` and `processingPosterAssetId` fields. Enabling server processing also requires this collection. Back up the database, generate and review the Payload migration, and apply it before deploying compatible writers together.
+
+Use the plugin option fragments below inside `sanityStorage()` with your project, dataset and credentials. Import from `@klnap/payload-storage-sanity/server` whenever either engine runs on the server.
+
+## Media processing
+
+### Processing modes
+
+|                            | `browser` (default)                      | `server` (opt-in)                                                    |
+| -------------------------- | ---------------------------------------- | -------------------------------------------------------------------- |
+| Execution                  | Editor's browser                         | Same Node.js application as Payload                                  |
+| Image engine               | Browser Image APIs and Canvas            | Sharp                                                                |
+| Video engine               | Mediabunny and WebCodecs                 | FFmpeg and ffprobe                                                   |
+| CPU and memory             | Editor's device                          | Payload host                                                         |
+| Native engine provisioning | None required by the plugin              | Sharp for server images; FFmpeg/ffprobe for server video             |
+| Input capabilities         | Browser APIs, codecs and resource limits | Installed native build, supported formats and server resource limits |
+| Portable workerd host      | Supported with portable entrypoint       | Not supported                                                        |
+| Plugin entrypoint          | Root (or `/server` on Node.js)           | `/server`                                                            |
+
+#### Browser processing
+
+For a new upload the browser prepares supported files before transfer. Editing a stored asset can require downloading it again. See [Editing stored media](#editing-stored-media). Browser capabilities, memory and codecs determine which operations succeed. Keep authorization and validation on the server.
+
+Use the root entrypoint and omit `processing` to select this mode for both images and videos:
+
+```ts
+import { sanityStorage } from '@klnap/payload-storage-sanity'
+
+sanityStorage({
+  projectId: process.env.SANITY_PROJECT_ID!,
+  dataset: 'media',
+  token: process.env.SANITY_API_TOKEN!,
+  processing: 'browser', // Optional; this is the default.
+})
+```
+
+#### Server processing
+
+Server processing runs the final transformations on the Payload host. The plugin's native processing endpoint receives a bounded local upload or a verified reference to a Sanity asset. Sharp prepares images; FFmpeg processes video and extracts posters, and ffprobe verifies media information. Validated output is staged and attached through Payload's ordinary Save or Publish lifecycle.
+
+Budget temporary disk space, CPU, memory and request time on the Payload host. Interactive previews, playback and seeking still depend on the browser.
+
+Import the plugin from `/server` whenever either image or video processing uses the server:
+
+```ts
+import { sanityStorage } from '@klnap/payload-storage-sanity/server'
+
+sanityStorage({
+  projectId: process.env.SANITY_PROJECT_ID!,
+  dataset: 'media',
+  token: process.env.SANITY_API_TOKEN!,
+  processing: 'server',
+})
+```
+
+Server processing requires PostgreSQL and the current upload-session schema. A host running on workerd must use the portable root and browser processing. A Node.js host can still use the optional Cloudflare upload Worker to transfer bytes to Sanity independently of its processing mode.
+
+#### Mixed processing configuration
+
+The `processing` option accepts a mode string for both categories or an object with `default`, `image`, and `video` overrides. For example, use the native image engine while keeping video preparation in the browser:
+
+```ts
+processing: {
+  image: 'server',
+  video: 'browser',
+},
+```
+
+Or default to server processing but override images:
+
+```ts
+processing: {
+  default: 'server',
+  image: 'browser',
+},
+```
+
+| `processing`                  | Images  | Videos and posters | Required native processing engines |
+| ----------------------------- | ------- | ------------------ | ---------------------------------- |
+| Omitted, `{}`, or `'browser'` | Browser | Browser            | None                               |
+| `{ image: 'server' }`         | Server  | Browser            | Sharp                              |
+| `{ video: 'server' }`         | Browser | Server             | FFmpeg/ffprobe                     |
+| `'server'`                    | Server  | Server             | Sharp and FFmpeg/ffprobe           |
+
+Media-specific overrides take precedence over `default`, which falls back to `browser` when omitted. Poster preparation follows the video mode. Focal point changes are metadata-only, regardless of the selected engine. Audio and generic files are not transformed by the image and video preparation pipeline. There is no automatic browser-to-server failover.
+
+#### Saving edits
+
+[Apply Changes](#image-and-video-editing) updates the preview. Save runs the configured engine. Disabling automatic optimization still allows explicit edits.
+
+### Native engine installation
+
+In full mode with managed collections, startup verifies the engines selected for server processing. The transport choice adds no engine requirements.
+
+For server images, install Sharp in the Payload application's runtime dependencies:
+
+```sh
+bun add --exact sharp@0.35.5
+# or
+npm install --save-exact sharp@0.35.5
+```
+
+Sharp must have a native build for the host OS, architecture, and C library. The plugin uses its own Sharp integration without setting or replacing `payload.config.sharp`. On managed server-image collections, remove Payload image sizes, resize, format, trim, constructor, and metadata options that would duplicate processing. Other collections can keep the host's Sharp configuration.
+
+For server video, install matching FFmpeg and ffprobe executables with the seekable `fd` protocol, `libx264`, AAC, MJPEG and the scale filter’s `reset_sar` option. Check the installed build’s capabilities. Video-only processing requires no Sharp.
+
+On POSIX the plugin searches `/usr/bin`, then absolute `PATH` directories owned by root or the application user with no group or other write access. Both tools must be in the same directory. To override discovery, set `PAYLOAD_SANITY_FFMPEG_DIR` to an administrator-controlled absolute directory. This is required on Windows. An invalid override stops startup.
+
+### Vercel deployment
+
+Include both executables and their shared libraries in the deployed Node.js function. Set `PAYLOAD_SANITY_FFMPEG_DIR` to the deployed binary directory and verify executable permissions. Check [Next.js output tracing](https://nextjs.org/docs/app/api-reference/config/next-config-js/output), binary licensing and the [function limits](https://vercel.com/docs/functions/limitations) for your deployment. Check package size and request-body limits separately. An external transport can move the upload body off the function, while server processing still needs the native binaries and execution time. See [local footprint measurements](./PERFORMANCE.md#vercel-deployment-footprint).
+
+### Default settings
+
+| Setting                  | Default                              |
+| ------------------------ | ------------------------------------ |
+| Image maximum long edge  | 3840 px                              |
+| JPEG and WebP encoding   | Canvas 0.92 or Sharp encoder default |
+| Video maximum long edge  | 1920 px                              |
+| Video maximum short edge | 1080 px                              |
+| Video maximum frame rate | 60 fps                               |
+| Video bitrate            | Adaptive                             |
+| Video audio              | Retained                             |
+
+Configure preparation directly:
+
+```ts
+optimization: {
+  image: {
+    maxLongEdge: 3200,
+  },
+  video: {
+    maxLongEdge: 1920,
+    maxShortEdge: 1080,
+    maxFrameRate: 30,
+    bitrate: 4_000_000,
+    removeAudio: false,
+  },
+}
+```
+
+For silent background video, set `optimization.video.removeAudio: true`.
+
+Set `optimization.image: false` or `optimization.video: false` to disable automatic preparation for that media type.
+
+Set `optimization: false` to disable automatic image and video preparation.
+
+### Image preparation
+
+Supported single-frame JPEG, PNG, and WebP images can be resized and physically cropped in either mode.
+
+Preparation respects the configured size limits and internal resource bounds.
+
+Images that meet the configured long edge retain their original bytes. When the selected engine resizes a supported image, it preserves displayed orientation, aspect ratio and applicable transparency. A transformation may normalize colors to sRGB and omit technical metadata. ICC and other descriptive metadata alone do not prevent resizing.
+
+Automatic preparation is best-effort. If the selected engine lacks a required capability or cannot safely complete the operation, the original may be accepted within the effective upload limit and content checks. The dimension target does not guarantee a particular byte size.
+
+An explicit physical crop is a requested edit, so the Admin reports a preparation failure instead of silently uploading the uncropped original.
+
+When supported, crop and resize operations can be combined into one encode.
+
+Canvas defaults to 0.92 for JPEG and WebP. Sharp uses its encoder defaults. Override either with an integer `optimization.image.quality` from 1 to 100. PNG remains lossless. Lossy encoding can change pixel values and produce a larger file.
+
+Use Sanity Image CDN and the consumer's `srcset` and `sizes` to choose responsive delivery dimensions, quality and supported output formats. Those delivery parameters leave the stored source unchanged.
+
+| Image processing | Source limit | Input pixels                                     | Output limit      |
+| ---------------- | ------------ | ------------------------------------------------ | ----------------- |
+| Browser          | 50 MiB       | 64 million                                       | 100,000,000 bytes |
+| Server           | 32 MiB       | 60 million for JPEG, 25 million for PNG and WebP | 32 MiB            |
+
+Lower application, transport and host limits still apply. Allow memory for decoded pixels and encoding. HEIC, RAW and ProRAW are outside this pipeline.
+
+### Video preparation
+
+An original video can be stored when it meets collection, validation, size, and transport requirements. Storage does not require the browser to play or encode the video.
+
+Automatic video optimization is best-effort. The Admin keeps compliant files, can remux compatible tracks without re-encoding, and uses H.264 in MP4 and AAC when safe encoding is needed. The default geometry fits 1920 × 1080 in landscape and 1080 × 1920 in portrait, with proportionate dimensions for other aspect ratios, no enlargement and a 60 fps ceiling. Adaptive bitrate guides an encode that is already needed. A high source bitrate alone does not trigger a default encode. An explicit `optimization.video.bitrate` override can still request bitrate reduction. It retains an acceptable original when optional preparation is unsupported, exceeds its resource budget, or produces an invalid output. A selected poster can be kept with its original video rather than rebinding it during optional optimization.
+
+Native playback depends on the browser and source. Selecting a poster uses a decoded frame and does not encode the video. Focal changes only update metadata. Neither operation requires normalizing the container or checking unrelated tracks for conversion.
+
+Physical cropping requires a supported decoder and encoder. The editor checks the crop, color, track inventory, and output before applying it. If the crop fails, the original and saved metadata remain available. A crop can omit a verified timecode track linked to the source video, with a notification. Unknown tracks, captions, and additional video streams are protected from silent removal.
+
+The explicit `removeAudio` policy requires verification that the result has no audio. The processor tries to copy the video without re-encoding when only audio removal is required. If it cannot meet the policy safely, it stops instead of uploading an original that may have audio.
+
+Browser preparation uses Mediabunny and WebCodecs. Support depends on the input container and tracks, codecs, color and rotation metadata, resource limits, and successful range reads for remote sources. Preparation and upload progress use the shared Payload toast lifecycle; unsupported operations and errors are reported through that workflow.
+
+Server video processing uses FFmpeg and verifies the result with ffprobe. The processor inspects supported MP4, MOV, WebM, and Matroska sources. Available codecs depend on the installed build. It may preserve the original or reject an explicit operation when stream, timing, display, or color information cannot be preserved. Native browser playback remains independent of server decoding. Seeking in the video editor currently uses browser playback, including in server mode.
+
+Server video accepts up to 100 MiB, 9 million pixels and 120 seconds of footage, subject to a frame processing budget. Neither engine provides adaptive streaming.
+
+### Native processing and persistence
+
+The Payload host runs up to two native operations per process using temporary files and a 90-second processing deadline. Sharp also sets a 25-second timeout per pipeline. Provide writable temporary storage and allow time for transfer and persistence.
+
+The server stages validated output in Sanity. Save or Publish rechecks authorization and the source before attaching the result. Cancelled or expired results cannot be finalized. Cancellation from another instance can revoke the operation while the original process finishes.
+
+Processing sessions protect referenced assets for five minutes. After a successful save, a newly created external source replaced by the processed result enters the cleanup outbox. Earlier deduplicated sources are retained. Run [cleanup reconciliation](#cleanup-reconciliation) after the protection period. Abandoned uploads can remain in Sanity, and expired sessions require separate housekeeping.
+
+Automatic preparation applies to Admin submissions. REST and Local API callers supply their own upload bytes.
+
+Host collections that use native Payload image transformations still need their own Payload Sharp configuration.
+
+On supported PostgreSQL transaction paths, physical API crops of existing JPEG, PNG, and WebP assets can use bounded Sanity CDN transformations without host Sharp.
+
+Unsupported byte transformations are rejected rather than silently ignored.
+
+## Upload transports
+
+Transport selection applies to supported Admin uploads. REST and Local API callers supply their own bytes.
+
+### Internal transport (default)
+
+```text
+Browser -- file bytes --> Payload -- file bytes --> Sanity
+```
+
+With browser processing, the editor's browser prepares the file when necessary and sends the resulting file through Payload. With server processing, Payload receives the source bytes and performs the required native transformations before storing the validated result in Sanity.
+
+Omit `upload.transport` for this path. The file must fit all request-body limits, including those of the reverse proxy and hosting platform.
+
+### External transport (optional)
+
+```text
+Browser -- ticket request ---------------------> Payload
+Browser -- signed ticket + file --> Upload endpoint --> Sanity
+Browser -- signed receipt + save data ---------> Payload
+```
+
+An external upload endpoint (such as the provided Cloudflare Worker) receives the authorized file bytes from the browser and streams them to Sanity. The Payload application authorizes the operation, verifies the returned receipt and finalizes the media document. This avoids routing the main browser upload body through the Payload application request; it does not remove the need for Payload API requests or server-side validation.
+
+Set Payload’s top-level `serverURL` to the Admin’s public HTTPS origin, for example `https://cms.example.com`. Use loopback HTTP only for local development. External uploads require full mode, a managed upload collection, PostgreSQL and the [upload-session schema](#upgrading-from-050). Use `onDeleted: 'mark'` for an active sync webhook. The endpoint must support the configured origin, protocol and byte limits.
+
+### Combining processing and transport
+
+These are independent configuration choices. For a new Admin upload requiring preparation:
+
+| Processing | Transport | Main file path                                                                  | Typical use                                                                       |
+| ---------- | --------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Browser    | Internal  | Browser prepares → Payload → Sanity                                             | Simple deployment with sufficient request-body capacity                           |
+| Browser    | External  | Browser prepares → Worker/endpoint → Sanity                                     | Serverless host with constrained upload requests; no native video engine required |
+| Server     | Internal  | Browser source → Payload prepares → Sanity                                      | Node.js host with native engines and sufficient upload capacity                   |
+| Server     | External  | Browser source → Worker/endpoint → Sanity → Payload reads and prepares → Sanity | Node.js host with native engines but constrained request-body capacity            |
+
+For an external upload with server processing, Payload verifies the signed evidence and reads the staged original from Sanity. Allow for the extra transfer and storage. Editing an existing asset can reuse its stored source.
+
+### Cloudflare Worker
+
+Initialize the Worker project from an application with the package installed:
+
+```bash
+bunx payload-storage-sanity init cloudflare-worker
+# or
+npm exec -- payload-storage-sanity init cloudflare-worker
+```
+
+The CLI creates a Worker project under `workers/payload-sanity-storage` by default.
+
+Generate a random shared secret of at least 32 UTF-8 bytes and configure it in both Payload and the Worker. Provide the generated value for `SANITY_UPLOAD_SECRET` in Payload’s server environment.
+
+```dotenv
+SANITY_UPLOAD_WORKER_URL=https://your-worker.example.com
+SANITY_UPLOAD_SECRET=
+```
+
+```ts
+import { sanityStorage } from '@klnap/payload-storage-sanity'
+import { cloudflareTransport } from '@klnap/payload-storage-sanity/cloudflare-transport'
+
+sanityStorage({
+  projectId: process.env.SANITY_PROJECT_ID!,
+  dataset: process.env.SANITY_DATASET!,
+  token: process.env.SANITY_API_TOKEN!,
+  upload: {
+    transport: cloudflareTransport({
+      workerUrl: process.env.SANITY_UPLOAD_WORKER_URL!,
+      secret: process.env.SANITY_UPLOAD_SECRET!,
+      maxSizeBytes: 50 * 1024 * 1024,
+    }),
+  },
+})
+```
+
+The example above uses the default browser processing mode. To use the same transport with server processing, import `sanityStorage` from `@klnap/payload-storage-sanity/server`, configure `processing` as needed, and provision the corresponding native engines. The `upload.transport` configuration stays the same.
+
+The generated Worker uses the package's dedicated runtime entrypoint:
+
+```ts
+export { default } from '@klnap/payload-storage-sanity/cloudflare'
+```
+
+Worker configuration:
+
+| Variable               | Purpose                                      |
+| ---------------------- | -------------------------------------------- |
+| `SANITY_API_TOKEN`     | Private Sanity write token                   |
+| `SANITY_UPLOAD_SECRET` | Private signing secret shared with Payload   |
+| `SANITY_API_VERSION`   | Optional Sanity API version override         |
+| `ALLOW_LOCAL_HTTP`     | Optional loopback-only development allowance |
+
+Signed claims bind each upload to its project and dataset. Payload and the Worker can use separate Sanity tokens. Keep both tokens and the shared secret server-side, use HTTPS in production and provision separate secrets per environment.
+
+### CLI
+
+The package provides the `payload-storage-sanity` executable.
+
+```text
+payload-storage-sanity init cloudflare-worker
+  [--name <worker-name>]
+  [--dir <directory>]
+  [--no-local-secrets]
+
+payload-storage-sanity deploy cloudflare
+  [--env <environment>]
+  [--secrets-file <dotenv-file> | --secrets-from-env]
+```
+
+Initialization generates the Worker entrypoint, Wrangler configuration, package manifest, local secret example, ignored-file configuration, and setup documentation. New generated projects pin Wrangler 4.171.0 in this release.
+
+It can create a private `.dev.vars` file with a generated signing secret.
+
+Use `--no-local-secrets` when credentials are managed elsewhere.
+
+Re-running initialization preserves existing secret configuration.
+
+Deployment uses the generated project's deployment workflow and existing Wrangler authentication.
+
+The default deployment secret file is `.env.deploy`, or `.env.deploy.<environment>` for an explicitly selected environment.
+
+Use `--secrets-file` for an alternative secret file or `--secrets-from-env` for secrets supplied by a CI runner or secret manager.
+
+These two options are mutually exclusive.
+
+Follow the generated Worker's setup instructions for deployment and environment configuration.
+
+### Worker upload limits
+
+The Cloudflare factory defaults to 50 MiB and accepts a positive integer up to 100,000,000 bytes. Posters are also capped at 10 MiB. The lowest applicable application, Worker, hosting or Sanity limit wins.
+
+### Upload protocol
+
+The external transport lifecycle is:
+
+1. Payload authorizes the operation and issues a signed, scoped upload ticket.
+2. The external transport verifies the ticket and obtains a durable claim.
+3. The transport streams bounded file bytes to the authorized Sanity target.
+4. It returns a signed, operation-bound upload receipt.
+5. Payload verifies the result and rechecks authorization.
+6. Payload finalizes the authorized media record.
+
+The protocol uses the following paths within the relevant runtime:
+
+| Path                             | Runtime           |
+| -------------------------------- | ----------------- |
+| `/sanity-storage/upload/tickets` | Payload           |
+| `/sanity-storage/upload/claim`   | Payload           |
+| `/sanity-storage/upload`         | Cloudflare Worker |
+
+Payload paths use the configured Payload API prefix.
+
+Protocol version 1 supports ordinary asset transfers.
+
+Protocol version 2 additionally supports poster transfers with claims bound to the owning video, source asset, and poster operation.
+
+Payload issues five-minute tickets. The protocol accepts lifetimes up to ten minutes and allows a fifteen-minute completion grace period. Durable claims protect against replay. Payload commits the finalization record with the media mutation, so retrying a finalized operation returns the committed result.
+
+An interrupted transfer can leave an unclaimed asset in Sanity. Avoid switching transports after an ambiguous failure. See [upload-session migration requirements](#upgrading-from-050).
+
+### Custom transport
+
+Implement the public `UploadTransport` contract to use independently managed transfer infrastructure:
+
+```ts
+import type { UploadTransport } from '@klnap/payload-storage-sanity'
+
+const transport: UploadTransport = {
+  endpoint: 'https://upload.example.com',
+  maxSizeBytes: 50_000_000,
+  protocolVersion: 2,
+  secret: process.env.SANITY_UPLOAD_SECRET!,
+}
+```
+
+Pass the configuration as `upload.transport` in `sanityStorage()`.
+
+The endpoint must implement the package's signed ticket, claim, transfer, and receipt protocol. An arbitrary upload URL is not sufficient.
+
+The public `/upload-protocol` entrypoint provides:
+
+- `SANITY_UPLOAD_PROTOCOL_VERSION`
+- `SANITY_UPLOAD_POSTER_PROTOCOL_VERSION`
+- `SANITY_UPLOAD_CLAIM_PATH`
+- `SANITY_UPLOAD_TICKET_PATH`
+- `signSanityUploadTicket`
+- `verifySanityUploadTicket`
+- `signSanityUploadReceipt`
+- `verifySanityUploadReceipt`
+- `verifySanityClientUploadContext`
+
+Use the exported protocol types and exact function declarations when implementing a custom transport.
+
+Preserve operation binding, authorization, expiry, replay protection, size limits, target validation, and receipt integrity.
+
+The browser must never receive private Sanity credentials or the transport signing secret.
+
+Local Wrangler/workerd verification is not proof of hosted Cloudflare or live Sanity behavior. Validate deployment-specific limits, credentials, origins, and runtime behavior in your own environment.
 
 ## Storage
 
@@ -165,7 +537,7 @@ collections: {
 | `false`              | Exclude the collection       |
 | `{ enabled: false }` | Exclude the collection       |
 
-Explicit collection slugs must identify existing upload collections.
+An explicit map selects only the listed, enabled collections. An empty map selects none. Every slug must exist, including excluded entries. Enabled collections must support uploads and have endpoints enabled.
 
 Full storage mode does not overwrite an existing storage adapter.
 
@@ -177,7 +549,7 @@ Full storage mode does not overwrite an existing storage adapter.
 | `fields-only` | Register supported Sanity metadata fields without the storage adapter    |
 | `off`         | Skip storage-adapter and metadata-field registration                     |
 
-The default is `full`.
+The default is `full`. Automatic preparation and external uploads require full mode. The server processing endpoints are registered only in full mode with at least one managed upload collection.
 
 A Sanity token is required in full mode or when synchronization is enabled.
 
@@ -313,7 +685,9 @@ Native collection permissions, relationships, document saving, drafts, and versi
 
 Browse upload collections using justified, grid, or native list layouts.
 
-The enhanced gallery supports media-type filters, pagination, selection, bulk actions, and media-specific previews.
+The enhanced gallery supports media-type filters, pagination, selection, bulk actions, and media-specific previews. The justified layout bounds extreme tile aspect ratios while keeping the media fully visible.
+
+Contained Admin previews fill the space around the media with a persistent, blurred copy of the same image or video poster. The foreground stays sharp, uncropped, and fully visible, and the effect applies to the galleries, relationship previews, selection, and the detail and poster previews. It uses only the existing LQIP, thumbnail, or poster, keeps transparent images as they are, and needs no configuration.
 
 ![Payload media gallery with selected assets and bulk actions](./docs/assets/media-selection.png)
 
@@ -335,7 +709,7 @@ The media detail view combines asset previews, technical metadata, editorial fie
 
 Supported document previews include PDFs and compatible bounded text, Markdown, XML, JSON, and CSV responses.
 
-Preview availability depends on the file type, browser, and response compatibility.
+Preview availability depends on the file type, browser and response headers. The crop canvas keeps a neutral background.
 
 The plugin adds an editorial title input by default when the collection does not already define a title field.
 
@@ -347,7 +721,7 @@ The editor supports:
 - Physical video cropping for supported sources.
 - Visual focal point editing.
 - Video poster frame selection and replacement.
-- Supported browser-side media preparation.
+- Media preparation in the configured browser or server mode.
 
 Physical cropping changes the stored media bytes. Saving the edited document can create a replacement Sanity asset.
 
@@ -355,7 +729,7 @@ Focal point editing changes presentation metadata without replacing the underlyi
 
 Frontend components do not repeat a physical crop already applied in Payload Admin.
 
-The video editor previews the selected poster frame with the current crop in the browser. **Apply Changes** keeps the edit in the form. **Save** prepares the media and persists the document.
+Opening the editor can decode previews. **Apply Changes** updates the pending form edits and preview. **Save** runs required transformations, transfers files and persists the document. Payload reports **Processing** and **Uploading** only for stages that run, followed by the submission result. Focal-only edits skip preparation.
 
 An obsolete asset remains protected while it is referenced by supported current records, drafts, or historical versions. See [Asset lifecycle](#asset-lifecycle).
 
@@ -372,6 +746,8 @@ Video and poster presentation share the root focal point.
 Poster images use Sanity's native image asset pipeline and can therefore benefit from responsive CDN transformations.
 
 Poster-only, focal-only, and editorial changes do not themselves require re-encoding the video.
+
+For frame capture and canvas access, follow [Editing stored media](#editing-stored-media).
 
 ### Admin video player
 
@@ -391,7 +767,9 @@ This mode requires the optional `next-video` and `player.style` peers. The nativ
 
 Alternative text is injected by default unless the collection already defines an `alt` field.
 
-When Payload localization is configured, injected localized fields use its content locales.
+For `localizedFields`, configure Payload’s top-level `localization` with at least one locale object, for example `{ locales: [{ code: 'en', label: 'English' }], defaultLocale: 'en' }`. The plugin reads each object’s `code` when generating field groups. String-only locale entries are ignored. Without recognized locales, the default `alt` is a single text field and additional localized fields cause a configuration error.
+
+In the plugin options, select the collections and fields to localize.
 
 ```ts
 collections: {
@@ -419,7 +797,7 @@ collections: {
 }
 ```
 
-Additional localized fields require Payload localization.
+The exported `LocalizedMediaFields` Admin component renders locale groups in the initial document HTML.
 
 Names must not conflict with existing collection fields or plugin-managed fields.
 
@@ -487,7 +865,7 @@ Reference-aware deletion protection separately checks references according to th
 
 The Admin usage drawer displays available Sanity project storage and bandwidth information.
 
-It is available by default when applicable collections exist and the user satisfies its access policy.
+By default the drawer requires Admin access and an unrestricted read grant on at least one managed collection. A document-level filter alone does not grant access to project metrics.
 
 Disable it with:
 
@@ -509,135 +887,6 @@ Quota values are expressed in bytes.
 These settings affect displayed usage information. They do not change Sanity billing, enforce provider quotas, or guarantee protection against overage charges.
 
 Usage metrics may be project-wide rather than limited to a dataset or Payload collection.
-
-## Media preparation
-
-In full mode, Admin automatically attempts to prepare supported images and videos. Browser processing is the default for both. The `processing` option selects where operations run. `optimization` selects automatic transformations, and `upload.transport` controls how bytes travel to Sanity.
-
-### Processing modes
-
-```ts
-import { sanityStorage } from '@klnap/payload-storage-sanity/server'
-
-sanityStorage({
-  projectId: 'your-project',
-  dataset: 'media',
-  token: process.env.SANITY_API_TOKEN!,
-  processing: { default: 'server', video: 'browser' },
-})
-```
-
-Use a mode string for both categories or an object with `default`, `image`, and `video`. Image and video overrides take precedence over `default`. An omitted option or empty object uses browser processing. Poster work follows the video mode. Focal changes update metadata independently of the selected engine.
-
-Use the portable root entrypoint for browser-only deployments. The Node.js `/server` entrypoint supports both modes and their combinations. Server processing requires PostgreSQL and the current upload-session schema. A host running on workerd must use the portable root and browser processing. The optional Cloudflare upload Worker can still transfer bytes to Sanity for a Node.js host with server processing.
-
-### Native engine installation
-
-For server images, install Sharp in the Payload application's runtime dependencies:
-
-```sh
-bun add --exact sharp@0.35.5
-# or
-npm install --save-exact sharp@0.35.5
-```
-
-Sharp must have a native build for the host OS, architecture, and C library. The plugin uses its own Sharp integration without setting or replacing `payload.config.sharp`. On managed server-image collections, remove Payload image sizes, resize, format, trim, constructor, and metadata options that would duplicate processing. Other collections can keep the host's Sharp configuration.
-
-For server video, install a matching executable FFmpeg and ffprobe pair that supports the seekable `fd` protocol, `libx264`, AAC, and MJPEG. Provision the binaries and their required shared libraries when building the application or its image. The default executable directory is `/usr/bin` on POSIX. Set `PAYLOAD_SANITY_FFMPEG_DIR` to an administrator-controlled absolute directory to override it. No binaries are included in this package. Server-video-only processing does not use Sharp. Startup verifies configured engines in full mode when there are managed collections.
-
-For Vercel Node.js server video, stage the matching executables in `native-bin/bin` and the required shared libraries in `native-bin/lib` at build time. For a shared build with a relative loader path, keep one regular file per required library under its runtime SONAME, such as `libavcodec.so.62`. Keep the applicable license notices with the binaries. Tracing both a SONAME alias and the versioned file it points to can package the same library twice. Set `PAYLOAD_SANITY_FFMPEG_DIR` to the absolute path of the deployed `native-bin/bin` directory.
-
-If your Payload REST route is `/api/[...slug]`, limit the Next.js trace include to that route and the staged files:
-
-```js
-outputFileTracingIncludes: {
-  '/api/\\[\\.\\.\\.slug\\]': ['./native-bin/**/*'],
-}
-```
-
-Check your production function trace and executable permissions after dependency or application changes. The measured Linux x64 build fits the standard function limit with limited headroom. See [deployment footprint measurements](./PERFORMANCE.md#vercel-deployment-footprint) for the tested FFmpeg distribution, exact sizes, and local execution evidence. Review the license and distribution obligations of the chosen binaries. Keep source uploads above the function's request limit on the configured external transport. [Next.js output tracing](https://nextjs.org/docs/app/api-reference/config/next-config-js/output) · [Vercel Functions limits](https://vercel.com/docs/functions/limitations)
-
-### Default settings
-
-| Setting                  | Default  |
-| ------------------------ | -------- |
-| Image maximum long edge  | 4096 px  |
-| Video maximum long edge  | 1920 px  |
-| Video maximum short edge | 1080 px  |
-| Video maximum frame rate | 60 fps   |
-| Video bitrate            | Adaptive |
-| Video audio              | Retained |
-
-Configure preparation directly:
-
-```ts
-optimization: {
-  image: {
-    maxLongEdge: 2560,
-  },
-  video: {
-    maxLongEdge: 1920,
-    maxShortEdge: 1080,
-    maxFrameRate: 30,
-    bitrate: 4_000_000,
-    removeAudio: false,
-  },
-}
-```
-
-For silent background video, set `optimization.video.removeAudio: true`.
-
-Set `optimization.image: false` or `optimization.video: false` to disable automatic preparation for that media type.
-
-Set `optimization: false` to disable automatic image and video preparation.
-
-### Image preparation
-
-Supported single-frame JPEG, PNG, and WebP images can be resized and physically cropped in either mode.
-
-Preparation respects the configured size limits and internal resource bounds.
-
-Automatic image preparation is best-effort. Images that do not need resizing retain their original bytes. If a valid image cannot be safely transformed because its color profile or metadata cannot be preserved, or the configured engine lacks a required preparation capability, the Admin uploads the original bytes instead. The original must still pass content checks and the effective upload-size limit. Invalid images, cancellation, and upload-limit failures are not bypassed.
-
-An explicit physical crop is a requested edit, so the Admin reports a preparation failure instead of silently uploading the uncropped original.
-
-When supported, crop and resize operations can be combined into one encode.
-
-The plugin does not generate a complete collection of local image-size derivatives for managed assets. Sanity CDN provides responsive image transformations during delivery.
-
-### Video preparation
-
-An original video can be stored when it meets collection, validation, size, and transport requirements. Storage does not require the browser to play or encode the video.
-
-Automatic video optimization is best-effort. The Admin keeps compliant files, can remux compatible tracks without re-encoding, and uses H.264 in MP4 and AAC when safe encoding is needed. It retains an acceptable original when optional preparation is unsupported, exceeds its resource budget, or produces an invalid output. A selected poster can be kept with its original video rather than rebinding it during optional optimization.
-
-Native playback depends on the browser and source. Selecting a poster uses a decoded frame and does not encode the video. Focal changes only update metadata. Neither operation requires normalizing the container or checking unrelated tracks for conversion.
-
-Physical cropping requires a supported decoder and encoder. The editor checks the crop, color, track inventory, and output before applying it. If the crop fails, the original and saved metadata remain available. A crop can omit a verified timecode track linked to the source video, with a notification. Unknown tracks, captions, and additional video streams are protected from silent removal.
-
-The explicit `removeAudio` policy requires verification that the result has no audio. The processor tries to copy the video without re-encoding when only audio removal is required. If it cannot meet the policy safely, it stops instead of uploading an original that may have audio.
-
-Browser preparation uses Mediabunny and WebCodecs. Support depends on the input container and tracks, codecs, color and rotation metadata, resource limits, and successful range reads for remote sources. Processing progress, cancellation, and errors appear in Payload toasts.
-
-Server video processing uses FFmpeg and verifies the result with ffprobe. The processor inspects supported MP4, MOV, WebM, and Matroska sources. Available codecs depend on the installed build. It may preserve the original or reject an explicit operation when stream, timing, display, or color information cannot be preserved. Native browser playback remains independent of server decoding. Seeking in the video editor currently uses browser playback, including in server mode.
-
-Native processing accepts up to 32 MiB for images and 100 MiB for videos, subject to lower collection and transport limits. Image transformations are bounded to 25 million decoded pixels. Video operations are bounded to 9 million pixels, 120 seconds, and a frame work budget. Native processing uses at most two concurrent operations per plugin instance, a request-scoped deadline, and isolated temporary files. Browser preparation has separate resource limits. Neither mode provides adaptive streaming or guarantees playback compatibility.
-
-### Server-side uploads
-
-Automatic preparation in either mode applies to the Payload Admin workflow. With an external transport, the original is transferred to Sanity once and the processing request carries signed upload evidence. For an existing media document the request identifies its current stored asset. The native tools read bounded local files and do not receive URLs.
-
-Server transforms finish before the document save begins. A validated result can be staged in Sanity and attached through the normal Save or Publish action. Native operations expire, and the save rechecks authorization and the owning source. A cancelled or expired result cannot be finalized. Application instances do not share native processes, so cancellation on another instance revokes authorization and may not immediately interrupt its process. The upload-session ledger holds processing claims and pins for five minutes. Expired records no longer pin assets. No automatic ledger-pruning job runs. Abandoned and uncertain assets can remain in Sanity. The package does not delete them on failure or cancellation. Coordinated cleanup continues to use its reference and ownership safeguards.
-
-REST and Local API callers supply their own upload bytes.
-
-Audio and generic files are not transformed by the image and video preparation pipeline.
-
-Host collections that use native Payload image transformations still need their own Payload Sharp configuration.
-
-On supported PostgreSQL transaction paths, physical API crops of existing JPEG, PNG, and WebP assets can use bounded Sanity CDN transformations without host Sharp.
-
-Unsupported byte transformations are rejected rather than silently ignored.
 
 ## Asset population
 
@@ -697,7 +946,7 @@ const mediaPopulate = createPopulate({
   extend: {
     alt: true,
   },
-  exclude: ['sanity.asset.metadata.exif'],
+  exclude: ['sanity.asset.metadata.palette'],
 })
 ```
 
@@ -939,8 +1188,6 @@ The native background implementation provides muted autoplay, looping, and inlin
 Explicit supported values take precedence.
 
 Background mode does not expose ordinary player controls or player-only theme configuration.
-
-It is not the ordinary player with its controls hidden.
 
 Browsers may reject autoplay. Applications are responsible for reduced-motion preferences, meaningful pause mechanisms, and playback coordination across multiple or offscreen videos.
 
@@ -1231,7 +1478,7 @@ If the Payload write fails after a successful remote upload, an unreferenced San
 
 A successful upload does not prove exclusive ownership because Sanity can deduplicate identical file contents.
 
-When an asset is replaced, physically cropped, or removed, cleanup of the previous asset is recorded within the Payload transaction.
+With automatic cleanup enabled, replacing, cropping or removing an asset records cleanup of its predecessor in the Payload transaction.
 
 Remote deletion runs only after a successful commit.
 
@@ -1313,27 +1560,9 @@ With Payload's default API prefix, the cleanup endpoint is:
 POST /api/sanity-storage/assets/reconcile
 ```
 
-The endpoint processes eligible server-owned outbox records. It does not accept arbitrary asset identities for deletion.
+The endpoint processes up to 100 eligible outbox records sequentially. The server selects the records. The response includes `attempted`, `deleted`, `retained`, `failed` and `remaining`. Authorization uses `sync.access` when configured and the default Admin policy otherwise.
 
-The default reconciliation batch is 100 records, with a maximum of 500.
-
-Work is processed sequentially.
-
-The response reports:
-
-- `attempted`
-- `deleted`
-- `retained`
-- `failed`
-- `remaining`
-
-The configured `sync.access` authorization policy applies when provided. Otherwise, the default Admin authorization policy applies.
-
-The package does not provide an automatic retry scheduler, retry backoff policy, or maximum-attempt policy for cleanup reconciliation.
-
-Applications can invoke the authorized endpoint through their own operational workflow.
-
-Do not assume that queued work is retried automatically on a fixed schedule.
+Schedule retries in your application if needed. The plugin provides no automatic retry schedule or backoff.
 
 ### Unknown deletion outcomes
 
@@ -1391,9 +1620,7 @@ sync: {
 }
 ```
 
-Synchronization requires a server-side Sanity token.
-
-A configured webhook requires its private verification secret.
+Enabling synchronization requires both the server-side Sanity token and `sync.webhook.secret`, including when you only intend to run reconciliation.
 
 ### Webhook
 
@@ -1405,7 +1632,7 @@ POST /api/sanity-storage/sync/webhook
 
 The integration verifies the Sanity webhook signature.
 
-Webhook configuration supports a collection restriction and a maximum request body size. The default maximum is 262144 bytes.
+Webhook and reconciliation each target one collection. Both default to the first managed collection. Set `sync.webhook.collection` and `sync.reconcile.collection` explicitly when managing multiple collections. The webhook accepts up to 256 KiB by default. Set `sync.webhook.maxBodySizeBytes` to a positive integer to change the raw request limit. Larger bodies receive HTTP 413 before signature verification.
 
 ### Deleted assets
 
@@ -1434,222 +1661,11 @@ Supported request options include `dryRun`, `limit`, `maxRows`, and `page`.
 
 Configure a collection restriction with `sync.reconcile.collection`, or disable synchronization reconciliation with `sync.reconcile: false`.
 
-The `sync.access` option supports a custom authorization policy.
+By default, reconciliation requires a signed-in user from the Admin auth collection and rejects service principals. Set `sync.access` to customize this policy. The synchronization operations still enforce collection access.
 
 Synchronization reconciliation is distinct from cleanup outbox reconciliation. It does not replace transaction-aware remote deletion safeguards.
 
 All plugin-owned Payload endpoints are mounted under `/sanity-storage` within the application's configured Payload API prefix.
-
-## Upload transports
-
-The default transport sends file bytes through Payload directly to Sanity.
-
-An optional external transport transfers supported browser upload bytes outside the Payload application request.
-
-Payload continues to own:
-
-- Authorization.
-- Collection policy.
-- Upload and replacement identity.
-- Metadata validation.
-- Folder assignment.
-- Media document persistence.
-- Asset lifecycle.
-
-The external transport moves bytes. It does not replace Payload access control, Sanity storage, or Sanity CDN delivery.
-
-REST and Local API uploads continue to use their supported server-side upload paths.
-
-### Cloudflare Worker
-
-Cloudflare is optional.
-
-Install and configure the Worker transport when the hosting platform's request-body limits make direct browser uploads through Payload unsuitable.
-
-The supported external transport requires PostgreSQL transaction and unique-claim coordination.
-
-Initialize the Worker project from an application with the package installed:
-
-```bash
-bunx payload-storage-sanity init cloudflare-worker
-# or
-npm exec -- payload-storage-sanity init cloudflare-worker
-```
-
-The CLI creates a Worker project under `workers/payload-sanity-storage` by default.
-
-Configure Payload:
-
-```dotenv
-SANITY_UPLOAD_WORKER_URL=https://your-worker.example.com
-SANITY_UPLOAD_SECRET=your-private-shared-secret
-```
-
-```ts
-import { sanityStorage } from '@klnap/payload-storage-sanity'
-import { cloudflareTransport } from '@klnap/payload-storage-sanity/cloudflare-transport'
-
-sanityStorage({
-  projectId: process.env.SANITY_PROJECT_ID!,
-  dataset: process.env.SANITY_DATASET!,
-  token: process.env.SANITY_API_TOKEN!,
-  upload: {
-    transport: cloudflareTransport({
-      workerUrl: process.env.SANITY_UPLOAD_WORKER_URL!,
-      secret: process.env.SANITY_UPLOAD_SECRET!,
-      maxSizeBytes: 50 * 1024 * 1024,
-    }),
-  },
-})
-```
-
-The generated Worker uses the package's dedicated runtime entrypoint:
-
-```ts
-export { default } from '@klnap/payload-storage-sanity/cloudflare'
-```
-
-Worker configuration:
-
-| Variable               | Purpose                                      |
-| ---------------------- | -------------------------------------------- |
-| `SANITY_API_TOKEN`     | Private Sanity write token                   |
-| `SANITY_UPLOAD_SECRET` | Private signing secret shared with Payload   |
-| `SANITY_API_VERSION`   | Optional Sanity API version override         |
-| `ALLOW_LOCAL_HTTP`     | Optional loopback-only development allowance |
-
-The project and dataset are bound by signed upload claims rather than selected through untrusted browser configuration.
-
-Payload and the Worker can use separate Sanity tokens.
-
-Never expose write tokens or the signing secret to the browser.
-
-Use HTTPS in production.
-
-### CLI
-
-The package provides the `payload-storage-sanity` executable.
-
-```text
-payload-storage-sanity init cloudflare-worker
-  [--name <worker-name>]
-  [--dir <directory>]
-  [--no-local-secrets]
-
-payload-storage-sanity deploy cloudflare
-  [--env <environment>]
-  [--secrets-file <dotenv-file> | --secrets-from-env]
-```
-
-Initialization generates the Worker entrypoint, Wrangler configuration, package manifest, local secret example, ignored-file configuration, and setup documentation.
-
-It can create a private `.dev.vars` file with a generated signing secret.
-
-Use `--no-local-secrets` when credentials are managed elsewhere.
-
-Re-running initialization preserves existing secret configuration.
-
-Deployment uses the generated project's deployment workflow and existing Wrangler authentication.
-
-The default deployment secret file is `.env.deploy`, or `.env.deploy.<environment>` for an explicitly selected environment.
-
-Use `--secrets-file` for an alternative secret file or `--secrets-from-env` for secrets supplied by a CI runner or secret manager.
-
-These two options are mutually exclusive.
-
-Follow the generated Worker's setup instructions for deployment and environment configuration.
-
-### Upload limits
-
-The Cloudflare transport factory defaults to 50 MiB.
-
-The Worker enforces a maximum body size of 100,000,000 bytes.
-
-Poster transfers have an additional 10 MiB limit.
-
-Application, Worker, Cloudflare plan, and Sanity limits can impose lower effective limits.
-
-Streaming reduces the need to buffer complete uploads in Worker memory. It does not provide unlimited upload capacity.
-
-### Upload protocol
-
-The external transport lifecycle is:
-
-1. Payload authorizes the operation and issues a signed, scoped upload ticket.
-2. The external transport verifies the ticket and obtains a durable claim.
-3. The transport streams bounded file bytes to the authorized Sanity target.
-4. It returns a signed, operation-bound upload receipt.
-5. Payload verifies the result and rechecks authorization.
-6. Payload finalizes the authorized media record.
-
-The protocol uses the following paths within the relevant runtime:
-
-| Path                             | Runtime           |
-| -------------------------------- | ----------------- |
-| `/sanity-storage/upload/tickets` | Payload           |
-| `/sanity-storage/upload/claim`   | Payload           |
-| `/sanity-storage/upload`         | Cloudflare Worker |
-
-Payload paths use the configured Payload API prefix.
-
-Protocol version 1 supports ordinary asset transfers.
-
-Protocol version 2 additionally supports poster transfers with claims bound to the owning video, source asset, and poster operation.
-
-Upload tickets are short-lived. The current implementation uses a five-minute ticket lifetime, a maximum accepted ticket lifetime of ten minutes, and bounded finalization grace of fifteen minutes.
-
-The hidden upload-session collection provides durable claim and replay records.
-
-Finalization coordinates the media mutation and replay record within one Payload transaction.
-
-A retry of an already-finalized operation returns its committed result rather than creating another media mutation.
-
-An uncertain transfer or failed finalization can leave an unfinalized Sanity asset. Such assets are not generic rollback deletion targets.
-
-Do not assume that expired upload-session records are automatically purged.
-
-Do not silently fall back to another upload transport after an external transfer error.
-
-Deploy the current Payload schema, including the required upload-session collection, before enabling an external transport.
-
-### Custom transport
-
-Implement the public `UploadTransport` contract to use independently managed transfer infrastructure:
-
-```ts
-import type { UploadTransport } from '@klnap/payload-storage-sanity'
-
-const transport: UploadTransport = {
-  endpoint: 'https://upload.example.com',
-  maxSizeBytes: 50_000_000,
-  protocolVersion: 2,
-  secret: process.env.SANITY_UPLOAD_SECRET!,
-}
-```
-
-Pass the configuration as `upload.transport` in `sanityStorage()`.
-
-The endpoint must implement the package's signed ticket, claim, transfer, and receipt protocol. An arbitrary upload URL is not sufficient.
-
-The public `/upload-protocol` entrypoint provides:
-
-- `SANITY_UPLOAD_PROTOCOL_VERSION`
-- `SANITY_UPLOAD_POSTER_PROTOCOL_VERSION`
-- `SANITY_UPLOAD_CLAIM_PATH`
-- `SANITY_UPLOAD_TICKET_PATH`
-- `signSanityUploadTicket`
-- `verifySanityUploadTicket`
-- `signSanityUploadReceipt`
-- `verifySanityUploadReceipt`
-- `verifySanityClientUploadContext`
-
-Use the exported protocol types and exact function declarations when implementing a custom transport.
-
-Preserve operation binding, authorization, expiry, replay protection, size limits, target validation, and receipt integrity.
-
-The browser must never receive private Sanity credentials or the transport signing secret.
-
-Local Wrangler/workerd verification is not proof of hosted Cloudflare or live Sanity behavior. Validate deployment-specific limits, credentials, origins, and runtime behavior in your own environment.
 
 ## Configuration reference
 
@@ -1716,30 +1732,31 @@ Setting `disablePayloadAccessControl: false` allows generated Payload file URLs 
 
 ### Synchronization options
 
-| Option                     | Default                         | Description                             |
-| -------------------------- | ------------------------------- | --------------------------------------- |
-| `enabled`                  | `false`                         | Enable synchronization                  |
-| `webhook`                  | Optional                        | Configure signed webhook handling       |
-| `webhook.secret`           | Required for configured webhook | Private verification secret             |
-| `webhook.collection`       | Unset                           | Restrict webhook collection             |
-| `webhook.maxBodySizeBytes` | 262144                          | Maximum webhook body size               |
-| `reconcile`                | Enabled with sync               | Reconciliation settings or `false`      |
-| `reconcile.collection`     | Unset                           | Restrict reconciliation collection      |
-| `onDeleted`                | `mark`                          | Mark or delete matching Payload records |
-| `access`                   | Default Admin policy            | Custom reconciliation authorization     |
+| Option                     | Default                  | Description                             |
+| -------------------------- | ------------------------ | --------------------------------------- |
+| `enabled`                  | `false`                  | Enable synchronization                  |
+| `webhook`                  | Required with sync       | Configure signed webhook handling       |
+| `webhook.secret`           | Required with sync       | Private verification secret             |
+| `webhook.collection`       | First managed collection | Restrict webhook collection             |
+| `webhook.maxBodySizeBytes` | 262144                   | Maximum raw request size in bytes       |
+| `reconcile`                | Enabled with sync        | Reconciliation settings or `false`      |
+| `reconcile.collection`     | First managed collection | Restrict reconciliation collection      |
+| `onDeleted`                | `mark`                   | Mark or delete matching Payload records |
+| `access`                   | Default Admin policy     | Custom reconciliation authorization     |
 
 ### Preparation options
 
-| Option                            | Default              |
-| --------------------------------- | -------------------- |
-| `optimization.image`              | Enabled in full mode |
-| `optimization.image.maxLongEdge`  | 4096                 |
-| `optimization.video`              | Enabled in full mode |
-| `optimization.video.maxLongEdge`  | 1920                 |
-| `optimization.video.maxShortEdge` | 1080                 |
-| `optimization.video.maxFrameRate` | 60                   |
-| `optimization.video.bitrate`      | Adaptive             |
-| `optimization.video.removeAudio`  | `false`              |
+| Option                            | Default                             |
+| --------------------------------- | ----------------------------------- |
+| `optimization.image`              | Enabled in full mode                |
+| `optimization.image.maxLongEdge`  | 3840                                |
+| `optimization.image.quality`      | Optional override for JPEG and WebP |
+| `optimization.video`              | Enabled in full mode                |
+| `optimization.video.maxLongEdge`  | 1920                                |
+| `optimization.video.maxShortEdge` | 1080                                |
+| `optimization.video.maxFrameRate` | 60                                  |
+| `optimization.video.bitrate`      | Adaptive                            |
+| `optimization.video.removeAudio`  | `false`                             |
 
 ### Transport options
 
@@ -1806,6 +1823,7 @@ The root entrypoint exports:
 
 The `/admin` entrypoint exports:
 
+- `LocalizedMediaFields`
 - `UploadFieldPreview`
 - `GalleryList`
 - `SanityStorageStyles`
@@ -1859,43 +1877,30 @@ See [SECURITY.md](./SECURITY.md) for vulnerability reporting and known security 
 
 ## Performance
 
-The package avoids unnecessary media work through:
-
-- Browser preparation of supported uploads.
-- Native Sanity asset storage and deduplication.
-- On-demand Sanity CDN image transformations.
-- Configurable relationship population.
-- Asynchronous video dispatch.
-- Independent video and poster loading.
-- Post-commit remote cleanup.
-
-Actual delivery behavior depends on asset sizes, responsive layout, loading priority, browser capabilities, and upstream platform behavior.
-
-The package does not guarantee zero bundle overhead, improved Web Vitals, or reduced bandwidth for every application.
-
-See [PERFORMANCE.md](./PERFORMANCE.md) for recorded measurements, methodology, and limitations.
+See [PERFORMANCE.md](./PERFORMANCE.md) for measurements, methodology and limitations.
 
 ## Compatibility
 
 The package is ESM-only.
 
-| Dependency                 | Declared range                         | Requirement                                                        |
-| -------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
-| Node.js                    | `^22.23.5`, `^24.22.3`, or `>=26.13.1` | Server and package tooling                                         |
-| `payload`                  | `>=3.94.1 <4`                          | Required                                                           |
-| `@payloadcms/ui`           | `>=3.94.1 <4`                          | Required                                                           |
-| `@payloadcms/translations` | `>=3.94.1 <4`                          | Required                                                           |
-| `@sanity/client`           | `>=6 <9`                               | Required                                                           |
-| `react`                    | `^19.3.1`                              | Required                                                           |
-| `react-dom`                | `^19.3.1`                              | Required                                                           |
-| `@payloadcms/db-postgres`  | Compatible with installed Payload      | Required for supported cleanup and external transport coordination |
-| `next`                     | `>=16.4.5 <17`                         | Optional Next.js integration                                       |
-| `next-video`               | `>=2.8.0 <3`                           | Optional video integration                                         |
-| `player.style`             | `>=0.3.0 <1`                           | Optional video-player integration                                  |
+| Dependency                 | Declared range                         | Requirement                                                  |
+| -------------------------- | -------------------------------------- | ------------------------------------------------------------ |
+| Node.js                    | `^22.23.5`, `^24.22.3`, or `>=26.13.1` | Server and package tooling                                   |
+| `payload`                  | `>=3.94.1 <4`                          | Required                                                     |
+| `@payloadcms/ui`           | `>=3.94.1 <4`                          | Required                                                     |
+| `@payloadcms/translations` | `>=3.94.1 <4`                          | Required                                                     |
+| `@sanity/client`           | `>=6 <9`                               | Required                                                     |
+| `react`                    | `^19.3.1`                              | Required                                                     |
+| `react-dom`                | `^19.3.1`                              | Required                                                     |
+| `@payloadcms/db-postgres`  | Compatible with installed Payload      | Required for cleanup, external uploads and server processing |
+| `next`                     | `>=16.4.5 <17`                         | Optional Next.js integration                                 |
+| `next-video`               | `>=2.8.0 <3`                           | Optional video integration                                   |
+| `player.style`             | `>=0.3.0 <1`                           | Optional video-player integration                            |
+| `sharp`                    | `^0.35.5`                              | Required for server image processing only by this plugin     |
 
 Declared dependency ranges do not establish that every possible dependency combination has been tested.
 
-Browser media processing requires compatible APIs and codecs.
+Browser media processing requires compatible APIs and codecs. Server video requires a supported administrator-provisioned FFmpeg/ffprobe pair. See [Native engine installation](#native-engine-installation).
 
 The native Admin video preview does not require the optional video-player dependencies.
 

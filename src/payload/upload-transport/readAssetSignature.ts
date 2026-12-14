@@ -1,25 +1,30 @@
+import type { SanityClient } from '@sanity/client'
 import { resolvePublicUrl } from '@/assets/delivery'
 import type { SanityMediaDocument } from '@/assets/document'
 import type { SanityAsset } from '@/sanity/assets'
-import { fetchSanityUpstreamAsset } from '@/sanity/cdn'
+import { fetchSanityOriginalImage, fetchSanityUpstreamAsset } from '@/sanity/cdn'
 
 export async function readSanityAssetSignature(
+  client: SanityClient,
   asset: SanityAsset,
   cdnBaseUrl?: string
 ): Promise<Uint8Array> {
+  const image = asset._type === 'sanity.imageAsset'
   const url = resolvePublicUrl(
     { sanity: { asset }, sync: { status: 'available' } } as unknown as SanityMediaDocument,
-    { cdnBaseUrl }
+    image ? {} : { cdnBaseUrl }
   )
   if (!url) throw new Error('Sanity asset has no safe URL for content validation.')
   const request = new AbortController()
   try {
     // An explicit signal also opts this partial read out of Next.js request deduplication.
-    const response = await fetchSanityUpstreamAsset(url, {
-      cdnBaseUrl,
+    const init = {
       headers: { Range: 'bytes=0-31' },
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]),
-    })
+    }
+    const response = image
+      ? await fetchSanityOriginalImage(url, client.config().token, init)
+      : await fetchSanityUpstreamAsset(url, { ...init, cdnBaseUrl })
     if (!response.ok || !response.body) {
       throw new Error('Sanity asset content could not be validated.')
     }

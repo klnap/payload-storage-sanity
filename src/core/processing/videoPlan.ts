@@ -67,7 +67,11 @@ export function planVideoProcessing({
     ? targetVideoBitrate(policy, output, fps)
     : Math.max(1_000_000, output.width * output.height * 2)
   const requiredVideoChange = crop || !videoCompatible || resize || cap !== undefined
-  const transcode = requiredVideoChange || Boolean(policy && sourceBitrate > bitrate)
+  // Adaptive bitrate guides encoding after a transformation is needed.
+  // Only an explicit bitrate override can request bitrate-only recompression.
+  const bitrateOnly =
+    !requiredVideoChange && policy?.bitrate !== undefined && sourceBitrate > bitrate
+  const transcode = requiredVideoChange || bitrateOnly
   const removeAudio = policy?.removeAudio ?? false
   // Preserve the source's measured bits per pixel per frame as an upper bound
   // when reducing geometry or cadence for a stream already in the target codec.
@@ -89,7 +93,7 @@ export function planVideoProcessing({
     bitrate: Math.max(1, Math.round(Math.min(bitrate, sourceBudget))),
     cap,
     removeAudio,
-    rejectGrowth: transcode && !crop && videoCompatible && (audioCompatible || removeAudio),
+    rejectGrowth: bitrateOnly && (audioCompatible || removeAudio),
   } as const
 }
 

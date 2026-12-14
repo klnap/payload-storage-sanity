@@ -12,13 +12,14 @@ import {
 } from '@/admin/upload/save/serverPreparation'
 import { POSTER_DRAFT_FIELD } from '@/core/contracts'
 import { getSanityAssetId } from '@/sanity/assets'
+import { resolveNativeExecutables } from '../../src/native/executables'
 import { sanityStorage } from '../../src/server'
 import { createSanityFixture } from '../helpers/sanityFixture'
 
 // The production server adapter (`createServerPreparation` + `nativePreparation`) calling the real
 // native endpoint, Payload and PostgreSQL, with real Sharp. The provider is the synthetic Sanity
 // fixture, so nothing here reaches a real dataset. Video also runs real FFmpeg, and only when
-// PSS_TEST_NATIVE_VIDEO=1 and PAYLOAD_SANITY_FFMPEG_DIR are set.
+// PSS_TEST_NATIVE_VIDEO=1 is set; FFmpeg is found the way the plugin finds it.
 
 const baseUrl = process.env.PAYLOAD_STORAGE_SANITY_TEST_DATABASE_URL?.trim()
 process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = 'true'
@@ -255,7 +256,7 @@ describe.skipIf(!baseUrl)('server preparation adapter through the native endpoin
     async () => {
       const { fixture, save } = await start()
       const probe = Bun.spawnSync([
-        `${process.env.PAYLOAD_SANITY_FFMPEG_DIR}/ffmpeg`,
+        (await resolveNativeExecutables()).ffmpeg,
         '-v',
         'error',
         '-f',

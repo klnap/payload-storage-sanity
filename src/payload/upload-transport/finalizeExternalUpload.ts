@@ -6,6 +6,8 @@ import { classifyMedia, resolveSanityMediaFolder } from '@/core/config'
 import type { JsonObject } from '@/core/contracts'
 import { isDraftUpdate } from '@/payload/document/draftStatus'
 import { lockSanityAssetHash, sanityAssetHashFromId } from '@/payload/lifecycle/asset-lock'
+import { createSanityAssetKey } from '@/payload/lifecycle/assetCleanup/identity'
+import { scheduleSanityAssetCleanup } from '@/payload/lifecycle/assetCleanup/runner'
 import { finalizeSanityUpload } from '@/payload/lifecycle/upload/finalizeSanityUpload'
 import { persistPoster } from '@/payload/posters/persistPoster'
 import type { SanityAsset, SanityImageAsset } from '@/sanity/assets'
@@ -42,6 +44,7 @@ function recordMatches(
 }
 
 export function createSanityExternalUploadAfterChangeHook({
+  assetCleanupEnabled,
   cdnBaseUrl,
   client,
   dataset,
@@ -53,6 +56,7 @@ export function createSanityExternalUploadAfterChangeHook({
   transport,
   nativeProcessing,
 }: {
+  assetCleanupEnabled?: boolean
   cdnBaseUrl?: string
   client: SanityClient
   dataset: string
@@ -163,6 +167,7 @@ export function createSanityExternalUploadAfterChangeHook({
           width?: number
           height?: number
           externalNonce?: string
+          sourceCreatedAt?: string
           poster?: { assetId: string; timestamp: number; sourceAssetId: string }
         })
       : undefined
@@ -178,8 +183,17 @@ export function createSanityExternalUploadAfterChangeHook({
     if (req.transactionID == null) {
       throw new Error('External upload finalization requires an active Payload transaction.')
     }
+    // The source identity was persisted after validating the external receipt.
+    const stagedSource =
+      assetCleanupEnabled &&
+      processing?.externalNonce &&
+      typeof claim.processingSourceAssetId === 'string' &&
+      claim.processingSourceAssetId !== receipt.assetId
+        ? claim.processingSourceAssetId
+        : undefined
     const hashes = [
       sanityAssetHashFromId(receipt.assetId),
+      sanityAssetHashFromId(stagedSource ?? ''),
       sanityAssetHashFromId(getSanityAssetId(previousDoc as SanityMediaDocument) ?? ''),
       sanityAssetHashFromId(processing?.poster?.assetId ?? ''),
     ]
@@ -200,7 +214,7 @@ export function createSanityExternalUploadAfterChangeHook({
     const classification = classifyMedia({
       mimeType: ticket.mimeType,
       filename: actualFilename,
-      signature: await readSanityAssetSignature(asset, cdnBaseUrl),
+      signature: await readSanityAssetSignature(client, asset, cdnBaseUrl),
     })
     if (classification.mimeType !== asset.mimeType) {
       throw new Error('Sanity asset MIME type does not match its uploaded content.')
@@ -255,6 +269,24 @@ export function createSanityExternalUploadAfterChangeHook({
         overrideAccess: true,
         req,
       })
+      // Sanity deduplicates by content. A source already present before this transfer
+      // is outside its cleanup scope, even when the transferred bytes match.
+      if (
+        stagedSource &&
+        typeof processing.sourceCreatedAt === 'string' &&
+        Date.parse(processing.sourceCreatedAt) >= sourceClaim.issuedAt
+      ) {
+        const assetKey = createSanityAssetKey(projectId, dataset, stagedSource)
+        if (!assetKey) throw new Error('The original upload claim has an invalid asset identity.')
+        // Commit the candidate with the final document. Active processing claims keep
+        // the source pinned until the existing grace period expires.
+        await scheduleSanityAssetCleanup(req.payload, req, {
+          projectId,
+          dataset,
+          assetId: stagedSource,
+          assetKey,
+        })
+      }
     }
     const result = JSON.parse(JSON.stringify(patch)) as Record<string, unknown>
     const recordData = {

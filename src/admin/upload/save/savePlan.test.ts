@@ -97,7 +97,7 @@ test('an image crop uses the configured engine', () => {
   ).toEqual({ kind: 'image-crop', engine: 'browser' })
 })
 
-test('a browser image crop needs a local file', () => {
+test('a browser image crop can use a stored asset', () => {
   expect(
     plan({
       submitted: undefined,
@@ -105,7 +105,7 @@ test('a browser image crop needs a local file', () => {
       pendingImageCrop: true,
       processing: { image: 'browser', video: 'browser' },
     })
-  ).toEqual({ kind: 'fail', key: K.uploadVideoCropSourceChanged })
+  ).toEqual({ kind: 'image-crop', engine: 'browser' })
 })
 
 test('image and video modes are chosen independently', () => {

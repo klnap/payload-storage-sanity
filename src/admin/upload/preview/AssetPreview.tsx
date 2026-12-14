@@ -12,6 +12,7 @@ import {
   useLayoutEffect,
   useRef,
 } from 'react'
+import { ambientBackdropImage } from './ambientBackdrop'
 import { previewFrameHeight } from './frameSizing'
 import { RevertReplacementIcon } from './RevertReplacementIcon'
 
@@ -199,16 +200,41 @@ function Download() {
   )
 }
 
-function Content({ children }: { children: ReactNode }) {
-  return <div className='pss-asset-preview-surface pss-asset-preview-body'>{children}</div>
+/** Decorative blurred copy of the media, painted behind the sharp contained foreground. */
+function AmbientBackdrop({ source }: { source?: string }) {
+  return source ? (
+    <span
+      aria-hidden='true'
+      className='pss-ambient-backdrop'
+      style={{ backgroundImage: ambientBackdropImage(source) }}
+    />
+  ) : null
 }
 
-function ThumbnailSurface({ children, className }: { children: ReactNode; className?: string }) {
+function Content({ backdrop, children }: { backdrop?: string; children: ReactNode }) {
+  return (
+    <div className='pss-asset-preview-surface pss-asset-preview-body'>
+      <AmbientBackdrop key={backdrop} source={backdrop} />
+      {children}
+    </div>
+  )
+}
+
+function ThumbnailSurface({
+  backdrop,
+  children,
+  className,
+}: {
+  backdrop?: string
+  children: ReactNode
+  className?: string
+}) {
   return (
     <span
       aria-hidden='true'
       className={`pss-asset-preview-surface pss-asset-preview-thumbnail${className ? ` ${className}` : ''}`}
     >
+      <AmbientBackdrop key={backdrop} source={backdrop} />
       {children}
     </span>
   )

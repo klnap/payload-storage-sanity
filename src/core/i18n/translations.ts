@@ -78,6 +78,7 @@ const strings = {
   processing: 'Processing…',
   imageSourceUnavailable:
     'Could not read the source image. Check image access and try again. The original file is unchanged.',
+  imageSourceMalformed: 'The image file is damaged or has an invalid structure.',
   videoPosterSkipped:
     'The browser could not capture a poster. You can still upload the original video.',
   uploadNetworkUnavailable:
@@ -433,6 +434,7 @@ export const sanityStoragePluginTranslations = {
       processing: 'Przetwarzanie…',
       imageSourceUnavailable:
         'Nie udało się odczytać obrazu źródłowego. Sprawdź dostęp do obrazu i spróbuj ponownie. Plik oryginalny pozostał bez zmian.',
+      imageSourceMalformed: 'Plik obrazu jest uszkodzony lub ma nieprawidłową strukturę.',
       videoPosterSkipped:
         'Przeglądarka nie mogła pobrać klatki na plakat. Wciąż możesz zapisać oryginalny film.',
     },

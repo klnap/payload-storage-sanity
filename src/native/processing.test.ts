@@ -4,7 +4,10 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { resolveAssetOptimization } from '@/core/config/assetOptimization'
+import {
+  IMAGE_OPTIMIZATION_DEFAULTS,
+  resolveAssetOptimization,
+} from '@/core/config/assetOptimization'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import type { NativeInput, NativeResult } from '@/core/processing/nativeContract'
 import { execute, isolatedInput } from './ffmpeg'
@@ -164,7 +167,7 @@ describe('native Sharp image processing', () => {
       ).toBeNull()
       const output = await nativeImage.run(
         input(source, { kind: 'optimize' }),
-        { maxLongEdge: 32 },
+        { ...IMAGE_OPTIMIZATION_DEFAULTS, maxLongEdge: 32 },
         bytes
       )
       expect(await sharp(output).metadata()).toMatchObject({ format, width: 32, height: 16 })
@@ -181,7 +184,9 @@ describe('native Sharp image processing', () => {
       false,
       bytes
     )
-    expect(await sharp(output).metadata()).toMatchObject({ width: 24, height: 20, orientation: 1 })
+    const metadata = await sharp(output).metadata()
+    expect(metadata).toMatchObject({ width: 24, height: 20 })
+    expect(metadata.orientation).toBeUndefined()
     const pixel = await sharp(output)
       .extract({ left: 8, top: 8, width: 1, height: 1 })
       .raw()
@@ -189,34 +194,190 @@ describe('native Sharp image processing', () => {
     expect(pixel[0]).toBeGreaterThan(pixel[1]! + 50)
   })
 
-  test('preserves originals with profiles, rejects explicit unsafe crops and rejects recognized corruption', async () => {
-    const untagged = await raster('jpeg')
-    const tagged = await sharp(Buffer.from(await untagged.arrayBuffer()))
-      .withIccProfile('p3')
-      .jpeg()
-      .toBuffer()
-    const source = new Blob([new Uint8Array(tagged)], { type: 'image/jpeg' })
-    expect(
-      await nativeImage.run(
+  test.each([
+    [2, 16, 8, 15, 0], // horizontal mirror puts the original red left half on the right
+    [6, 8, 16, 0, 0], // clockwise rotation puts the red left half at the top
+    [7, 8, 16, 0, 15], // transverse mirror puts the red left half at the bottom
+  ])(
+    'normalizes EXIF orientation %i into the output pixels',
+    async (orientation, width, height, x, y) => {
+      const source = await raster('jpeg', orientation)
+      const output = await nativeImage.run(
         input(source, { kind: 'optimize' }),
-        { maxLongEdge: 16 },
-        async (r) => r
-      )
-    ).toBeNull()
-    await expect(
-      nativeImage.run(
-        input(source, { kind: 'crop', rect: { top: 0, left: 0, width: 16, height: 16 } }),
-        false,
+        { ...IMAGE_OPTIMIZATION_DEFAULTS, maxLongEdge: 16 },
         bytes
       )
-    ).rejects.toMatchObject({ key: K.imageCropPreparationFailed })
+      const { data, info } = await sharp(output).raw().toBuffer({ resolveWithObject: true })
+      expect(info).toMatchObject({ width, height })
+      const offset = (y * width + x) * info.channels
+      expect(data[offset]).toBeGreaterThan(data[offset + 1]! + 50)
+      expect((await sharp(output).metadata()).orientation).toBeUndefined()
+    }
+  )
+
+  test('reduces a 5911 × 3941 profiled JPEG to 3840 × 2560 without retaining metadata', async () => {
+    const tagged = await sharp({
+      create: { width: 5911, height: 3941, channels: 3, background: '#ca4820' },
+    })
+      .withIccProfile('p3')
+      .withExif({ IFD0: { Artist: 'test' } })
+      .jpeg()
+      .toBuffer()
+    expect(await sharp(tagged).metadata()).toMatchObject({
+      hasProfile: true,
+      exif: expect.any(Buffer),
+    })
+    const source = new Blob([new Uint8Array(tagged)], { type: 'image/jpeg' })
+    const output = await nativeImage.run(input(source, { kind: 'optimize' }), policies.image, bytes)
+    const { data, info } = await sharp(output).raw().toBuffer({ resolveWithObject: true })
+    expect(info).toMatchObject({ width: 3840, height: 2560, channels: 3 })
+    expect(await sharp(output).metadata()).toMatchObject({ format: 'jpeg', hasProfile: false })
+    expect((await sharp(output).metadata()).exif).toBeUndefined()
+    expect(data[0]).toBeGreaterThan(data[1]! + 80)
     await expect(
       nativeImage.run(
         input(source.slice(0, 25, source.type), { kind: 'optimize' }),
-        { maxLongEdge: 16 },
+        policies.image,
         bytes
       )
-    ).rejects.toMatchObject({ key: K.videoSourceMalformed })
+    ).rejects.toMatchObject({ key: K.imageSourceMalformed })
+  })
+
+  test.each([
+    ['png', 511, 511, 256, 256],
+    ['webp', 19, 513, 9, 256],
+    ['jpeg', 517, 1, 256, 1],
+  ] as const)(
+    'resizes opaque %s with independently expected geometry',
+    async (format, width, height, expectedWidth, expectedHeight) => {
+      const source = await sharp({ create: { width, height, channels: 3, background: '#123456' } })
+        .toFormat(format)
+        .toBuffer()
+      const blob = new Blob([new Uint8Array(source)], { type: `image/${format}` })
+      const output = await nativeImage.run(
+        input(blob, { kind: 'optimize' }),
+        { ...IMAGE_OPTIMIZATION_DEFAULTS, maxLongEdge: 256 },
+        bytes
+      )
+      const decoded = await sharp(output).raw().toBuffer({ resolveWithObject: true })
+      expect(decoded.info).toMatchObject({
+        width: expectedWidth,
+        height: expectedHeight,
+        channels: 3,
+      })
+      expect((await sharp(output).metadata()).format).toBe(format)
+    }
+  )
+
+  test('combines a transparent crop with a single proportional resize', async () => {
+    const source = await raster('webp')
+    const output = await nativeImage.run(
+      input(source, { kind: 'crop', rect: { left: 0, top: 0, width: 24, height: 12 } }),
+      { ...IMAGE_OPTIMIZATION_DEFAULTS, maxLongEdge: 12 },
+      bytes
+    )
+    const { data, info } = await sharp(output).raw().toBuffer({ resolveWithObject: true })
+    expect(info).toMatchObject({ width: 12, height: 6, channels: 4 })
+    expect(data[3]).toBe(128)
+  })
+
+  test('leaves a two-frame APNG unchanged and rejects a required crop', async () => {
+    // FFmpeg testsrc, 64x32 at 2 fps, encoded as APNG.
+    const fixture =
+      'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAACXBIWXMAAAABAAAAAQBPJcTWAAAACGFjVEwAAAAC' +
+      'AAAAAYSKo+YAAAAaZmNUTAAAAAAAAABAAAAAIAAAAAAAAAAAAAEAAgAA/7jobgAAAQRJREFUeJztmD0TgjAMhpM7' +
+      '7mST0dXNn6n/0tHRETacYiGeWmlK9IRAr89loV/J27Q9LggCFGpEIsLweKEZpAnieHw40sTjKIT2kMvBotNBiEp3' +
+      'WgFzRs8oNagEzB89o9HwxRFaJuMCrLafGU1C6hmw3X4mnoTUM7B8YgKWcH4Yd4pACCbpDKyCLMCaLMCaLMCaLMCa' +
+      'LMCamAB9aWBqunKO0FV0HTvRqMF2C1d42ZG8T2c3qCJLuN/Izwm+lY034TRYYgM14Vman/QRWgVZgDVFV0vl++Dz' +
+      'vPUlwP7tDfiluMuXURjfAlx6C67fP4PukagIDmEBgl8/CKP39G+1UbDQoHR3Bzuibl7jHdBDAAAAGmZjVEwAAAAB' +
+      'AAAAQAAAAAUAAAAAAAAAGAABAAIAAIu4UAYAAABCZmRBVAAAAAJ4nGP838DAIIGCPrAzvGDAiV4yMKBrQEM/+PHp' +
+      'f8Eg8BOffnGQ+Xj1c3xE1sDCMMTBqAcGGgx5DwAAeM4jeTssdKgAAAAASUVORK5CYII='
+    const source = new Blob([new Uint8Array(Buffer.from(fixture, 'base64'))], { type: 'image/png' })
+    const policy = { ...IMAGE_OPTIMIZATION_DEFAULTS, maxLongEdge: 32 }
+    await expect(
+      nativeImage.run(input(source, { kind: 'optimize' }), policy, async (result) => result)
+    ).resolves.toBeNull()
+    await expect(
+      nativeImage.run(
+        input(source, { kind: 'crop', rect: { left: 0, top: 0, width: 32, height: 24 } }),
+        policy,
+        bytes
+      )
+    ).rejects.toMatchObject({ key: K.imageCropPreparationFailed })
+  })
+
+  test.each(['jpeg', 'webp'] as const)(
+    'encodes a transformed %s with the encoder default and honors an explicit override',
+    async (format) => {
+      const source = await raster(format)
+      const unencoded = Buffer.from(await source.arrayBuffer())
+      const policy = { ...IMAGE_OPTIMIZATION_DEFAULTS, maxLongEdge: 32 }
+      const make = (quality?: number) =>
+        nativeImage.run(input(source, { kind: 'optimize' }), { ...policy, quality }, bytes)
+      const oracle = async (quality?: number) =>
+        sharp(unencoded)
+          .resize(32, 16, { fit: 'fill' })
+          .toFormat(format, quality === undefined ? undefined : { quality })
+          .toBuffer()
+      expect(await make()).toEqual(await oracle())
+      expect(await make(62)).toEqual(await oracle(62))
+      expect(await oracle(62)).not.toEqual(await oracle())
+    }
+  )
+
+  test('lossy quality does not affect PNG or force a compliant image encode', async () => {
+    const source = await raster('png')
+    const policy = { maxLongEdge: 32, quality: 1 }
+    const original = input(source, { kind: 'optimize' })
+    expect(
+      await nativeImage.run(original, { ...policy, maxLongEdge: 64 }, async (r) => r)
+    ).toBeNull()
+    const make = (quality: number) =>
+      nativeImage.run(input(source, { kind: 'optimize' }), { ...policy, quality }, bytes)
+    const result = await make(1)
+    expect(result).toEqual(await make(100))
+    expect(await sharp(result).metadata()).toMatchObject({
+      format: 'png',
+      width: 32,
+      height: 16,
+      hasAlpha: true,
+      isPalette: false,
+    })
+  })
+
+  test('resizes a 48 MP JPEG at the default edge', async () => {
+    const source = await sharp({
+      create: { width: 8064, height: 6048, channels: 3, background: '#ca4820' },
+    })
+      .jpeg()
+      .toBuffer()
+    const blob = new Blob([new Uint8Array(source)], { type: 'image/jpeg' })
+    const output = await nativeImage.run(input(blob, { kind: 'optimize' }), policies.image, bytes)
+    expect(await sharp(output).metadata()).toMatchObject({
+      format: 'jpeg',
+      width: 3840,
+      height: 2880,
+    })
+  })
+
+  test.each([
+    ['png', 5001, 5000],
+    ['jpeg', 10001, 6000],
+  ] as const)('enforces the native %s input pixel limit', async (format, width, height) => {
+    const source = await sharp({ create: { width, height, channels: 3, background: '#123456' } })
+      .toFormat(format)
+      .toBuffer()
+    const blob = new Blob([new Uint8Array(source)], { type: `image/${format}` })
+    await expect(
+      nativeImage.run(
+        input(blob, { kind: 'crop', rect: { left: 0, top: 0, width: 24, height: 24 } }),
+        policies.image,
+        bytes
+      )
+    ).rejects.toMatchObject({ key: K.imageCropPixelLimit })
+    await expect(
+      nativeImage.run(input(blob, { kind: 'optimize' }), policies.image, async (result) => result)
+    ).resolves.toBeNull()
   })
 
   test('does not deliver an original on cancellation', async () => {
@@ -498,6 +659,17 @@ describe.skipIf(process.env.PSS_TEST_NATIVE_VIDEO !== '1')(
           bytes
         )
       ).rejects.toMatchObject({ key: K.videoProcessingTracks })
+    }, 20_000)
+
+    test('applies video size limits together with audio removal', async () => {
+      const silentResize = await nativeVideo.run(
+        input(mp4, { kind: 'optimize' }),
+        { ...(policies.video || {}), maxLongEdge: 48, maxShortEdge: 32, removeAudio: true },
+        bytes
+      )
+      expect((await inspect(silentResize, 'silent-resize.mp4')).streams).toMatchObject([
+        { codec_type: 'video', width: 48, height: 32 },
+      ])
     }, 20_000)
 
     test('removes all audio, and cancellation terminates the native subprocess', async () => {

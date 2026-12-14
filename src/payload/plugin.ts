@@ -1,6 +1,7 @@
 import { cloudStoragePlugin } from '@payloadcms/plugin-cloud-storage'
+import type { SanityClient } from '@sanity/client'
 import type { PluginOptions as CloudStoragePluginOptions } from '@payloadcms/plugin-cloud-storage/types'
-import type { Config, Endpoint, Plugin } from 'payload'
+import type { Config, Payload, Plugin } from 'payload'
 import type { SanityStorageCollectionOptions, SanityStoragePluginOptions } from '@/core/config'
 import {
   applyPayloadUploadFileSizeLimit,
@@ -14,7 +15,7 @@ import {
 } from '@/core/config'
 import { resolveAssetOptimization } from '@/core/config/assetOptimization'
 import { resolvePreviewSize } from '@/core/config/previewSize'
-import { SANITY_STORAGE_NAMESPACE, SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
+import { SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import { mergeSanityStorageTranslations } from '@/core/i18n'
 import type { NativeProcessing } from '@/core/processing/nativeContract'
 import { resolveProcessing } from '@/core/processing/options'
@@ -22,7 +23,6 @@ import { applySanityStorageToAssetCollection } from '@/payload/collection'
 import { getLocalizationLocales } from '@/payload/fields'
 import { applyUploadFieldPreviews } from '@/payload/fields/uploadFieldPreviews'
 import {
-  createSanityAssetCleanupEndpoint,
   installSanityAssetCleanup,
   sanityAssetCleanupCollection,
 } from '@/payload/lifecycle/assetCleanup'
@@ -30,90 +30,35 @@ import {
   applyMediaRelationshipReferenceHooks,
   applyRichTextReferenceHooks,
 } from '@/payload/lifecycle/reference'
-import { createSanityAdapter } from '@/payload/storage'
+import { resolveSanitySyncConfig } from '@/payload/sync'
 import {
-  createSanityReconcileEndpoint,
-  createSanityWebhookEndpoint,
-  resolveSanitySyncConfig,
-} from '@/payload/sync'
-import {
-  createSanityUploadTransportEndpoints,
   SANITY_UPLOAD_SESSION_COLLECTION,
   sanityUploadSessionCollection,
 } from '@/payload/upload-transport'
 import { resolveSanityUsageAccess } from '@/payload/usage/projectUsageAccess'
 import { createSanityClient } from '@/sanity/client'
-import { createSanityUsageReader } from '@/sanity/usage/read'
 import type { createNativeProcessingEndpoints } from './endpoints/nativeProcessing'
-import { createSanityUsageEndpoint } from './endpoints/sanityUsageEndpoint'
+import {
+  collectionSettings,
+  collectionsWithStorageAdapters,
+  resolveCollections,
+} from './pluginCollections'
+import {
+  assertEndpointRouting,
+  createPluginEndpoints,
+  type UploadTransportOption,
+} from './pluginEndpoints'
+import {
+  assertCollectionSlugFree,
+  assertMediaCollectionsReady,
+  nativeVerifier,
+  assertNativeImageUploadOptions,
+  assertSharpUploadOptions,
+  assertTransportSyncCompatible,
+  assertUploadTransportAllowed,
+} from './pluginValidation'
 
 export type SanityStorageOptions = SanityStoragePluginOptions
-
-type SelectedCollections = Record<string, true | SanityStorageCollectionOptions>
-
-function hasUpload(collection: NonNullable<Config['collections']>[number]): boolean {
-  return collection.upload === true || (collection.upload != null && collection.upload !== false)
-}
-
-function hasStorageAdapter(collection: NonNullable<Config['collections']>[number]): boolean {
-  return (
-    typeof collection.upload === 'object' &&
-    collection.upload !== null &&
-    collection.upload.adapter != null
-  )
-}
-
-/** `true`, `{}` and objects without `enabled: false` are enabled; `false` excludes. */
-function isCollectionEnabled(value: boolean | SanityStorageCollectionOptions | undefined): boolean {
-  if (typeof value === 'boolean') return value
-  return value?.enabled !== false
-}
-
-function resolveCollections(
-  options: SanityStoragePluginOptions,
-  config: Config,
-  cloudStorageEnabled: boolean
-): SelectedCollections {
-  const configured = options.collections
-  const payloadCollections = config.collections ?? []
-
-  if (configured === undefined) {
-    return Object.fromEntries(
-      payloadCollections
-        .filter((collection) => hasUpload(collection))
-        // Collections with their own adapter are never rewritten by discovery, in any mode.
-        .filter((collection) => !hasStorageAdapter(collection))
-        .map(({ slug }) => [slug, true])
-    )
-  }
-
-  const enabled: SelectedCollections = {}
-
-  for (const [slug, value] of Object.entries(configured)) {
-    // Every key must name a real collection, so typos fail even for excluded entries.
-    const collection = payloadCollections.find((entry) => entry.slug === slug)
-    if (!collection) {
-      throw new Error(
-        `payload-storage-sanity: configured collection "${slug}" does not exist in Payload config`
-      )
-    }
-    if (!isCollectionEnabled(value)) continue
-
-    if (!hasUpload(collection)) {
-      throw new Error(
-        `payload-storage-sanity: configured collection "${slug}" must have upload enabled`
-      )
-    }
-    if (cloudStorageEnabled && hasStorageAdapter(collection)) {
-      throw new Error(
-        `payload-storage-sanity: collection "${slug}" already has a storage adapter; refusing to replace it`
-      )
-    }
-    enabled[slug] = typeof value === 'object' ? value : true
-  }
-
-  return enabled
-}
 
 export function sanityStorage(options: SanityStorageOptions): Plugin {
   return createSanityStorage(options)
@@ -173,113 +118,34 @@ export function createSanityStorage(
       throw new Error('payload-storage-sanity: server processing requires the Node.js runtime.')
     }
     const sharpConfigured = typeof incomingConfig.sharp === 'function'
-    if (!sharpConfigured) {
-      for (const slug of configuredMediaSlugs) {
-        const collection = incomingConfig.collections?.find((entry) => entry.slug === slug)
-        const collectionUpload = collection?.upload
-        if (!collection || typeof collectionUpload !== 'object' || collectionUpload === null)
-          continue
-        const sharpOptions = ['resizeOptions', 'formatOptions', 'trimOptions', 'constructorOptions']
-        const configuredSharpOption = sharpOptions.find(
-          (key) => collectionUpload[key as keyof typeof collectionUpload] != null
-        )
-        if (configuredSharpOption || collectionUpload.withMetadata) {
-          throw new Error(
-            `payload-storage-sanity: collections.${slug}.upload.${configuredSharpOption ?? 'withMetadata'} requires Payload Sharp processing. Configure sharp in the host Payload config or remove the Sharp-specific upload option.`
-          )
-        }
-      }
-    }
+    if (!sharpConfigured) assertSharpUploadOptions(incomingConfig, configuredMediaSlugs)
     if (nativeEnabled && nativeImage) {
-      for (const collection of incomingConfig.collections ?? []) {
-        if (!configuredMediaSlugs.has(collection.slug) || typeof collection.upload !== 'object')
-          continue
-        const upload = collection.upload
-        if (
-          upload.imageSizes?.length ||
-          upload.resizeOptions ||
-          upload.formatOptions ||
-          upload.trimOptions ||
-          upload.constructorOptions ||
-          upload.withMetadata
-        ) {
-          throw new Error(
-            `payload-storage-sanity: remove Payload image transformation options from "${collection.slug}" when using server image processing.`
-          )
-        }
-      }
+      assertNativeImageUploadOptions(incomingConfig, configuredMediaSlugs)
     }
     const uploadTransport = options.upload?.transport
-    if (uploadTransport && !cloudStorageEnabled) {
-      throw new Error('payload-storage-sanity: `upload.transport` requires storage mode "full".')
+    assertUploadTransportAllowed({
+      enabled: Boolean(uploadTransport),
+      cloudStorageEnabled,
+      mediaCount: configuredMediaSlugs.size,
+      serverURL: incomingConfig.serverURL,
+    })
+    if (uploadTransport || nativeEnabled) {
+      assertCollectionSlugFree(incomingConfig, SANITY_UPLOAD_SESSION_COLLECTION, 'upload sessions')
     }
-    if (uploadTransport && configuredMediaSlugs.size === 0) {
-      throw new Error(
-        'payload-storage-sanity: `upload.transport` requires at least one configured media collection.'
-      )
-    }
-    if (uploadTransport) {
-      let serverURL: URL | undefined
-      try {
-        serverURL = incomingConfig.serverURL ? new URL(incomingConfig.serverURL) : undefined
-      } catch {
-        serverURL = undefined
-      }
-      const localHTTP =
-        serverURL?.protocol === 'http:' &&
-        ['localhost', '127.0.0.1', '[::1]'].includes(serverURL.hostname)
-      if (
-        !serverURL ||
-        (serverURL.protocol !== 'https:' && !localHTTP) ||
-        serverURL.pathname !== '/' ||
-        serverURL.username ||
-        serverURL.password ||
-        serverURL.search ||
-        serverURL.hash
-      ) {
-        throw new Error(
-          'payload-storage-sanity: `serverURL` must be an HTTPS origin (localhost HTTP is allowed outside production) when `upload.transport` is enabled.'
-        )
-      }
-    }
-    if (
-      (uploadTransport || nativeEnabled) &&
-      incomingConfig.collections?.some(
-        (collection) => collection.slug === SANITY_UPLOAD_SESSION_COLLECTION
-      )
-    ) {
-      throw new Error(
-        `payload-storage-sanity: collection slug "${SANITY_UPLOAD_SESSION_COLLECTION}" is reserved for upload sessions.`
-      )
-    }
-    const firstCollectionSlug = configuredMediaSlugs.values().next().value
-    const resolvedSync = resolveSanitySyncConfig(sync, firstCollectionSlug)
+    const resolvedSync = resolveSanitySyncConfig(sync, configuredMediaSlugs.values().next().value)
     const assetCleanupEnabled =
       deleteSanityAssets &&
       cloudStorageEnabled &&
       storageMode.mode === 'full' &&
       configuredMediaSlugs.size > 0
-
-    if (
-      assetCleanupEnabled &&
-      incomingConfig.collections?.some(
-        (collection) => collection.slug === sanityAssetCleanupCollection.slug
-      )
-    ) {
-      throw new Error(
-        `payload-storage-sanity: collection slug "${sanityAssetCleanupCollection.slug}" is reserved for asset cleanup records.`
+    if (assetCleanupEnabled) {
+      assertCollectionSlugFree(
+        incomingConfig,
+        sanityAssetCleanupCollection.slug,
+        'asset cleanup records'
       )
     }
-
-    if (
-      uploadTransport &&
-      resolvedSync.webhook?.collectionSlug &&
-      resolvedSync.onDeleted === 'delete'
-    ) {
-      throw new Error(
-        'payload-storage-sanity: `sync.onDeleted: "delete"` cannot be combined with `upload.transport`; direct HTTP uploads cannot be serialized with Sanity asset deletion. Use `onDeleted: "mark"` or the internal upload transport.'
-      )
-    }
+    assertTransportSyncCompatible(Boolean(uploadTransport), resolvedSync)
 
     if (configuredMediaSlugs.size === 0 && !resolvedSync.enabled) {
       return incomingConfig
@@ -290,50 +156,27 @@ export function createSanityStorage(
       warnSanityStorageConfig({ projectId, dataset, token })
     }
 
-    const collectionsWithAdapter = Object.fromEntries(
-      Object.entries(collections).map(([slug, collOptions]) => {
-        const base =
-          collOptions === true
-            ? {
-                disablePayloadAccessControl: true,
-              }
-            : {
-                prefix: collOptions.prefix,
-                disableLocalStorage: collOptions.disableLocalStorage,
-                disablePayloadAccessControl: collOptions.disablePayloadAccessControl ?? true,
-              }
-
-        return [
-          slug,
-          {
-            ...base,
-            adapter: cloudStorageEnabled
-              ? createSanityAdapter({
-                  client,
-                  cdnBaseUrl,
-                  folder: collOptions === true ? undefined : collOptions.folder,
-                  folders: options.folders,
-                  projectId,
-                  dataset,
-                  token,
-                  dedupeUploads,
-                  serializeAssetDeletion:
-                    assetCleanupEnabled ||
-                    (resolvedSync.webhook?.collectionSlug != null &&
-                      resolvedSync.onDeleted === 'delete'),
-                  transport: uploadTransport,
-                  nativeProcessing: nativeEnabled,
-                })
-              : null,
-          },
-        ]
-      })
-    )
-    const cloudCollections = collectionsWithAdapter as CloudStoragePluginOptions['collections']
+    const collectionsWithAdapter = collectionsWithStorageAdapters(collections, {
+      enabled: cloudStorageEnabled,
+      adapter: {
+        client,
+        cdnBaseUrl,
+        folders: options.folders,
+        projectId,
+        dataset,
+        token,
+        dedupeUploads,
+        serializeAssetDeletion:
+          assetCleanupEnabled ||
+          (resolvedSync.webhook?.collectionSlug != null && resolvedSync.onDeleted === 'delete'),
+        transport: uploadTransport,
+        nativeProcessing: nativeEnabled,
+      },
+    })
     const storagePlugin = cloudStoragePlugin({
       enabled: cloudStorageEnabled,
       alwaysInsertFields,
-      collections: cloudCollections,
+      collections: collectionsWithAdapter as CloudStoragePluginOptions['collections'],
     })
     const guardedMediaSlugs = Object.keys(collections).filter((slug) => {
       const collectionOptions = collections[slug]
@@ -342,84 +185,35 @@ export function createSanityStorage(
         ? collectionOptions.preventDeleteWhenReferenced
         : preventDeleteWhenReferenced
     })
-    const endpoints: Endpoint[] = []
+
+    // Upload limits are resolved per collection; a collection outside the selection has none.
+    const uploadLimitFor = (
+      selected: true | SanityStorageCollectionOptions,
+      mimeType: string,
+      filename: string
+    ) =>
+      resolveUploadMaxSizeBytes(
+        classifyUploadMediaKind(mimeType, filename),
+        mergeUploadMaxSizeConfig(pluginUploadMaxSize, collectionSettings(selected).uploadMaxSize)
+      )
+
     const usageAccess = resolveSanityUsageAccess(pluginAdmin?.usage, configuredMediaSlugs)
-    if (usageAccess) {
-      endpoints.push(
-        createSanityUsageEndpoint(
-          usageAccess,
-          createSanityUsageReader(client, projectId, pluginAdmin?.usage)
-        )
-      )
-    }
+    const endpoints = createPluginEndpoints({
+      client,
+      projectId,
+      dataset,
+      usage: usageAccess ? { access: usageAccess, options: pluginAdmin?.usage } : undefined,
+      uploadTransport,
+      maxSizeFor: (collection, mimeType, filename) => {
+        const selected = collections[collection]
+        return selected ? uploadLimitFor(selected, mimeType, filename) : undefined
+      },
+      sync: resolvedSync,
+      assetCleanup:
+        assetCleanupEnabled && client ? { collectionSlugs: [...configuredMediaSlugs] } : undefined,
+    })
 
-    if (uploadTransport) {
-      endpoints.push(
-        ...createSanityUploadTransportEndpoints({
-          dataset,
-          projectId,
-          transport: uploadTransport,
-          maxSizeFor: (collection, mimeType, filename) => {
-            const collectionOptions = collections[collection]
-            if (!collectionOptions) return undefined
-            return resolveUploadMaxSizeBytes(
-              classifyUploadMediaKind(mimeType, filename),
-              mergeUploadMaxSizeConfig(
-                pluginUploadMaxSize,
-                collectionOptions === true ? undefined : collectionOptions.uploadMaxSize
-              )
-            )
-          },
-        })
-      )
-    }
-
-    if (resolvedSync.webhook?.collectionSlug) {
-      endpoints.push(
-        createSanityWebhookEndpoint({
-          client,
-          collectionSlug: resolvedSync.webhook.collectionSlug,
-          webhookSecret: resolvedSync.webhook.secret,
-          projectId,
-          dataset,
-          onDeleted: resolvedSync.onDeleted,
-        })
-      )
-    }
-
-    if (resolvedSync.reconcile?.collectionSlug) {
-      endpoints.push(
-        createSanityReconcileEndpoint({
-          client,
-          collectionSlug: resolvedSync.reconcile.collectionSlug,
-          access: resolvedSync.access,
-        })
-      )
-    }
-
-    if (assetCleanupEnabled && client) {
-      endpoints.push(
-        createSanityAssetCleanupEndpoint({
-          access: resolvedSync.access,
-          client,
-          collectionSlugs: [...configuredMediaSlugs],
-        })
-      )
-    }
-
-    for (const slug of configuredMediaSlugs) {
-      const collection = incomingConfig.collections?.find((entry) => entry.slug === slug)
-      if (!collection || !hasUpload(collection)) {
-        throw new Error(
-          `payload-storage-sanity: configured collection "${slug}" must exist and have upload enabled`
-        )
-      }
-      if (collection.endpoints === false) {
-        throw new Error(
-          `payload-storage-sanity: collection "${slug}" disables endpoints required for the media API`
-        )
-      }
-    }
+    assertMediaCollectionsReady(incomingConfig, configuredMediaSlugs)
     const configForStorage =
       uploadTransport || assetCleanupEnabled || nativeEnabled
         ? {
@@ -462,13 +256,7 @@ export function createSanityStorage(
           limit(collection, mime, filename) {
             const selected = collections[collection]
             if (!selected) return 0
-            const limit = resolveUploadMaxSizeBytes(
-              classifyUploadMediaKind(mime, filename),
-              mergeUploadMaxSizeConfig(
-                pluginUploadMaxSize,
-                selected === true ? undefined : selected.uploadMaxSize
-              )
-            )
+            const limit = uploadLimitFor(selected, mime, filename)
             return Math.min(
               limit ?? Infinity,
               uploadTransport?.maxSizeBytes ?? internalUploadMaxBytes ?? Infinity
@@ -478,8 +266,6 @@ export function createSanityStorage(
       )
     }
     const resolvedOptions: SanityStoragePluginOptions = { ...options, collections }
-    const priorOnInit = config.onInit
-
     const mediaConfiguredCollections = (config.collections ?? []).map((collection) =>
       applySanityStorageToAssetCollection(collection, {
         client,
@@ -509,103 +295,21 @@ export function createSanityStorage(
         mongo: config.db?.name === 'mongoose',
       })
     )
-
-    // Payload dispatches a first segment matching a collection slug to collection routes.
-    if (
-      endpoints.length &&
-      config.collections?.some(({ slug }) => slug === SANITY_STORAGE_NAMESPACE)
-    ) {
-      throw new Error(
-        `payload-storage-sanity: collection slug "${SANITY_STORAGE_NAMESPACE}" is reserved for plugin endpoints`
-      )
-    }
-    for (const endpoint of config.endpoints ?? []) {
-      if (
-        endpoints.some(
-          (sanityEndpoint) =>
-            endpoint.method.toLowerCase() === sanityEndpoint.method.toLowerCase() &&
-            endpoint.path === sanityEndpoint.path
-        )
-      ) {
-        throw new Error(
-          `payload-storage-sanity: endpoint ${endpoint.method.toUpperCase()} ${endpoint.path} conflicts with a host endpoint`
-        )
-      }
-    }
+    assertEndpointRouting(config, endpoints)
 
     let nextConfig: Config = {
       ...config,
-      onInit: async (payload) => {
-        if (uploadTransport || nativeEnabled) {
-          const db = payload.db as typeof payload.db & { name?: string }
-          if (
-            db.name !== 'postgres' ||
-            typeof db.beginTransaction !== 'function' ||
-            typeof db.commitTransaction !== 'function' ||
-            typeof db.rollbackTransaction !== 'function'
-          ) {
-            throw new Error(
-              'payload-storage-sanity: external uploads and server processing require the verified PostgreSQL transaction adapter.'
-            )
-          }
-        }
-        if (cloudStorageEnabled) {
-          for (const slug of configuredMediaSlugs) {
-            const collection = payload.config.collections.find((entry) => entry.slug === slug)
-            if (
-              !collection ||
-              typeof collection.upload !== 'object' ||
-              collection.upload.adapter !== 'sanity'
-            ) {
-              throw new Error(
-                `payload-storage-sanity: another storage plugin replaced the adapter for collection "${slug}"; check plugin order`
-              )
-            }
-          }
-        }
-        if (assetCleanupEnabled && client) {
-          const installed = installSanityAssetCleanup({
-            payload,
-            client,
-            collectionSlugs: [...configuredMediaSlugs],
-          })
-          if (!installed && !/postgres/.test(payload.db.packageName ?? '')) {
-            payload.logger.warn(
-              '[@klnap/payload-storage-sanity] Automatic Sanity asset cleanup is disabled for this database adapter; use PostgreSQL or set deleteSanityAssets: false.'
-            )
-          }
-        }
-        if (nativeEnabled && native) {
-          if (nativeImage) await native.image.verify()
-          if (nativeVideo) await native.video.verify()
-        }
-        await priorOnInit?.(payload)
-      },
-      admin: {
-        ...config.admin,
-        ...(uploadTransport
-          ? {
-              custom: {
-                ...config.admin?.custom,
-                sanityStorageUpload: {
-                  endpoint: uploadTransport.endpoint,
-                  maxSizeBytes: uploadTransport.maxSizeBytes,
-                  protocolVersion: uploadTransport.protocolVersion,
-                  ticketPath: SANITY_STORAGE_PATHS.uploadTickets,
-                },
-              },
-            }
-          : undefined),
-        components: {
-          ...config.admin?.components,
-          providers: [
-            ...(config.admin?.components?.providers ?? []),
-            {
-              path: '@klnap/payload-storage-sanity/admin#SanityStorageStyles',
-            },
-          ],
-        },
-      },
+      onInit: createOnInit({
+        requiresTransactions: Boolean(uploadTransport || nativeEnabled),
+        adapterSlugs: cloudStorageEnabled ? [...configuredMediaSlugs] : undefined,
+        assetCleanup:
+          assetCleanupEnabled && client
+            ? { client, collectionSlugs: [...configuredMediaSlugs] }
+            : undefined,
+        verifyNative: nativeEnabled && native ? nativeVerifier(processing, native) : undefined,
+        prior: config.onInit,
+      }),
+      admin: withSanityAdmin(config.admin, uploadTransport),
       i18n: mergeSanityStorageTranslations(config.i18n),
       endpoints: [...(config.endpoints ?? []), ...endpoints],
       collections: mediaConfiguredCollections,
@@ -622,5 +326,97 @@ export function createSanityStorage(
     }
 
     return applyUploadFieldPreviews(nextConfig, configuredMediaSlugs, previewSize, cdnBaseUrl)
+  }
+}
+
+function withSanityAdmin(
+  admin: Config['admin'],
+  uploadTransport: UploadTransportOption | undefined
+): NonNullable<Config['admin']> {
+  return {
+    ...admin,
+    ...(uploadTransport
+      ? {
+          custom: {
+            ...admin?.custom,
+            sanityStorageUpload: {
+              endpoint: uploadTransport.endpoint,
+              maxSizeBytes: uploadTransport.maxSizeBytes,
+              protocolVersion: uploadTransport.protocolVersion,
+              ticketPath: SANITY_STORAGE_PATHS.uploadTickets,
+            },
+          },
+        }
+      : undefined),
+    components: {
+      ...admin?.components,
+      providers: [
+        ...(admin?.components?.providers ?? []),
+        {
+          path: '@klnap/payload-storage-sanity/admin#SanityStorageStyles',
+        },
+      ],
+    },
+  }
+}
+
+/**
+ * Runs before the host's own onInit. Transactional features need the verified PostgreSQL adapter,
+ * and each media collection must still use the Sanity adapter (another plugin may replace it).
+ */
+function createOnInit(input: {
+  requiresTransactions: boolean
+  adapterSlugs?: string[]
+  assetCleanup?: { client: SanityClient; collectionSlugs: string[] }
+  verifyNative?: () => Promise<void>
+  prior?: Config['onInit']
+}): NonNullable<Config['onInit']> {
+  return async (payload) => {
+    if (input.requiresTransactions) assertTransactionAdapter(payload)
+    if (input.adapterSlugs) assertSanityAdapters(payload, input.adapterSlugs)
+    if (input.assetCleanup) {
+      const installed = installSanityAssetCleanup({
+        payload,
+        client: input.assetCleanup.client,
+        collectionSlugs: input.assetCleanup.collectionSlugs,
+      })
+      if (!installed && !/postgres/.test(payload.db.packageName ?? '')) {
+        payload.logger.warn(
+          '[@klnap/payload-storage-sanity] Automatic Sanity asset cleanup is disabled for this database adapter; use PostgreSQL or set deleteSanityAssets: false.'
+        )
+      }
+    }
+    await input.verifyNative?.()
+    await input.prior?.(payload)
+  }
+}
+
+function assertTransactionAdapter(payload: Payload): void {
+  const db = payload.db as typeof payload.db & { name?: string }
+  if (
+    db.name !== 'postgres' ||
+    typeof db.beginTransaction !== 'function' ||
+    typeof db.commitTransaction !== 'function' ||
+    typeof db.rollbackTransaction !== 'function'
+  ) {
+    throw new Error(
+      'payload-storage-sanity: external uploads and server processing require the verified PostgreSQL transaction adapter.'
+    )
+  }
+}
+
+function assertSanityAdapters(payload: Payload, slugs: string[]): void {
+  for (const slug of slugs) {
+    const collection = payload.config.collections.find((entry) => entry.slug === slug)
+    if (
+      !collection ||
+      typeof collection.upload !== 'object' ||
+      collection.upload === null ||
+      collection.upload.adapter !== 'sanity'
+    ) {
+      throw new Error(
+        `payload-storage-sanity: another storage plugin replaced the adapter for collection "${slug}"; check plugin order`
+      )
+    }
   }
 }

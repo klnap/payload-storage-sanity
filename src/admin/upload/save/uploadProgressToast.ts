@@ -1,12 +1,12 @@
 import { toast } from '@payloadcms/ui'
 
-export type ProgressPhase = 'processing' | 'upload'
+export type ProgressPhase = 'processing' | 'upload' | 'submitting'
 export type UploadProgress = {
   /** Shows the submitting state; borrows Payload's toast or creates one when Payload has none. */
   begin(): void
   /** Without a fraction the phase is shown without a percentage. */
   progress(fraction?: number, phase?: ProgressPhase): void
-  /** Ends this operation's feedback. A borrowed Payload toast moves to the upload phase and is left for Payload to resolve. */
+  /** Ends this operation's feedback. A borrowed toast is left for Payload to resolve. */
   release(): void
 }
 
@@ -70,10 +70,8 @@ export function createUploadProgressToast(labels: {
       holds = Math.max(0, holds - 1)
       if (holds > 0 || !target) return
       if (target.owned) toast.dismiss(target.id)
-      // Preparation is over; what Payload does next is the upload to Sanity.
-      else if (pending(target.id)) {
-        const text = labels.text('upload')
-        if (text !== last) toast.loading(text, { ...target.options, id: target.id })
+      else if (pending(target.id) && last !== labels.submitting) {
+        toast.loading(labels.submitting, { ...target.options, id: target.id })
       }
       target = undefined
       last = ''

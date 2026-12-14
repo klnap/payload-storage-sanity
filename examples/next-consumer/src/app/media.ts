@@ -6,6 +6,8 @@ import type {
 } from '@klnap/payload-storage-sanity/consumers/next'
 
 type PlaygroundDocument = {
+  imageForRenderer?: unknown
+  videoForRenderer?: unknown
   image?: unknown
   video?: unknown
 } | null
@@ -89,8 +91,8 @@ function readAsset(value: unknown): Asset | null {
 }
 
 export function readPlaygroundMedia(document: PlaygroundDocument) {
-  const image = readAsset(document?.image)
-  const video = readAsset(document?.video)
+  const image = readAsset(document?.imageForRenderer ?? document?.image)
+  const video = readAsset(document?.videoForRenderer ?? document?.video)
 
   return {
     image: image?.mimeType?.startsWith('image/') ? image : null,

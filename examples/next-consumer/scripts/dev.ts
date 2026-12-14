@@ -33,7 +33,7 @@ const sandboxEnv = Object.fromEntries(
 const payloadOrigin =
   process.env.PAYLOAD_SERVER_URL ?? sandboxEnv.PAYLOAD_SERVER_URL ?? 'http://127.0.0.1:4700'
 const previewUrl = new URL('/api/globals/frontend-playground?depth=1&locale=en', payloadOrigin)
-const deadline = Date.now() + 120_000
+let nextNoticeAt = Date.now() + 15_000
 
 process.stdout.write('Waiting for Payload to serve the Frontend Playground…\n')
 while (true) {
@@ -45,10 +45,11 @@ while (true) {
   if (response?.status === 401 || response?.status === 403) {
     throw new Error(`Payload denied access to Frontend Playground (HTTP ${response.status}).`)
   }
-  if (Date.now() >= deadline) {
-    throw new Error(
-      `Payload did not serve Frontend Playground at ${previewUrl} (${response?.status ?? 'no response'}). Check the Payload dev task for startup errors or schema prompts.`
+  if (Date.now() >= nextNoticeAt) {
+    process.stdout.write(
+      `Payload is not ready yet (${response?.status ?? 'no response'}); checking again…\n`
     )
+    nextNoticeAt = Date.now() + 15_000
   }
   await delay(1_000)
 }
@@ -56,7 +57,13 @@ while (true) {
 const child = spawn('bun', ['run', 'next', 'dev', '--hostname', '127.0.0.1', '--port', port], {
   cwd: appDir,
   stdio: 'inherit',
-  env: { ...process.env, PAYLOAD_SERVER_URL: payloadOrigin },
+  env: {
+    ...process.env,
+    NEXT_DIST_DIR: process.env.NEXT_DIST_DIR ?? '.next',
+    PAYLOAD_SANITY_PROCESSING:
+      process.env.PAYLOAD_SANITY_PROCESSING ?? sandboxEnv.PAYLOAD_SANITY_PROCESSING ?? 'browser',
+    PAYLOAD_SERVER_URL: payloadOrigin,
+  },
 })
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

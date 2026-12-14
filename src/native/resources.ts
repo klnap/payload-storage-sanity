@@ -73,7 +73,10 @@ export async function nativeRun<T>(
       if (
         !optional ||
         input.size > input.maxOutputBytes ||
-        (error instanceof MediaError && error.key === K.videoSourceMalformed)
+        (error instanceof MediaError &&
+          (error.key === K.videoSourceMalformed ||
+            error.key === K.imageSourceMalformed ||
+            error.key === K.imageCropMimeMismatch))
       )
         throw error
     }

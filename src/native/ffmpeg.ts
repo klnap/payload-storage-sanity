@@ -1,32 +1,21 @@
 import { spawn } from 'node:child_process'
-import { constants } from 'node:fs'
-import { access, open } from 'node:fs/promises'
-import { dirname, isAbsolute, join } from 'node:path'
+import { open } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { MediaError } from '@/core/processing/error'
+import { FFMPEG_DIR_ENV, type NativeTool, resolveNativeExecutables } from './executables'
 
-type Tool = 'ffmpeg' | 'ffprobe'
 export type InputFormat = 'mov' | 'matroska' | 'mjpeg'
 
-function binary(tool: Tool) {
-  const name = process.platform === 'win32' ? `${tool}.exe` : tool
-  const directory = process.env.PAYLOAD_SANITY_FFMPEG_DIR
-  if (directory && isAbsolute(directory)) return join(directory, name)
-  if (directory === undefined && process.platform !== 'win32') return join('/usr/bin', name)
-  throw new Error(
-    'Set PAYLOAD_SANITY_FFMPEG_DIR to an absolute directory containing FFmpeg and ffprobe.'
-  )
-}
-
 export async function execute(
-  tool: Tool,
+  tool: NativeTool,
   args: string[],
   signal: AbortSignal,
   input?: string,
   onProgress?: (microseconds: number) => void
 ) {
   signal.throwIfAborted()
-  const executable = binary(tool)
+  const executable = (await resolveNativeExecutables())[tool]
   const handle = input ? await open(input, 'r') : undefined
   try {
     signal.throwIfAborted()
@@ -86,31 +75,52 @@ export async function execute(
   }
 }
 
+const REQUIREMENTS =
+  'the fd protocol, libx264, AAC, MJPEG and the scale filter option reset_sar (FFmpeg 8.0 or newer is recommended)'
+
+/**
+ * Startup check for server video processing. It finds the executables with the canonical resolver
+ * and then checks what this plugin uses, not a version number, so an incompatible build fails here
+ * and not on the first video operation.
+ */
 export async function verifyFFmpeg() {
-  try {
-    await Promise.all(
-      (['ffmpeg', 'ffprobe'] as const).map((tool) => access(binary(tool), constants.X_OK))
-    )
-    const signal = AbortSignal.timeout(5_000)
-    const [ffmpeg, ffprobe, encoders, protocols, scale] = await Promise.all([
-      execute('ffmpeg', ['-version'], signal),
-      execute('ffprobe', ['-version'], signal),
-      execute('ffmpeg', ['-hide_banner', '-encoders'], signal),
-      execute('ffprobe', ['-hide_banner', '-protocols'], signal),
-      execute('ffmpeg', ['-hide_banner', '-h', 'filter=scale'], signal),
-    ])
-    if (
-      ffmpeg.match(/^ffmpeg version (\S+)/)?.[1] !== ffprobe.match(/^ffprobe version (\S+)/)?.[1] ||
-      !/^\s+fd\s*$/m.test(protocols) ||
-      // The video plan scales with reset_sar. An older build would fail on the first operation.
-      !/\breset_sar\b/.test(scale) ||
-      !['libx264', 'aac', 'mjpeg'].every((name) => new RegExp(`\\s${name}\\s`).test(encoders))
-    )
-      throw new Error('Incompatible FFmpeg and ffprobe builds.')
-  } catch (cause) {
+  const fail = (reason: string, cause?: unknown): never => {
     throw new Error(
-      'payload-storage-sanity: server video requires matching FFmpeg and ffprobe with the fd protocol, libx264, AAC, MJPEG and the scale filter option reset_sar. Install them in /usr/bin or set PAYLOAD_SANITY_FFMPEG_DIR.',
+      `payload-storage-sanity: server video processing (processing.video: "server") requires matching FFmpeg and ffprobe: ${reason}`,
       { cause }
+    )
+  }
+  const executables = await resolveNativeExecutables().catch((cause: Error) =>
+    fail(
+      process.env[FFMPEG_DIR_ENV]?.trim()
+        ? `${cause.message} Correct ${FFMPEG_DIR_ENV}, or remove it to use the system installation.`
+        : `${cause.message} Install FFmpeg and ffprobe in /usr/bin or another trusted PATH directory, or set ${FFMPEG_DIR_ENV} to a directory that contains both. They must provide ${REQUIREMENTS}.`,
+      cause
+    )
+  )
+  const signal = AbortSignal.timeout(5_000)
+  const [ffmpeg, ffprobe, encoders, protocols, scale] = await Promise.all([
+    execute('ffmpeg', ['-version'], signal),
+    execute('ffprobe', ['-version'], signal),
+    execute('ffmpeg', ['-hide_banner', '-encoders'], signal),
+    execute('ffprobe', ['-hide_banner', '-protocols'], signal),
+    execute('ffmpeg', ['-hide_banner', '-h', 'filter=scale'], signal),
+  ]).catch((cause) =>
+    fail(`${executables.directory} could not be run to check its capabilities.`, cause)
+  )
+  const unmet = [
+    ffmpeg.match(/^ffmpeg version (\S+)/)?.[1] !== ffprobe.match(/^ffprobe version (\S+)/)?.[1] &&
+      'ffmpeg and ffprobe are different builds',
+    !/^\s+fd\s*$/m.test(protocols) && 'the fd protocol',
+    // The video plan scales with reset_sar. An older build would fail on the first operation.
+    !/\breset_sar\b/.test(scale) && 'the scale filter option reset_sar',
+    ...['libx264', 'aac', 'mjpeg'].map(
+      (name) => !new RegExp(`\\s${name}\\s`).test(encoders) && `the ${name} encoder`
+    ),
+  ].filter(Boolean)
+  if (unmet.length) {
+    fail(
+      `the build in ${executables.directory} lacks ${unmet.join(', ')}. Use a build with ${REQUIREMENTS}, or set ${FFMPEG_DIR_ENV} to one.`
     )
   }
 }

@@ -5,6 +5,7 @@ import { BasePayload, buildConfig } from 'payload'
 import { Client } from 'pg'
 import sharp from 'sharp'
 import { sanityStorage } from '../../src/payload/plugin'
+import { dropDatabase } from '../helpers/dropDatabase'
 import { createSanityFixture, png, uploadFile } from '../helpers/sanityFixture'
 
 /** 4x2 PNG, so a crop changes the stored dimensions. */
@@ -31,7 +32,7 @@ describe.skipIf(!baseUrl)('frontend populate with PostgreSQL and Local API', () 
     const admin = new Client({ connectionString: adminUrl.toString() })
     await admin.connect()
     for (const database of createdDatabases) {
-      await admin.query(`drop database if exists "${database}" with (force)`)
+      await dropDatabase(admin, database)
     }
     await admin.end()
   })

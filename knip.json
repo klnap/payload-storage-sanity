@@ -9,8 +9,7 @@
     "webpack-cli",
     "css-loader",
     "@payloadcms/translations",
-    "@swc/core",
-    "npm"
+    "@swc/core"
   ],
   "ignoreUnresolved": [
     "scripts/verify-css-side-effects.mjs",

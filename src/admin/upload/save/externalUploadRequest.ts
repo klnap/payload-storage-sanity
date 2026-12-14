@@ -27,7 +27,6 @@ export function createExternalUploadSender(
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) progress?.progress(event.loaded / event.total)
       }
-      xhr.onloadend = () => progress?.release()
       xhr.onerror = () => reject(uploadError(K.uploadNetworkUnavailable))
       xhr.onabort = () => reject(uploadError(K.uploadRequestAborted))
       xhr.ontimeout = () => reject(uploadError(K.uploadRequestTimeout))
@@ -51,6 +50,11 @@ export function createExternalUploadSender(
             statusText: xhr.statusText,
           })
           Object.defineProperty(response, 'url', { value: xhr.responseURL })
+          if (!response.ok) {
+            reject(uploadError(K.externalUploadFailed))
+            return
+          }
+          progress?.progress(undefined, 'submitting')
           resolve(response)
         } catch (error) {
           reject(error)

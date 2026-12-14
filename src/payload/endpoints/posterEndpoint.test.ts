@@ -172,6 +172,7 @@ async function makeExternalRequest({
     user: { id: 'user-1', collection: 'users' },
   }
   const client = {
+    config: () => ({ token: 'test-token' }),
     fetch: mock(async () => posterAsset),
     getDocument: mock(async () => posterAsset),
   } as unknown as SanityClient

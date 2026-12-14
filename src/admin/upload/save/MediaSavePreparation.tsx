@@ -1,7 +1,7 @@
 'use client'
 
 import { useForm, useWatchForm } from '@payloadcms/ui'
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { POSTER_DRAFT_FIELD, VIDEO_UPLOAD_MEASUREMENT_FIELD } from '@/core/contracts'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { isMediaCancellation, mediaErrorText } from '@/core/processing/error'
@@ -15,18 +15,63 @@ type Form = ReturnType<typeof useForm>
 export function MediaSavePreparation({ prepare }: { prepare: PrepareMedia }) {
   const mt = useMediaTranslation()
   const form = useForm()
-  // Payload refreshes createFormData when its form renders. Follow those renders so
-  // Save, Publish and Save Draft all keep using the native submission and transports.
+  // Follow changes to the form context, including a reset or locale change.
   useWatchForm()
+  const committed = useRef({ prepare, mt })
   useLayoutEffect(() => {
-    const createFormData = form.createFormData
-    const withMediaPreparation = withPreparedMedia(createFormData, form.getData, prepare, mt)
-    form.createFormData = withMediaPreparation
-    return () => {
-      if (form.createFormData === withMediaPreparation) form.createFormData = createFormData
-    }
-  })
+    committed.current = { prepare, mt }
+  }, [prepare, mt])
+  useLayoutEffect(
+    () =>
+      bindMediaPreparation(
+        form,
+        (...args) => committed.current.prepare(...args),
+        (...args) => committed.current.mt(...args)
+      ),
+    [form]
+  )
   return null
+}
+
+export function bindMediaPreparation(
+  form: Pick<Form, 'createFormData' | 'getData'>,
+  prepare: PrepareMedia,
+  mt: ReturnType<typeof useMediaTranslation>
+): () => void {
+  let serialize = form.createFormData
+  let active = true
+  const preparedSerializer = withPreparedMedia(
+    (...args) => {
+      if (!active) throw new DOMException(mt(K.uploadProcessingCancelled), 'AbortError')
+      return serialize(...args)
+    },
+    () => form.getData(),
+    prepare,
+    mt
+  )
+  const get = () => preparedSerializer
+
+  // Payload assigns its serializer during render. Save can read it before child
+  // layout effects run, so keep preparation installed while the delegate changes.
+  Object.defineProperty(form, 'createFormData', {
+    configurable: true,
+    enumerable: true,
+    get,
+    set(next: Form['createFormData']) {
+      if (next !== preparedSerializer) serialize = next
+    },
+  })
+  return () => {
+    active = false
+    if (Object.getOwnPropertyDescriptor(form, 'createFormData')?.get === get) {
+      Object.defineProperty(form, 'createFormData', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: serialize,
+      })
+    }
+  }
 }
 
 // Decorate Payload's one serialization path before it picks internal or client upload.

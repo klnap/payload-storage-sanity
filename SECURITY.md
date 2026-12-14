@@ -49,14 +49,54 @@ Never bypass unresolved remote deletion safeguards without authoritative positiv
 
 ## Dependency security
 
-The recorded 0.5.0 release dependency snapshot included a high-severity advisory affecting a transitive `zod@4.1.11` dependency in the optional video-enabled installation graph.
+Applications must audit their own resolved dependency graph, including optional peers and native executables. A passing package verification or a release-specific security exception does not establish that an application is free of vulnerabilities.
 
-The recorded dependency path passed through next-video, `@vercel/blob`, `@vercel/oidc`, and `@vercel/cli-config`.
+### 0.6.0 release dependency review
 
-The reviewed native Player and BackgroundPlayer browser bundles did not include that vulnerable dependency path. The affected dependency nevertheless remained installed.
+The December 7, 2026 pre-release dependency snapshot (package version 0.5.0, intended release 0.6.0) reported 29 unique advisories in five packages: 22 high, six moderate, and one low. The production audit profile reported five advisories, two high. Updating the Worker tooling to Wrangler 4.171.0 resolved the recorded `ws` advisory ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)); the remaining findings were not resolved by compatible upstream updates available to the reviewed snapshot.
 
-This historical finding does not establish the security of unrelated next-video CLI or Blob API usage, nor the current status of later dependency resolutions.
+| Package     | Findings in review | Dependency context                                                    |
+| ----------- | -----------------: | --------------------------------------------------------------------- |
+| `tar`       |                 21 | Bundled in the pinned npm release tooling; archive processing in CI   |
+| `glob`      |                  2 | Bundled in the pinned npm release tooling                             |
+| `minimatch` |                  3 | npm tooling and optional next-video provider dependencies             |
+| `dompurify` |                  2 | Payload UI dependency chain through Monaco Editor                     |
+| `zod`       |                  1 | Optional next-video dependency chain through Vercel CLI configuration |
 
-Review the resolved application dependency graph and the relevant [upstream advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
+The production-profile findings were:
 
-Do not interpret the absence of a dependency from a reviewed browser bundle as proof that the complete installation is unaffected.
+| Advisory                                                                 | Locked version     | Severity in the recorded audit | Patched version |
+| ------------------------------------------------------------------------ | ------------------ | ------------------------------ | --------------- |
+| [GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j) | `dompurify@3.4.17` | High                           | 3.5.0           |
+| [GHSA-qm7q-q8h9-jg8q](https://github.com/advisories/GHSA-qm7q-q8h9-jg8q) | `dompurify@3.4.17` | Moderate                       | 3.4.18          |
+| [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) | `zod@4.1.11`       | High                           | 4.6.6           |
+| [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | `minimatch@10.2.6` | Moderate                       | 11.0.1          |
+| [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) | `minimatch@10.2.6` | Moderate                       | 11.0.8          |
+
+The reviewed package does not directly import these five affected libraries. The reviewed native Player and BackgroundPlayer browser bundles did not include the affected next-video provider dependencies. The reviewed Monaco configuration did not enable DOMPurify's affected `SAFE_FOR_TEMPLATES` mode. These are limited observations of the reviewed paths, not a claim that the vulnerable functionality is unreachable in a consumer application. npm's bundled archive dependencies are used in release tooling and present a supply-chain risk even though they are not shipped as plugin runtime dependencies.
+
+Use compatible patched upstream versions when they become available. Audit and constrain untrusted inputs in application code, and do not assume that optional provider or CLI paths are safe because they are absent from a reviewed browser bundle. Avoid unsupported major-version dependency overrides solely to suppress audit findings.
+
+### 0.6.0 candidate audit
+
+The December 10, 2026 production audit reports two high and three moderate findings, matching the five advisory IDs above. Consumers resolve these transitive paths through their Payload Admin and optional next-video peers.
+
+| Installed path                                                                                        | Affected ranges                          | Compatible remediation status                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@payloadcms/ui@3.94.1 → @monaco-editor/react@4.7.0 → monaco-editor@0.58.0 → dompurify@3.4.17`        | `<3.4.18` and `<3.5.0`                   | DOMPurify 3.5.0 fixes both. Monaco pins 3.4.17, including in the reviewed preview build. Moving Payload UI to 3.95.0 keeps the same Monaco wrapper and requires a coordinated Payload upgrade. |
+| `next-video@2.8.3 → @vercel/blob@2.9.0 → @vercel/oidc@3.8.10 → @vercel/cli-config@0.3.1 → zod@4.1.11` | `<4.6.6`                                 | CLI config 0.3.8 accepts Zod 4.6.6 and later within v4. OIDC 3.8.10 pins CLI config 0.3.1, and Blob 2.9.0 requires OIDC v3. next-video 2.9.0 retains the same Blob range.                      |
+| `next-video@2.8.3 → minimatch@10.2.6`                                                                 | `>=7.0.0 <11.0.1` and `>=7.4.0 <=11.0.7` | Minimatch 11.0.8 fixes both. next-video 2.8.3 and 2.9.0 use `^10.0.3`. Changing that range crosses the provider's supported major version.                                                     |
+
+The Monaco path is relevant to applications that load its HTML sanitization code. The optional next-video paths serve Vercel CLI configuration and Mux provider filename matching. The affected modules were absent from the audited Payload Admin browser graph. Other consumer entrypoints can load them.
+
+### npm release toolchain
+
+Bun manages the workspace. CI provisions the official npm 12.2.3 archive outside the workspace and verifies its pinned SHA-512 before extracting it. npm remains the tool for pack verification, npm consumer installs, Trusted Publishing, and registry signature and provenance checks. The workflow audits the npm bundle separately from the Bun dependency graph and requires that audit before release packing.
+
+The official npm 12.2.3 archive contains tar 7.5.22, glob 13.0.6, and minimatch 10.2.5. The December 10, 2026 bundled-version audit found 28 distinct advisories across those packages, with 22 high and six moderate. The earlier workspace audit modeled npm's nested dependencies and missed a glob advisory that affects the installed copy. npm 11.21.3 has the same 28 findings. Compatible official npm releases still ship affected versions. The fixes for the complete sets are tar 8.0.2, glob 14.0.6, and minimatch 11.0.8. The relevant [npm issue](https://github.com/npm/cli/issues/10299) and [dependency update PR](https://github.com/npm/cli/pull/10405) were open at qualification time.
+
+Consumer verification and post-publication verification run with read-only repository permissions. Trusted Publishing uses an isolated OIDC job and checks the packed artifact's SHA-512 and source commit before npm processes it. These controls limit the inputs and privileges of the publish job. npm still parses archive data during that job, and consumer tests and registry verification install dependency archives. The toolchain audit remains blocking. The consumer exception proposal covers only its specified application paths.
+
+Publication requires a passing toolchain qualification and separate approval of the release and any applicable consumer exception.
+
+The earlier 0.5.0 dependency review already recorded the optional next-video `zod` path. Consult the release-specific audit evidence and authorization, if applicable, in the source repository. Any approved exception is time-limited, specific to the recorded release inputs and advisory inventory, and does not apply to a different dependency graph or to a consumer's application. Advisory severity and fixed versions can change; consult the upstream records and run a fresh audit before deployment.
