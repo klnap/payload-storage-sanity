@@ -107,7 +107,7 @@ export default async function HomePage() {
               {image ? (
                 <>
                   <SanityImageOrVideo asset={image} fill sizes='(max-width: 760px) 100vw, 1100px' />
-                  <p className='image-background-caption'>Text over a background image</p>
+                  <p className='background-caption'>Text over a background image</p>
                 </>
               ) : (
                 <div className='missing-media'>Select an image in Payload</div>
@@ -121,22 +121,25 @@ export default async function HomePage() {
             </div>
             <div className='hero-frame video-background'>
               {video ? (
-                <SanityImageOrVideo
-                  asset={video}
-                  fill
-                  sizes='(max-width: 760px) 100vw, 1100px'
-                  video={{
-                    'aria-label': 'Background video preview',
-                    autoPlay: true,
-                    className: 'background-player',
-                    loop: true,
-                    mode: 'background',
-                    muted: true,
-                    objectFit: 'cover',
-                    playsInline: true,
-                    preload: 'metadata',
-                  }}
-                />
+                <>
+                  <SanityImageOrVideo
+                    asset={video}
+                    fill
+                    sizes='(max-width: 760px) 100vw, 1100px'
+                    video={{
+                      'aria-label': 'Background video preview',
+                      autoPlay: true,
+                      className: 'background-player',
+                      loop: true,
+                      mode: 'background',
+                      muted: true,
+                      objectFit: 'cover',
+                      playsInline: true,
+                      preload: 'metadata',
+                    }}
+                  />
+                  <p className='background-caption'>Text over a background video</p>
+                </>
               ) : (
                 <div className='missing-media'>Select a video in Payload</div>
               )}

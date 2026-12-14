@@ -84,7 +84,7 @@ h2 {
   object-fit: cover;
 }
 
-.image-background-caption {
+.background-caption {
   position: absolute;
   inset: 0;
   display: grid;
