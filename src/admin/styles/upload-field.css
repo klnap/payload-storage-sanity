@@ -238,8 +238,8 @@
     color: var(--theme-elevation-900);
 
     .btn__icon {
-      inline-size: 22px;
-      block-size: 22px;
+      inline-size: 18px;
+      block-size: 18px;
       padding: 0;
       border: 0;
       border-radius: var(--style-radius-s);
