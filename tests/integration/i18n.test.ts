@@ -57,7 +57,9 @@ describe('payload-storage-sanity i18n', () => {
     expect(merged.en[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE].nativeProcessingBusy).toBe(
       'Host busy message'
     )
-    expect(merged.en[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE].usageType).toBe('Type')
+    expect(merged.en[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE].usageCollectionGlobal).toBe(
+      'Collection / Global'
+    )
   })
 
   test('mergeSanityStorageTranslations copies English namespace into supported admin locales', () => {

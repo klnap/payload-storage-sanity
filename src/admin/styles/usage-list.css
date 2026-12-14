@@ -42,3 +42,14 @@
 .pss-usage-table-scroll {
   overflow-x: auto;
 }
+
+.pss-usage-table-scroll td {
+  overflow-wrap: anywhere;
+}
+
+.pss-usage-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--base) * 0.5);
+}

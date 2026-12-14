@@ -16,14 +16,6 @@ export type UsageLabelContext = {
 
 export type VersionRecord = { id: number | string; parent: number | string; version: unknown }
 
-function collectionLabel(config: SanitizedConfig, slug: string): string {
-  const collection = config.collections.find((entry) => entry.slug === slug)
-  if (!collection) return slug
-  const labels = collection.labels
-  if (labels?.singular != null && labels.singular !== '') return String(labels.singular)
-  return slug
-}
-
 export function documentTitle(
   doc: TypeWithID,
   useAsTitle: string,
@@ -96,11 +88,6 @@ function adminUseAsTitle(config: SanitizedConfig, slug: string): string {
   return config.collections?.find((entry) => entry.slug === slug)?.admin?.useAsTitle ?? 'id'
 }
 
-function globalTitle(ctx: UsageLabelContext, slug: string): string {
-  const label = ctx.config.globals?.find((entry) => entry.slug === slug)?.label
-  return resolveAdminLabel(label, ctx.locale, ctx.fallbackLocale) || slug
-}
-
 /** Entry for a collection document, or for a version when `versionId` is set (`titled` is then the version snapshot). */
 export function collectionUsageEntry(
   ctx: UsageLabelContext,
@@ -126,7 +113,7 @@ export function collectionUsageEntry(
     ),
     name: target.label,
     collectionSlug: slug,
-    collectionLabel: collectionLabel(ctx.config, slug),
+    collectionLabel: target.label,
     fieldPath: target.fieldPath,
     fieldLabel: target.fieldLabel,
     referenceLayer: source.referenceLayer,
@@ -140,7 +127,7 @@ export function globalUsageEntry(
   referenceLayer: MediaUsageReferenceLayer,
   versionId?: number | string
 ): MediaUsageEntry {
-  const title = globalTitle(ctx, target.collectionSlug)
+  const title = target.label
   return makeUsageEntry({
     config: ctx.config,
     target,

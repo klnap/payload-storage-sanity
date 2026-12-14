@@ -1,5 +1,6 @@
 import type { Field, SanitizedConfig } from 'payload'
 import { traverseFields } from 'payload'
+import { resolveAdminLabel } from '../report/resolveAdminLabel'
 
 export type MediaUploadTarget = {
   type: 'collection' | 'global'
@@ -11,14 +12,12 @@ export type MediaUploadTarget = {
   polymorphic: boolean
 }
 
-function fieldLabel(field: Field): string {
-  if ('label' in field && field.label != null && field.label !== '') {
-    return String(field.label)
+function fieldLabel(field: Field, language?: string): string {
+  if ('label' in field && field.label) {
+    const label = resolveAdminLabel(field.label, language)
+    if (label) return label
   }
-  if ('name' in field && field.name != null && field.name !== '') {
-    return field.name
-  }
-  return 'field'
+  return ('name' in field && field.name) || 'field'
 }
 
 function relationIncludesMedia(
@@ -42,7 +41,8 @@ function pathForField(parentPath: string, field: Field): string | null {
 /** Upload / relationship fields that can point at a media collection (both collections and globals). */
 export function collectMediaUploadTargets(
   config: SanitizedConfig,
-  mediaCollectionSlug: string
+  mediaCollectionSlug: string,
+  language?: string
 ): MediaUploadTarget[] {
   const targets: MediaUploadTarget[] = []
   const seen = new Set<string>()
@@ -50,11 +50,6 @@ export function collectMediaUploadTargets(
   // 1. Scan collections
   for (const collection of config.collections ?? []) {
     if (collection.slug === mediaCollectionSlug) continue
-
-    const collLabel =
-      collection.labels?.singular != null && collection.labels.singular !== ''
-        ? String(collection.labels.singular)
-        : collection.slug
 
     traverseFields({
       config,
@@ -76,9 +71,9 @@ export function collectMediaUploadTargets(
         targets.push({
           type: 'collection',
           collectionSlug: collection.slug,
-          label: collLabel,
+          label: resolveAdminLabel(collection.labels?.singular, language) || collection.slug,
           fieldPath,
-          fieldLabel: fieldLabel(field),
+          fieldLabel: fieldLabel(field, language),
           hasMany: Boolean(field.hasMany),
           polymorphic: Array.isArray(relationTo),
         })
@@ -88,9 +83,6 @@ export function collectMediaUploadTargets(
 
   // 2. Scan globals
   for (const global of config.globals ?? []) {
-    const globLabel =
-      global.label != null && global.label !== '' ? String(global.label) : global.slug
-
     traverseFields({
       config,
       fields: global.fields,
@@ -111,9 +103,9 @@ export function collectMediaUploadTargets(
         targets.push({
           type: 'global',
           collectionSlug: global.slug,
-          label: globLabel,
+          label: resolveAdminLabel(global.label, language) || global.slug,
           fieldPath,
-          fieldLabel: fieldLabel(field),
+          fieldLabel: fieldLabel(field, language),
           hasMany: Boolean(field.hasMany),
           polymorphic: Array.isArray(relationTo),
         })
@@ -131,7 +123,8 @@ export function collectMediaUploadTargets(
  */
 export function collectRichTextHosts(
   config: SanitizedConfig,
-  mediaCollectionSlug: string
+  mediaCollectionSlug: string,
+  language?: string
 ): MediaUploadTarget[] {
   const hosts: MediaUploadTarget[] = []
 
@@ -144,7 +137,7 @@ export function collectRichTextHosts(
       callback: ({ field, parentPath }) => {
         if (found != null || field.type !== 'richText') return
         const fieldPath = pathForField(parentPath, field)
-        if (fieldPath) found = { path: fieldPath, label: fieldLabel(field) }
+        if (fieldPath) found = { path: fieldPath, label: fieldLabel(field, language) }
       },
     })
     return found
@@ -154,14 +147,10 @@ export function collectRichTextHosts(
     if (collection.slug === mediaCollectionSlug) continue
     const rich = findFirstRichText(collection.fields)
     if (!rich) continue
-    const collLabel =
-      collection.labels?.singular != null && collection.labels.singular !== ''
-        ? String(collection.labels.singular)
-        : collection.slug
     hosts.push({
       type: 'collection',
       collectionSlug: collection.slug,
-      label: collLabel,
+      label: resolveAdminLabel(collection.labels?.singular, language) || collection.slug,
       fieldPath: rich.path,
       fieldLabel: rich.label,
       hasMany: false,
@@ -175,7 +164,7 @@ export function collectRichTextHosts(
     hosts.push({
       type: 'global',
       collectionSlug: global.slug,
-      label: global.label != null && global.label !== '' ? String(global.label) : global.slug,
+      label: resolveAdminLabel(global.label, language) || global.slug,
       fieldPath: rich.path,
       fieldLabel: rich.label,
       hasMany: false,

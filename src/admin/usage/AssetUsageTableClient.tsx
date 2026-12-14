@@ -10,13 +10,10 @@ import {
   sanityStorageTranslate,
 } from '@/core/i18n'
 import type { MediaUsageEntry } from '@/payload/usage'
+import { referenceRows, type SortColumn, type SortOrder } from './referenceRows'
 
 const sortButtonClass = (direction: SortOrder, active: boolean) =>
   `pss-usage-sort-column__button pss-usage-sort-column__${direction}${active ? ' pss-usage-sort-column__button--active' : ''}`
-
-type SortColumn = 'type' | 'model' | 'status' | 'document' | 'id' | 'field'
-
-type SortOrder = 'asc' | 'desc'
 
 export function MediaUsageTableClient({
   usages,
@@ -28,7 +25,7 @@ export function MediaUsageTableClient({
   const { t } = useTranslation()
   const st = t as SanityStorageTranslateFn
   const [search, setSearch] = useState('')
-  const [sortCol, setSortCol] = useState<SortColumn>('type')
+  const [sortCol, setSortCol] = useState<SortColumn>('collectionGlobal')
   const [sortDir, setSortDir] = useState<SortOrder>('asc')
 
   const layerLabel = useCallback(
@@ -41,57 +38,10 @@ export function MediaUsageTableClient({
     [st]
   )
 
-  const filtered = useMemo(() => {
-    let result = [...usages]
-
-    if (search.trim()) {
-      const q = search.trim().toLowerCase()
-      result = result.filter(
-        (u) =>
-          u.type.toLowerCase().includes(q) ||
-          u.collectionLabel.toLowerCase().includes(q) ||
-          u.title.toLowerCase().includes(q) ||
-          String(u.id).toLowerCase().includes(q) ||
-          u.fieldLabel.toLowerCase().includes(q) ||
-          layerLabel(u.referenceLayer).toLowerCase().includes(q)
-      )
-    }
-
-    const dir = sortDir === 'asc' ? 1 : -1
-    result.sort((a, b) => {
-      let av: string
-      let bv: string
-      switch (sortCol) {
-        case 'type':
-          av = a.type
-          bv = b.type
-          break
-        case 'model':
-          av = a.collectionLabel
-          bv = b.collectionLabel
-          break
-        case 'status':
-          av = layerLabel(a.referenceLayer)
-          bv = layerLabel(b.referenceLayer)
-          break
-        case 'document':
-          av = a.title
-          bv = b.title
-          break
-        case 'id':
-          av = String(a.id)
-          bv = String(b.id)
-          break
-        case 'field':
-          av = a.fieldLabel
-          bv = b.fieldLabel
-          break
-      }
-      return av.localeCompare(bv) * dir
-    })
-
-    return result
-  }, [layerLabel, search, sortCol, sortDir, usages])
+  const filtered = useMemo(
+    () => referenceRows(usages, search, sortCol, sortDir, layerLabel),
+    [layerLabel, search, sortCol, sortDir, usages]
+  )
 
   const toggleSort = useCallback((col: SortColumn, dir: SortOrder) => {
     setSortCol(col)
@@ -134,63 +84,27 @@ export function MediaUsageTableClient({
 
     return [
       {
-        accessor: 'type',
+        accessor: 'collectionGlobal',
         active: true,
-        field: { name: 'type', type: 'text' } as Column['field'],
+        field: { name: 'collectionGlobal', type: 'text' } as Column['field'],
         Heading: renderHeading(
-          'type',
-          SANITY_STORAGE_I18N_KEYS.usageType,
-          SANITY_STORAGE_I18N_KEYS.usageSortByTypeAscending,
-          SANITY_STORAGE_I18N_KEYS.usageSortByTypeDescending
+          'collectionGlobal',
+          SANITY_STORAGE_I18N_KEYS.usageCollectionGlobal,
+          SANITY_STORAGE_I18N_KEYS.usageSortByCollectionGlobalAscending,
+          SANITY_STORAGE_I18N_KEYS.usageSortByCollectionGlobalDescending
         ),
         renderedCells: filtered.map((usage) => (
-          <Pill
-            key={`type-${usage.collectionSlug}-${usage.id}-${usage.fieldPath}-${usage.referenceLayer}`}
-            pillStyle={usage.type === 'global' ? 'warning' : 'light'}
-            size='small'
+          <div
+            className='pss-usage-source'
+            key={`source-${usage.collectionSlug}-${usage.id}-${usage.fieldPath}-${usage.referenceLayer}`}
           >
-            {usage.type === 'global'
-              ? sanityStorageTranslate(st, SANITY_STORAGE_I18N_KEYS.usageGlobal)
-              : sanityStorageTranslate(st, SANITY_STORAGE_I18N_KEYS.usageCollection)}
-          </Pill>
-        )),
-      },
-      {
-        accessor: 'model',
-        active: true,
-        field: { name: 'model', type: 'text' } as Column['field'],
-        Heading: renderHeading(
-          'model',
-          SANITY_STORAGE_I18N_KEYS.usageModel,
-          SANITY_STORAGE_I18N_KEYS.usageSortByModelAscending,
-          SANITY_STORAGE_I18N_KEYS.usageSortByModelDescending
-        ),
-        renderedCells: filtered.map((usage) => (
-          <span
-            key={`model-${usage.collectionSlug}-${usage.id}-${usage.fieldPath}-${usage.referenceLayer}`}
-          >
-            {usage.collectionLabel}
-          </span>
-        )),
-      },
-      {
-        accessor: 'status',
-        active: true,
-        field: { name: 'status', type: 'text' } as Column['field'],
-        Heading: renderHeading(
-          'status',
-          SANITY_STORAGE_I18N_KEYS.usageStatus,
-          SANITY_STORAGE_I18N_KEYS.usageSortByStatusAscending,
-          SANITY_STORAGE_I18N_KEYS.usageSortByStatusDescending
-        ),
-        renderedCells: filtered.map((usage) => (
-          <Pill
-            key={`snap-${usage.collectionSlug}-${usage.id}-${usage.fieldPath}-${usage.referenceLayer}`}
-            pillStyle={usage.referenceLayer === 'published' ? 'success' : 'light'}
-            size='small'
-          >
-            {layerLabel(usage.referenceLayer)}
-          </Pill>
+            <Pill pillStyle={usage.type === 'global' ? 'warning' : 'light'} size='small'>
+              {usage.type === 'global'
+                ? sanityStorageTranslate(st, SANITY_STORAGE_I18N_KEYS.usageGlobal)
+                : sanityStorageTranslate(st, SANITY_STORAGE_I18N_KEYS.usageCollection)}
+            </Pill>
+            <span>{usage.collectionLabel}</span>
+          </div>
         )),
       },
       {
@@ -215,24 +129,6 @@ export function MediaUsageTableClient({
         )),
       },
       {
-        accessor: 'id',
-        active: true,
-        field: { name: 'id', type: 'text' } as Column['field'],
-        Heading: renderHeading(
-          'id',
-          SANITY_STORAGE_I18N_KEYS.usageId,
-          SANITY_STORAGE_I18N_KEYS.usageSortByIdAscending,
-          SANITY_STORAGE_I18N_KEYS.usageSortByIdDescending
-        ),
-        renderedCells: filtered.map((usage) => (
-          <span
-            key={`id-${usage.collectionSlug}-${usage.id}-${usage.fieldPath}-${usage.referenceLayer}`}
-          >
-            {String(usage.id)}
-          </span>
-        )),
-      },
-      {
         accessor: 'field',
         active: true,
         field: { name: 'field', type: 'text' } as Column['field'],
@@ -248,6 +144,26 @@ export function MediaUsageTableClient({
           >
             {usage.fieldLabel}
           </span>
+        )),
+      },
+      {
+        accessor: 'status',
+        active: true,
+        field: { name: 'status', type: 'text' } as Column['field'],
+        Heading: renderHeading(
+          'status',
+          SANITY_STORAGE_I18N_KEYS.usageStatus,
+          SANITY_STORAGE_I18N_KEYS.usageSortByStatusAscending,
+          SANITY_STORAGE_I18N_KEYS.usageSortByStatusDescending
+        ),
+        renderedCells: filtered.map((usage) => (
+          <Pill
+            key={`snap-${usage.collectionSlug}-${usage.id}-${usage.fieldPath}-${usage.referenceLayer}`}
+            pillStyle={usage.referenceLayer === 'published' ? 'success' : 'light'}
+            size='small'
+          >
+            {layerLabel(usage.referenceLayer)}
+          </Pill>
         )),
       },
     ]

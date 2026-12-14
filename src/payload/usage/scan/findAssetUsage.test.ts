@@ -82,6 +82,75 @@ describe('findMediaUsage', () => {
     routes: { admin: '/admin' },
   } as unknown as SanitizedConfig
 
+  test('uses localized labels while keeping nested reference paths and Admin links', async () => {
+    const localized = {
+      ...config,
+      collections: [
+        {
+          slug: 'posts',
+          labels: { singular: { en: 'Post', pl: 'Wpis' } },
+          admin: { useAsTitle: 'title' },
+          fields: [
+            {
+              name: 'hero',
+              type: 'group',
+              fields: [
+                {
+                  name: 'cover',
+                  type: 'upload',
+                  relationTo: 'media',
+                  label: { en: 'Cover', pl: 'Okładka' },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      globals: [
+        {
+          slug: 'header',
+          label: { en: 'Header', pl: 'Nagłówek' },
+          fields: [
+            {
+              name: 'logo',
+              type: 'upload',
+              relationTo: 'media',
+              label: { en: 'Logo', pl: 'Znak' },
+            },
+          ],
+        },
+      ],
+    } as unknown as SanitizedConfig
+    const usages = await findMediaUsage({
+      config: localized,
+      mediaCollectionSlug: 'media',
+      mediaId: 10,
+      req: { locale: 'pl' },
+      overrideAccess: false,
+      includePublishedAndDraft: false,
+      payload: {
+        find: async () => ({ docs: [{ id: 8, title: 'Alpine' }] }),
+        findGlobal: async () => ({ logo: 10 }),
+      } as unknown as Payload,
+    })
+    expect(usages).toMatchObject([
+      {
+        collectionLabel: 'Wpis',
+        title: 'Alpine',
+        fieldPath: 'hero.cover',
+        fieldLabel: 'Okładka',
+        adminPath: '/admin/collections/posts/8',
+      },
+      {
+        collectionLabel: 'Nagłówek',
+        title: 'Nagłówek',
+        fieldPath: 'logo',
+        fieldLabel: 'Znak',
+        adminPath: '/admin/globals/header',
+      },
+    ])
+  })
+
   test('scans published and draft layers by default', async () => {
     const draftFlags: boolean[] = []
     const payload = {
