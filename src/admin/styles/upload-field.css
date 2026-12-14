@@ -251,6 +251,11 @@
     background: var(--theme-bg);
   }
 
+  > .pss-asset-preview:has(> .pss-upload-field-preview__thumbnail > img) {
+    border: 1px dotted var(--theme-elevation-400);
+    border-radius: var(--style-radius-s);
+  }
+
   &.pss-upload-field-preview__slot--compact > .pss-asset-preview {
     height: clamp(160px, calc(var(--pss-upload-cover-height) * 0.8), 45svh);
   }
