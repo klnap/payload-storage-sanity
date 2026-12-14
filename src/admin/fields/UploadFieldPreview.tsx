@@ -18,6 +18,7 @@ import { isSanityCompatibleHost } from '@/sanity/cdn'
 import { AssetPreview } from '../upload/preview/AssetPreview'
 import { RelationshipImagePreview, RelationshipVideoPreview } from './RelationshipMedia'
 import { absoluteURL, matchPreviewRows, selectedAssets } from './relationshipPreview'
+import { useGalleryDropzone } from './useGalleryDropzone'
 import { useJustifiedTiles } from './useJustifiedTiles'
 import { usePreviewDocuments } from './usePreviewDocuments'
 import { useUploadRows } from './useUploadRows'
@@ -79,6 +80,7 @@ export function UploadFieldPreview({
     return matchPreviewRows(rows, assets, previewCollections)
   }, [selection, docs, config.serverURL, rows, previewCollections])
 
+  useGalleryDropzone(tileList)
   const sizes = useJustifiedTiles({ docs, items, tileList })
 
   const readOnly = props.readOnly || schemaReadOnly || field.admin?.readOnly

@@ -851,7 +851,7 @@ export const heroImage: Field = {
 }
 ```
 
-Single-media fields use native upload cards. Supported multi-media fields use the enhanced justified layout while retaining native edit, remove, and sort controls.
+Single-media fields use native upload cards. Multi-file fields show a justified gallery. Click the space around the thumbnails to choose existing media, drop files onto the gallery to upload them, or drag thumbnails to reorder them. Keyboard users can tab to the native upload and selection buttons.
 
 ### Media references
 
