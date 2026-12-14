@@ -4,7 +4,22 @@
 
 Manage and edit media in Payload CMS with Sanity storage and CDN delivery. Payload owns the media documents, permissions, relationships and editorial workflows. The plugin adds a gallery, image and video editors, automatic processing, asset cleanup and frontend components. Sanity Studio is optional.
 
-**Contents** · [Features](#features) · [Installation](#installation) · [Quick start](#quick-start) · [Media management](#media-management) · [Image editing](#image-editing) · [Video editing](#video-editing) · [Processing](#media-processing) · [Uploads](#upload-transports) · [Configuration](#configuration) · [Frontend](#frontend-integration) · [Lifecycle and sync](#asset-lifecycle-and-synchronization) · [Deployment](#deployment-and-compatibility) · [Upgrading](#upgrading) · [License](#license)
+## Table of Contents
+
+- [Features](#features)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Media management](#media-management)
+- [Image editing](#image-editing)
+- [Video editing](#video-editing)
+- [Media processing](#media-processing)
+- [Upload transports](#upload-transports)
+- [Configuration](#configuration)
+- [Frontend integration](#frontend-integration)
+- [Asset lifecycle and synchronization](#asset-lifecycle-and-synchronization)
+- [Deployment and compatibility](#deployment-and-compatibility)
+- [Upgrading](#upgrading)
+- [License](#license)
 
 ![Payload Media gallery with ten records, including photos, two videos, a PDF, audio and a spreadsheet](./docs/assets/media-gallery.png)
 
