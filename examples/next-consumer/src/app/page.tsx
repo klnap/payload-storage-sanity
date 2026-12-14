@@ -19,6 +19,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // Each asset appears twice. Share the widest slot so both uses request the same CDN variant.
 const preview = {
+  decoding: 'sync',
   loading: 'eager',
   placeholderFallback: false,
   sizes: '(max-width: 700px) calc(100vw - 32px), (max-width: 1088px) calc(100vw - 48px), 1040px',
