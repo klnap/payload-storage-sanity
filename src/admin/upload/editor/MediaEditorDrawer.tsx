@@ -17,6 +17,17 @@ type EditorStatusProps = {
 export function MediaEditorStatus({ label, onClose, message, failed }: EditorStatusProps) {
   const { t } = useTranslation()
   const mt = useMediaTranslation()
+  if (!failed) {
+    return (
+      <div
+        aria-label={mt(message)}
+        className='pss-editor-status pss-editor-status--loading'
+        role='status'
+      >
+        <Spinner loadingText={null} size='lg' />
+      </div>
+    )
+  }
   return (
     <div className='pss-editor-status'>
       <div className='edit-upload__header'>
@@ -31,13 +42,7 @@ export function MediaEditorStatus({ label, onClose, message, failed }: EditorSta
         </button>
       </div>
       <div className='pss-editor-status__body'>
-        {failed ? (
-          <Banner type='error'>{mt(message)}</Banner>
-        ) : (
-          <div aria-label={mt(message)} role='status'>
-            <Spinner size='sm' />
-          </div>
-        )}
+        <Banner type='error'>{mt(message)}</Banner>
       </div>
     </div>
   )

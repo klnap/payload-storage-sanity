@@ -50,7 +50,6 @@ import { planVideoEdit } from './editor/videoEditPlan'
 import { AssetMetadata } from './preview/AssetMetadata'
 import { AssetPreview } from './preview/AssetPreview'
 import { AudioAssetPreview } from './preview/AudioAssetPreview'
-import { resolveAmbientBackdrop } from './preview/ambientBackdrop'
 import { DocumentAssetPreview } from './preview/DocumentAssetPreview'
 import { resolveDocumentLinks } from './preview/documentPreview'
 import { FileAssetPreview } from './preview/FileAssetPreview'
@@ -499,19 +498,6 @@ export function AssetUpload({
   })
   const showDocument = documentPreview.show
   const isImage = uploadMediaType === 'image'
-  const ambientBackdrop =
-    (isImage && !isSVG) || isVideo
-      ? resolveAmbientBackdrop({
-          kind: isVideo ? 'video' : 'image',
-          lqip: localPreviewSrc ? undefined : lqip,
-          image: localPreviewSrc ?? previewSrc,
-          poster: draftPoster,
-          mime: selectedFile ? selectedFile.type : mime,
-          hasAlpha: selectedFile
-            ? undefined
-            : getSanityAssetMetadata(data as SanityMediaDocument)?.hasAlpha,
-        })
-      : undefined
   const hasDetailRecord = id != null && !replacingFile
   const editAction = previewEditAction({
     canEdit: canEditPreview,
@@ -642,7 +628,7 @@ export function AssetUpload({
                 <AssetPreview.Replace />
               </AssetPreview.ActionGroup>
             </AssetPreview.Actions>
-            <AssetPreview.Content backdrop={ambientBackdrop}>
+            <AssetPreview.Content>
               {isImage ? (
                 <ImageAssetPreview
                   alt={

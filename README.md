@@ -687,7 +687,7 @@ Browse upload collections using justified, grid, or native list layouts.
 
 The enhanced gallery supports media-type filters, pagination, selection, bulk actions, and media-specific previews. The justified layout bounds extreme tile aspect ratios while keeping the media fully visible.
 
-Contained Admin previews fill the space around the media with a persistent, blurred copy of the same image or video poster. The foreground stays sharp, uncropped, and fully visible, and the effect applies to the galleries, relationship previews, selection, and the detail and poster previews. It uses only the existing LQIP, thumbnail, or poster, keeps transparent images as they are, and needs no configuration.
+The media detail view displays the full image or video on the Admin background between two horizontal rules. Gallery and relationship thumbnails can still use a blurred copy of the image or poster to fill unused space.
 
 ![Payload media gallery with selected assets and bulk actions](./docs/assets/media-selection.png)
 

@@ -211,13 +211,8 @@ function AmbientBackdrop({ source }: { source?: string }) {
   ) : null
 }
 
-function Content({ backdrop, children }: { backdrop?: string; children: ReactNode }) {
-  return (
-    <div className='pss-asset-preview-surface pss-asset-preview-body'>
-      <AmbientBackdrop key={backdrop} source={backdrop} />
-      {children}
-    </div>
-  )
+function Content({ children }: { children: ReactNode }) {
+  return <div className='pss-asset-preview-surface pss-asset-preview-body'>{children}</div>
 }
 
 function ThumbnailSurface({

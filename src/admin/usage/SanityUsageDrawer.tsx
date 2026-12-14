@@ -35,9 +35,10 @@ const SanityUsageContent = lazy(() =>
 )
 
 function UsageLoading() {
+  const { t } = useTranslation()
   return (
-    <div className='pss-sanity-usage__loading' role='status'>
-      <Spinner size='sm' />
+    <div aria-label={t('general:loading')} className='pss-sanity-usage__loading' role='status'>
+      <Spinner loadingText={null} size='lg' />
     </div>
   )
 }
@@ -202,6 +203,7 @@ function UsageDrawer({ projectId }: { projectId: string }) {
   }, [load, open])
 
   const shown = verified ? data : undefined
+  const initialLoading = !shown && (!error || loading)
 
   return (
     <>
@@ -230,8 +232,12 @@ function UsageDrawer({ projectId }: { projectId: string }) {
           <circle cx='12' cy='14' r='1' />
         </svg>
       </Pill>
-      <Drawer slug={slug} title={mt(K.sanityUsageDrawerTitle)}>
-        {!shown && (!error || loading) ? (
+      <Drawer
+        Header={initialLoading ? null : undefined}
+        slug={slug}
+        title={mt(K.sanityUsageDrawerTitle)}
+      >
+        {initialLoading ? (
           <UsageLoading />
         ) : (
           <MediaLoadBoundary
