@@ -244,7 +244,7 @@ describe.skipIf(!baseUrl)('save a video and its draft poster', () => {
         expect(response.status).toBe(200)
         expect(await response.json()).toMatchObject({
           operationId: nonce,
-          preview: expect.stringMatching(/^https:\/\/cdn.sanity.io/),
+          preview: expect.stringMatching(/^https:\/\/cdn\.sanity\.io\//),
         })
       } finally {
         globalThis.fetch = fetchBefore
