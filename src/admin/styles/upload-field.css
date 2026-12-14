@@ -375,6 +375,7 @@
 }
 
 .pss-upload-field-preview__video-content {
+  container-type: size;
   position: absolute;
   inset: 0;
   display: grid;
@@ -422,10 +423,12 @@
 
 .pss-upload-field-preview__play {
   position: absolute;
-  box-sizing: content-box;
-  inline-size: calc(var(--base) * 0.8);
-  block-size: calc(var(--base) * 0.8);
-  padding: calc(var(--base) / 4);
+  --pss-play-size: clamp(20px, 12cqmin, 72px);
+
+  box-sizing: border-box;
+  inline-size: var(--pss-play-size);
+  block-size: var(--pss-play-size);
+  padding: calc(var(--pss-play-size) / 5);
   border-radius: 50%;
   background: rgb(0 0 0 / 48%);
   color: #fff;
