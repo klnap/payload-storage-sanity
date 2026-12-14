@@ -1,19 +1,12 @@
 /** Classification: test-only — webhook handler verifies signature over req.text raw bytes. */
 import { describe, expect, mock, test } from 'bun:test'
-import { createHmac } from 'node:crypto'
+import { encodeSignatureHeader } from '@sanity/webhook'
 
 import {
   createSanityWebhookEndpoint,
   DEFAULT_SANITY_WEBHOOK_MAX_BODY_BYTES,
   readWebhookRawBody,
 } from '@/payload/sync'
-
-function signBody(body: string, secret: string, timestamp = Math.floor(Date.now() / 1000)) {
-  const signature = createHmac('sha256', secret)
-    .update(`${timestamp}.${body}`, 'utf8')
-    .digest('hex')
-  return `t=${timestamp},v1=${signature}`
-}
 
 function streamFromString(value: string): ReadableStream<Uint8Array> {
   const bytes = new TextEncoder().encode(value)
@@ -45,7 +38,7 @@ describe('createSanityWebhookEndpoint', () => {
     const req = {
       text: async () => wrongBody,
       headers: new Headers({
-        'sanity-webhook-signature': signBody(canonical, 'secret'),
+        'sanity-webhook-signature': await encodeSignatureHeader(canonical, Date.now(), 'secret'),
       }),
       payload: { logger: { warn: mock(() => {}) } },
       t: (key: string) => key,
@@ -77,9 +70,9 @@ describe('createSanityWebhookEndpoint', () => {
     })
 
     const req = {
-      text: async () => body,
+      body: streamFromString(body),
       headers: new Headers({
-        'sanity-webhook-signature': signBody(body, 'secret'),
+        'sanity-webhook-signature': await encodeSignatureHeader(body, Date.now(), 'secret'),
         'content-length': String(body.length),
       }),
       payload: {
@@ -91,6 +84,7 @@ describe('createSanityWebhookEndpoint', () => {
 
     const response = await endpoint.handler(req as never)
     expect(response.status).toBe(200)
+    expect(req.payload.find).toHaveBeenCalled()
   })
 
   test('accepts a body exactly at the configured limit', async () => {
@@ -108,7 +102,7 @@ describe('createSanityWebhookEndpoint', () => {
     const req = {
       text: async () => body,
       headers: new Headers({
-        'sanity-webhook-signature': signBody(body, 'secret'),
+        'sanity-webhook-signature': await encodeSignatureHeader(body, Date.now(), 'secret'),
         'content-length': String(limit),
       }),
       payload: { logger: { warn: mock(() => {}), error: mock(() => {}) } },
@@ -117,7 +111,7 @@ describe('createSanityWebhookEndpoint', () => {
 
     const response = await endpoint.handler(req as never)
     // Exact-size body is accepted for size gate; JSON parse may fail → 400, not 413
-    expect(response.status).not.toBe(413)
+    expect(response.status).toBe(400)
   })
 
   test('rejects oversized webhook bodies before signature verification', async () => {

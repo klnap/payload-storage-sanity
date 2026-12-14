@@ -446,7 +446,29 @@ Payload relationships point to a media document. Its `sanity.asset._id` identifi
 <details>
 <summary>Webhook format, permissions and reconciliation</summary>
 
-Configure the sender to include `projectId`, `dataset` and an `ids` object with `created`, `updated` and `deleted` arrays of asset IDs. Verify your sender’s format before enabling delivery. The endpoint expects `sanity-webhook-signature: t=<unix-seconds>,v1=<hex>`. Sign the timestamp, a period and the exact raw body bytes with HMAC-SHA256 using the webhook secret. The timestamp must be within five minutes. The default `maxBodySizeBytes` is 262144 (256 KiB of UTF-8 JSON). Larger requests return 413.
+In [Sanity Manage](https://www.sanity.io/manage), open **API → Webhooks** and create a [GROQ-powered webhook](https://www.sanity.io/docs/content-lake/webhooks) for the configured dataset. Select **Create**, **Update** and **Delete**. Use **POST** with the public HTTPS URL of the webhook route and set **Secret** to the same value as `sync.webhook.secret`.
+
+**Filter**
+
+```groq
+coalesce(after()._type, before()._type) in ["sanity.imageAsset", "sanity.fileAsset"]
+```
+
+**Projection**
+
+```groq
+{
+  "projectId": sanity::projectId(),
+  "dataset": sanity::dataset(),
+  "ids": {
+    "created": select(delta::operation() == "create" => [after()._id], []),
+    "updated": select(delta::operation() == "update" => [after()._id], []),
+    "deleted": select(delta::operation() == "delete" => [before()._id], [])
+  }
+}
+```
+
+Sanity sends `sanity-webhook-signature: t=<unix-milliseconds>,v1=<base64url>`. The plugin verifies the HMAC-SHA256 signature over the timestamp, a period and the exact request bytes. It rejects timestamps more than five minutes past or future. Repeated deliveries within that window can be processed again. The default `maxBodySizeBytes` is 262144 (256 KiB). Larger requests return 413.
 
 Batch reconciliation defaults to authenticated, non-service users from the Admin auth collection. Override the caller policy with `sync.access({ req })`. Media access checks still apply, including update permission for a dry run.
 

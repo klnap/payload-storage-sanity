@@ -178,6 +178,7 @@
     "@payloadcms/plugin-cloud-storage": "3.94.1",
     "@payloadcms/richtext-lexical": "3.94.1",
     "@payloadcms/ui": "3.94.1",
+    "@sanity/webhook": "4.0.4",
     "@swc/core": "1.16.22",
     "@types/bun": "1.4.5",
     "@types/pg": "8.23.1",

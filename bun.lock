@@ -24,6 +24,7 @@
         "@payloadcms/plugin-cloud-storage": "3.94.1",
         "@payloadcms/richtext-lexical": "3.94.1",
         "@payloadcms/ui": "3.94.1",
+        "@sanity/webhook": "4.0.4",
         "@swc/core": "1.16.22",
         "@types/bun": "1.4.5",
         "@types/pg": "8.23.1",
@@ -692,6 +693,8 @@
     "@sanity/image-url": ["@sanity/image-url@2.2.0", "", { "dependencies": { "@sanity/signed-urls": "^2.0.2" } }, "sha512-6uJnWhDJMlfwsnHwlnHpUgXCo5kmH3Wv/ERXalgRJHiBhChO/UYhIBTOxdwXTP01EkeoDARn6/+e3Vf+db+JIA=="],
 
     "@sanity/signed-urls": ["@sanity/signed-urls@2.0.6", "", { "dependencies": { "@noble/ed25519": "^3.2.0", "@noble/hashes": "^2.4.0" } }, "sha512-I8AeFzFHUjA6RTftKT2M2D8z/ygK7sm7FWYLZAmwOX7M7AGB2N1HfPA0mP4+mD5LOQB15wC0ihkbLznH4sihFg=="],
+
+    "@sanity/webhook": ["@sanity/webhook@4.0.4", "", {}, "sha512-c8LmzR5Wx93zJ10ohhp0XlmPrTNSFyvPcLbNY/sN45Wj5VOngz4FbBMbX9j64sSQLt+676U6OhiVfjs1yw3YCw=="],
 
     "@sindresorhus/is": ["@sindresorhus/is@4.6.0", "", {}, "sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw=="],
 
