@@ -1,19 +1,8 @@
 'use client'
 
 import { Thumbnail } from '@payloadcms/ui'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AssetPreview } from '../upload/preview/AssetPreview'
-
-export function RowPreview({ backdrop, children }: { backdrop?: string; children: ReactNode }) {
-  return (
-    <AssetPreview.ThumbnailSurface
-      backdrop={backdrop}
-      className='pss-upload-field-preview__thumbnail'
-    >
-      {children}
-    </AssetPreview.ThumbnailSurface>
-  )
-}
 
 export function RelationshipImagePreview({ src }: { src?: string }) {
   return src ? (

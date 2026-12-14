@@ -115,8 +115,8 @@
     grid-area: 1 / 4;
   }
 
-  &:has(> .pss-upload-field-preview__slot--compact) {
-    --pss-upload-cover-toolbar: 2rem;
+  &:has(> .pss-upload-field-preview__slot--cover) {
+    --pss-upload-cover-toolbar: calc(var(--base) * 2);
   }
 
   &:has(> :is(.pss-upload-field-preview__slot--cover, .pss-upload-field-preview__slot--tile)) {
@@ -131,8 +131,8 @@
       position: absolute;
       z-index: 1;
       grid-area: auto;
-      inset-block-start: calc((3rem - var(--pss-upload-cover-toolbar, 3rem)) / 2);
-      block-size: var(--pss-upload-cover-toolbar, 3rem);
+      inset-block-start: 0;
+      block-size: var(--pss-upload-cover-toolbar);
     }
 
     .upload-relationship-details__edit {
@@ -244,13 +244,15 @@
 
   > .pss-asset-preview {
     margin-block: 0;
+    padding: 0;
+    border-inline: 0;
+    border-block-color: var(--theme-elevation-100);
+    border-radius: 0;
+    background: var(--theme-bg);
   }
 
   &.pss-upload-field-preview__slot--compact > .pss-asset-preview {
-    --pss-upload-cover-spacing: 1rem;
-
     height: clamp(160px, calc(var(--pss-upload-cover-height) * 0.8), 45svh);
-    padding-block-end: var(--pss-upload-cover-spacing);
   }
 }
 
@@ -309,7 +311,13 @@
 
 .pss-upload-field-preview__slot--cover {
   .pss-upload-field-preview__thumbnail {
-    inset: var(--base);
+    inset: var(--pss-upload-cover-toolbar) var(--base);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .pss-upload-field-preview__video {
+    background: var(--theme-bg);
   }
 }
 
@@ -323,11 +331,6 @@
   }
 }
 
-/* Tiles are cover-fitted, so nothing is letterboxed and the backdrop is never fetched. */
-.pss-upload-field-preview__slot--tile .pss-ambient-backdrop {
-  display: none;
-}
-
 .pss-upload-field-preview__slot--tiny-media .pss-upload-field-preview__thumbnail img {
   inline-size: auto;
   block-size: auto;
@@ -338,10 +341,6 @@
   .pss-upload-field-preview__video {
   object-fit: scale-down;
   object-position: center;
-}
-
-.pss-upload-field-preview__slot--compact .pss-upload-field-preview__thumbnail {
-  inset: calc(var(--base) / 4) min(3rem, 20%);
 }
 
 .pss-upload-field-preview__play {
