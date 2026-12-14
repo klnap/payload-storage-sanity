@@ -119,8 +119,10 @@
   background: transparent;
 }
 
-.pss-detail-preview .pss-asset-preview__toolbar {
-  inset-inline: var(--gutter-h);
+.pss-detail-preview > .pss-asset-preview > .pss-asset-preview__toolbar {
+  position: static;
+  flex: none;
+  padding-block-end: 0;
 }
 
 .pss-detail-preview .pss-asset-preview-body {
