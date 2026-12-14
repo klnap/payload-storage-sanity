@@ -1,14 +1,10 @@
 # @klnap/payload-storage-sanity
 
-[![npm version](https://img.shields.io/npm/v/@klnap/payload-storage-sanity)](https://www.npmjs.com/package/@klnap/payload-storage-sanity)
-[![CI](https://github.com/klnap/payload-storage-sanity/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/klnap/payload-storage-sanity/actions/workflows/ci.yml)
-[![MIT license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
+[![npm version](https://img.shields.io/npm/v/@klnap/payload-storage-sanity)](https://www.npmjs.com/package/@klnap/payload-storage-sanity) [![CI](https://github.com/klnap/payload-storage-sanity/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/klnap/payload-storage-sanity/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
 Manage and edit media in Payload CMS with Sanity storage and CDN delivery. Payload owns the media documents, permissions, relationships and editorial workflows. The plugin adds a gallery, image and video editors, automatic processing, asset cleanup and frontend components. Sanity Studio is optional.
 
-**Contents**<br>
-[Features](#features) · [Installation](#installation) · [Quick start](#quick-start) · [Media management](#media-management) · [Image editing](#image-editing) · [Video editing](#video-editing)<br>
-[Processing](#media-processing) · [Uploads](#upload-transports) · [Configuration](#configuration) · [Frontend](#frontend-integration) · [Lifecycle and sync](#asset-lifecycle-and-synchronization) · [Deployment](#deployment-and-compatibility) · [Upgrading](#upgrading) · [License](#license)
+**Contents** · [Features](#features) · [Installation](#installation) · [Quick start](#quick-start) · [Media management](#media-management) · [Image editing](#image-editing) · [Video editing](#video-editing) · [Processing](#media-processing) · [Uploads](#upload-transports) · [Configuration](#configuration) · [Frontend](#frontend-integration) · [Lifecycle and sync](#asset-lifecycle-and-synchronization) · [Deployment](#deployment-and-compatibility) · [Upgrading](#upgrading) · [License](#license)
 
 ![Payload Media gallery with ten records, including photos, two videos, a PDF, audio and a spreadsheet](./docs/assets/media-gallery.png)
 
