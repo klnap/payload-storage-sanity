@@ -86,8 +86,12 @@
     "SECURITY.md",
     "LICENSE",
     "docs/assets/media-gallery.png",
-    "docs/assets/media-selection.png",
-    "docs/assets/media-detail.png"
+    "docs/assets/media-field.png",
+    "docs/assets/pdf-preview.png",
+    "docs/assets/image-editor.png",
+    "docs/assets/video-player.png",
+    "docs/assets/video-editor.png",
+    "docs/assets/frontend.png"
   ],
   "keywords": [
     "payload",

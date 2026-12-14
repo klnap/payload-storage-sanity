@@ -5,6 +5,22 @@ import { fileURLToPath } from 'node:url'
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
+const requiredFiles = [
+  'package/package.json',
+  'package/README.md',
+  'package/CHANGELOG.md',
+  'package/PERFORMANCE.md',
+  'package/SECURITY.md',
+  'package/LICENSE',
+  'package/docs/assets/media-gallery.png',
+  'package/docs/assets/media-field.png',
+  'package/docs/assets/pdf-preview.png',
+  'package/docs/assets/image-editor.png',
+  'package/docs/assets/video-player.png',
+  'package/docs/assets/video-editor.png',
+  'package/docs/assets/frontend.png',
+]
+
 /**
  * @param {string} tgzPath absolute path to `bun pm pack` tarball
  * @returns {string[]} error messages (empty if valid)
@@ -21,19 +37,7 @@ export function validatePackedTarball(tgzPath) {
     )
   }
   const allowedFile = (file) =>
-    !invalidPath(file) &&
-    ([
-      'package/package.json',
-      'package/README.md',
-      'package/CHANGELOG.md',
-      'package/PERFORMANCE.md',
-      'package/SECURITY.md',
-      'package/LICENSE',
-      'package/docs/assets/media-gallery.png',
-      'package/docs/assets/media-selection.png',
-      'package/docs/assets/media-detail.png',
-    ].includes(file) ||
-      /^package\/dist\/.+$/.test(file))
+    !invalidPath(file) && (requiredFiles.includes(file) || /^package\/dist\/.+$/.test(file))
   const unexpectedFile = files.find((file) => !allowedFile(file))
   if (unexpectedFile) errors.push(`unexpected or unsafe packed file: ${unexpectedFile}`)
   const verboseEntries = execFileSync('tar', ['-tvzf', tgzPath], { encoding: 'utf8' })
@@ -63,17 +67,7 @@ export function validatePackedTarball(tgzPath) {
       errors.push(`${name} must ship as a regular dependency without a host peer requirement`)
     }
   }
-  for (const file of [
-    'package/package.json',
-    'package/README.md',
-    'package/CHANGELOG.md',
-    'package/PERFORMANCE.md',
-    'package/SECURITY.md',
-    'package/LICENSE',
-    'package/docs/assets/media-gallery.png',
-    'package/docs/assets/media-selection.png',
-    'package/docs/assets/media-detail.png',
-  ]) {
+  for (const file of requiredFiles) {
     if (!files.includes(file)) errors.push(`required package file is missing: ${file}`)
   }
 
