@@ -15,9 +15,11 @@ Manage and edit media in Payload CMS with Sanity storage and CDN delivery. Paylo
 - [Media processing](#media-processing)
 - [Upload transports](#upload-transports)
 - [Configuration](#configuration)
+- [Public API](#public-api)
 - [Frontend integration](#frontend-integration)
 - [Asset lifecycle and synchronization](#asset-lifecycle-and-synchronization)
 - [Deployment and compatibility](#deployment-and-compatibility)
+- [Troubleshooting](#troubleshooting)
 - [Upgrading](#upgrading)
 - [License](#license)
 
@@ -25,11 +27,13 @@ Manage and edit media in Payload CMS with Sanity storage and CDN delivery. Paylo
 
 ## Features
 
-- **Browse and reuse media.** Search, filter and select files in Payload Admin. Preview them in the document where you use them.
-- **Edit at the source.** Crop images and videos, set focal points and choose a video poster without leaving the editor.
-- **Control processing and uploads.** Prepare media in the browser or on a Node.js server. Send uploads through Payload or a signed external endpoint.
-- **Manage shared assets.** Inspect references, protect files used by drafts and versions, and reconcile changes from Sanity.
-- **Render on the frontend.** Build CDN URLs in any framework or use responsive Next.js images, video players and backgrounds.
+- **Manage media in Payload Admin.** Search the gallery, preview files and reuse the same media record across documents.
+- **Edit images and videos.** Crop the source, set a focal point and choose a poster frame. A video and its poster share one focal point.
+- **Automate processing.** Optimize images and videos in the browser or on the server. Choose an engine per media type, independently of whether uploads go through Payload or a signed external endpoint.
+- **Localize editorial text.** Give editors per-locale fields for alt text, captions, credits and custom text.
+- **Protect shared assets.** Inspect references and prevent deletion of media in use. Cleanup checks drafts, retained versions and other references before removing unused Sanity assets.
+- **Sync from Sanity.** Refresh existing media records through signed webhooks and reconcile missed changes in batches.
+- **Deliver media.** Build CDN URLs in any framework or use Next.js components for responsive images, video playback and backgrounds.
 
 ## Installation
 
@@ -46,16 +50,26 @@ The package installs the Sanity SDK, image URL builder, next-video and player.st
 
 ## Quick start
 
-1. Choose an existing Payload collection with `upload: true` or an upload configuration. This example uses `media`. The plugin extends that collection and keeps its access rules.
-2. Create a dedicated Sanity dataset and a token with permission to read and write assets and folder documents. Allow deletion if you use automatic cleanup. Set `SANITY_PROJECT_ID`, `SANITY_DATASET` and `SANITY_API_TOKEN` in the server environment.
-3. Add `sanityStorage()` to the `plugins` array in your existing `payload.config.ts`. Keep your database adapter, secret, upload collection and other plugins in place.
+Start with a Payload application and a Sanity project. Set `SANITY_PROJECT_ID`, `SANITY_DATASET` and `SANITY_API_TOKEN` on the server. The token needs read and write access to assets and folder documents. Grant delete access if you enable automatic cleanup.
+
+If you already have an upload collection, keep its fields and access rules. Use its slug in `sanityStorage.collections` and skip the `Media` declaration below. Otherwise, add this collection to your existing `payload.config.ts`. Keep your database adapter, secret, other collections and plugins.
 
 ```ts
-import { buildConfig } from 'payload'
+import { buildConfig, type CollectionConfig } from 'payload'
 import { sanityStorage } from '@klnap/payload-storage-sanity'
 
+const Media: CollectionConfig = {
+  slug: 'media',
+  upload: true,
+  fields: [],
+}
+
 export default buildConfig({
-  // Existing Payload configuration, including the media upload collection
+  // Existing Payload configuration, including db and secret
+  collections: [
+    // Existing collections
+    Media,
+  ],
   plugins: [
     // Existing plugins
     sanityStorage({
@@ -77,15 +91,14 @@ This example uses browser processing and internal uploads. **`deleteSanityAssets
 - **`preventDeleteWhenReferenced`** defaults to `true` and blocks deletion when other documents or globals reference the media, even if the user has delete permission.
 - **`deleteSanityAssets`** defaults to `true` and automatically removes unused files from Sanity. This requires PostgreSQL and a dedicated dataset where you control all writers. The example disables cleanup so you can start without PostgreSQL.
 
-The plugin registers its Admin stylesheet automatically. Generate the Admin import map and Payload types, then create and review your [database migration](https://payloadcms.com/docs/database/migrations).
+The plugin registers its Admin stylesheet automatically. Generate the Admin import map and Payload types with your [local runner](#installation).
 
 ```bash
 payload generate:importmap
 payload generate:types
-payload migrate:create
 ```
 
-Apply the reviewed migration with `payload migrate` before deploying. Open **Media**, upload an image and save it. To edit stored files in the browser, allow the exact Admin origin in [Sanity CORS settings](https://www.sanity.io/manage).
+If your adapter uses [database migrations](https://payloadcms.com/docs/database/migrations), run `payload migrate:create`, review the migration and apply it with `payload migrate` before deploying. Open **Media**, upload an image and save it. To edit stored files in the browser, allow the exact Admin origin in [Sanity CORS settings](https://www.sanity.io/manage).
 
 > **Public delivery** — Anyone with a direct Sanity asset URL can read the file, even in a private dataset. Use a different delivery model for confidential files.
 
@@ -144,10 +157,10 @@ The plugin can generate a poster automatically when it can decode a frame. A pos
 ## Media processing
 
 - `processing` determines where transformations run. Images and videos default to the browser.
-- `optimization` selects automatic transformations. Full mode enables them for images and video by default.
+- `optimization` selects automatic transformations. Automatic optimization requires full mode and defaults to enabled for both media types.
 - `upload.transport` determines how bytes reach Sanity. By default they pass through Payload.
 
-Choose `'browser'` or `'server'` for both media types, or set `processing: { image: 'server', video: 'browser' }`. Each type takes precedence over `processing.default`, which falls back to `'browser'`. Poster processing follows video. Use the [server entrypoint](#native-processing) if either engine runs on the server.
+Choose `'browser'` or `'server'` for both media types, or set `processing: { image: 'server', video: 'browser' }`. Each type takes precedence over `processing.default`, which falls back to `'browser'`. Poster processing follows video. Server processing requires full mode, PostgreSQL and the [server entrypoint](#native-processing).
 
 | Engine  | Images                        | Video and posters        |
 | ------- | ----------------------------- | ------------------------ |
@@ -158,21 +171,27 @@ Automatic preparation applies to Admin submissions. REST and Local API callers s
 
 ### Optimization defaults
 
-- **Image** — `maxLongEdge: 3840` pixels. Optional `quality` is an integer from 1 to 100 for JPEG and WebP. Omit it for Canvas quality 0.92 or the server encoder’s default.
-- **Video** — `maxLongEdge: 1920`, `maxShortEdge: 1080`, `maxFrameRate: 60` and `removeAudio: false`. The encoder chooses a bitrate for the output unless you supply `bitrate` in bits per second. A high source bitrate alone does not trigger a default encode.
+- **Image** — `maxLongEdge: 3840` pixels. Use a positive integer for the edge limit. Optional `quality` is an integer from 1 to 100 for JPEG and WebP. Omit it for Canvas quality 0.92 or the server encoder’s default.
+- **Video** — `maxLongEdge: 1920`, `maxShortEdge: 1080`, `maxFrameRate: 60` and `removeAudio: false`. Both edge limits must be integers of at least 2 and the frame rate must be positive. The encoder chooses a bitrate for the output unless you supply `bitrate` as a positive integer in bits per second. A high source bitrate alone does not trigger a default encode.
 
 The processor can keep a compliant file, remux compatible tracks or encode H.264 in MP4 with AAC audio where applicable. Optional optimization may retain a valid original within the upload limits. A requested crop or `removeAudio: true` must succeed and pass validation. Neither engine guarantees a target file size or produces adaptive streams.
 
 <details>
 <summary>Processing limits and format support</summary>
 
-| Operation     | Limits                                                                             |
-| ------------- | ---------------------------------------------------------------------------------- |
-| Browser image | 50 MiB input, 64 million pixels, 100,000,000 bytes output                          |
-| Server image  | 32 MiB input and output, 60 million pixels for JPEG or 25 million for PNG and WebP |
-| Server video  | 100 MiB, 9 million pixels, 120 seconds and a frame budget                          |
+These limits apply to transformations. A file that needs no processing can still be uploaded if it meets the collection, transport and host limits.
 
-HEIC, RAW and ProRAW are outside the image transformation pipeline. Server video inspection supports MP4, MOV, WebM and Matroska. Actual operations depend on codecs, tracks, rotation, color metadata and available resources. Browser playback and seeking still require browser support, even with server processing. A file can be valid for storage without being playable or editable in the browser.
+| Engine        | Maximum input | Maximum output    | Processing limits                                                                                                                   |
+| ------------- | ------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Browser image | 50 MiB        | 100,000,000 bytes | 64 million source pixels. Header inspection starts with up to 2 MiB and can read the full JPEG.                                     |
+| Server image  | 32 MiB        | 32 MiB            | 60 million source pixels for JPEG, 25 million for PNG or WebP. Sharp transformations have a 25-second timeout per step.             |
+| Browser video | 1 GiB         | 100,000,000 bytes | 30 minutes. Cropping and transcoding are limited to 9 million pixels per frame. Optimization analyzes up to 500,000 video packets.  |
+| Server video  | 100 MiB       | 100 MiB           | 120 seconds, 9 million pixels per frame and 12 streams. Video processing checks for at most 240 fps and an estimated 14,400 frames. |
+
+- **Images.** Use single-frame JPEG, PNG or WebP. Animated images, HEIC, RAW and ProRAW are outside the transformation pipeline.
+- **Video.** Both engines inspect MP4, MOV, WebM and Matroska. Browser transcoding needs a Web Worker, a compatible decoder and a WebCodecs H.264 encoder. Server decoding depends on the installed FFmpeg build. Re-encoding produces H.264 in MP4 with AAC for retained audio. Use a single video track. Encoded dimensions are rounded down to even pixels, with a minimum of 2 × 2. HDR, transparency, subtitles or extra tracks can prevent an edit. A crop can omit linked timecode. Playback and seeking still depend on the browser.
+- **Frames and posters.** The browser counts packets during frame-rate analysis. The server multiplies duration by the average frame rate, falling back to the reported rate or 240 fps. Poster extraction skips that estimate. Server posters fit within 1280 × 1280 pixels. Browser poster drafts accept up to 10 MiB before compression. Prepared JPEG posters are limited to 384 KiB.
+- **Resources.** Server image and video jobs share two processing slots per process and a 90-second processing deadline per job. Allow writable temporary storage. Browser memory, Canvas dimensions, upload limits, proxy request sizes and host timeouts can lower the effective limits. Editing stored video in the browser requires byte-range support (`206 Partial Content`).
 
 </details>
 
@@ -216,7 +235,7 @@ Version 1 handles ordinary transfers. Version 2 also binds poster transfers to t
 
 This example uses PostgreSQL, a dedicated dataset and a localized `media` collection. A Worker receives uploads, Sharp processes images on the server and the browser prepares video. Configure the Worker and [native dependencies](#native-processing) first. Use separate secrets for uploads and webhooks.
 
-Use this configuration in place of the Quick Start plugin in `payload.config.ts`. Keep your existing locales. For `localizedFields`, the plugin reads locale objects by `code` and ignores string-only entries.
+Use this configuration in place of the Quick Start plugin in `payload.config.ts`. Keep your existing locales. `localizedFields` requires at least one locale object with a `code`. The plugin ignores string-only entries.
 
 ```ts
 import { buildConfig } from 'payload'
@@ -305,7 +324,7 @@ export default buildConfig({
 | `projectId`, `dataset`, `token` | Supply the project and dataset. Full storage and enabled sync also require a private token.                                                                                                                                                           |
 | `apiVersion`, `resolveFetch`    | Sanity API `2026-01-01` and the SDK’s fetch implementation. Override the resolver for a custom fetch environment.                                                                                                                                     |
 | `cdnBaseUrl`                    | Sanity’s CDN. Override for a compatible delivery origin.                                                                                                                                                                                              |
-| `mode`                          | `'full'` installs the adapter. `'fields-only'` registers cloud storage fields without the adapter. `'off'` skips cloud storage registration. Collection hooks and endpoints can still run.                                                            |
+| `mode`                          | `'full'` (default) installs the adapter. `'fields-only'` registers cloud storage fields without the adapter. `'off'` skips cloud storage registration. Collection hooks and endpoints can still run.                                                  |
 | `collections`                   | Omit to discover eligible upload collections without an adapter. An explicit map selects only listed collections. An empty map selects none.                                                                                                          |
 | `uploadMaxSize`                 | No plugin limit by default. Supply bytes or `default` and `byType` for `image`, `video`, `audio` and `file`. Collection settings override matching keys. The type limit wins over the default. Lower infrastructure and processor limits still apply. |
 
@@ -317,10 +336,10 @@ Each listed slug must exist. Use `true` or `{}` to enable the defaults, or `fals
 - `alt.enabled` defaults to `true`. Set `alt.required` to require a value in every locale or in the single field on a non-localized site. It defaults to `false`.
 - `localizedFields` defaults to `[]`. Give each field a unique `name` and a `label`. Each stores one string per Payload locale. Set `required: true` to require all translations. Use names that do not conflict with existing fields.
 - `disableLocalStorage` and `disablePayloadAccessControl` default to `true`. The latter affects adapter delivery checks only. Payload document permissions remain in effect. The cloud storage `prefix` is unset by default.
-- `populate` controls how much related media Payload returns. The `'default'` preset selects common frontend fields. Set `includeImageDetails: true` to add palette, BlurHash and ThumbHash. The `'full'` preset retains the full document.
-- `localPopulate` applies the projection to Local API reads as well as nested REST results. It defaults to `true` for `'default'` and `false` for `'full'`. Collection options override individual keys. Direct media document reads stay complete.
+- `populate` controls how much related media Payload returns. The `'default'` preset selects common frontend fields, including `alt`, `caption` and `credit`. Use an explicit selection for other editorial fields. Set `includeImageDetails: true` to add palette, BlurHash and ThumbHash. The `'full'` preset retains the full document.
+- `localPopulate` applies the projection to Local API reads as well as nested REST results. It defaults to `true` for `'default'` and `false` for `'full'`. Collection options override individual keys. Direct document reads and authenticated requests keep the media document shape.
 
-For a single Payload query, use `populate: { media: fullPopulate() }` or customize the projection with `createPopulate({ extend, exclude })`. Both helpers are available from the package root.
+For a single Payload query, use `populate: { media: fullPopulate() }` or customize the selection with `fullPopulate({ extend, exclude })`. Use `createPopulate({ extend, exclude })` to create a reusable selector. Both helpers are available from the package root.
 
 </details>
 
@@ -333,7 +352,31 @@ The `admin` switches `gallery`, `titleInput` and `uploadBusyShield` default to `
 
 `admin.usage` defaults to `true`. With an authorized Sanity token, `GET /api/sanity-storage/usage` reports usage for the **whole project**. The plugin adds no usage widget to the dashboard or media toolbar. For a custom list action, render `SanityUsageAction` from `@klnap/payload-storage-sanity/admin` with the project ID, access callback and Payload list context. Set `usage: false` to disable the endpoint.
 
-By default, the user must be signed in, have Admin access and have unconditional read access to at least one managed collection. A row filter is insufficient. Supply `usage.access({ req })` returning a boolean or promise to replace that rule. No plan or quotas are assumed. Specify `plan` (`'free'` or `'growth'`) or override `quotas.assets` and `quotas.bandwidth` with `{ bytes, behavior? }`. Behavior can be `'hard-limit'` or `'billable-overage'`.
+By default, the user must be signed in, have Admin access and have unconditional read access to at least one managed collection. A row filter is insufficient. Supply `usage.access({ req })` returning a boolean or promise to replace the authorization rule for signed-in users. No plan or quotas are assumed. Specify `plan` (`'free'` or `'growth'`) or override `quotas.assets` and `quotas.bandwidth` with `{ bytes, behavior? }`. Behavior can be `'hard-limit'` or `'billable-overage'`.
+
+</details>
+
+## Public API
+
+<details>
+<summary>Package entrypoints and runtime requirements</summary>
+
+Append each path to `@klnap/payload-storage-sanity`. Use the package name alone for the root import.
+
+| Path                     | Principal exports and purpose                                                                                                                      | Runtime                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Root                     | `sanityStorage` registers the plugin. `fullPopulate` and `createPopulate` select relationship fields. Also exports the `Asset` type.               | Payload server with browser processing                        |
+| `/server`                | Same plugin and population helpers with native processing support                                                                                  | Node.js with Sharp for images or FFmpeg and ffprobe for video |
+| `/admin`                 | Payload components including `GalleryList`, `AssetUpload`, `UploadFieldPreview`, `LocalizedMediaFields`, `MediaReferences` and `SanityUsageAction` | Payload Admin and its import map                              |
+| `/client`                | `createSanityClient` and `SANITY_IMAGE_METADATA_EXTRACT` for Sanity requests                                                                       | Server for authenticated requests                             |
+| `/folders`               | `assignSanityAssetFolder` creates a folder hierarchy and assigns an asset                                                                          | Server with a writable Sanity client                          |
+| `/upload-protocol`       | `signSanityUploadTicket`, `verifySanityUploadTicket`, `signSanityUploadReceipt`, `verifySanityUploadReceipt` and `verifySanityClientUploadContext` | Trusted server or Worker with Web Crypto                      |
+| `/cloudflare-transport`  | `cloudflareTransport` configures the signed upload endpoint                                                                                        | Payload server                                                |
+| `/cloudflare`            | Default Worker with a `fetch` handler, or `handleCloudflareUpload` for an existing Worker                                                          | Cloudflare Workers                                            |
+| `/consumers`             | `Asset`, `buildSanityImageUrl` and `buildSanityVideoUrl`                                                                                           | Browser or server, independent of Payload and Next.js         |
+| `/consumers/next`        | `SanityImage`, `SanityVideo`, `SanityImageOrVideo`, `createSanityImage` and image loaders                                                          | Next.js and React                                             |
+| `/consumers/next/loader` | Default image loader for Next.js                                                                                                                   | Next.js                                                       |
+| `/styles/admin.css`      | Admin stylesheet registered automatically by the plugin                                                                                            | CSS import in the Admin build                                 |
 
 </details>
 
@@ -342,6 +385,41 @@ By default, the user must be signed in, have Admin access and have unconditional
 Use populated media objects in your application. A relationship ID alone has no URL, dimensions, focal point or poster.
 
 ![The same photo and video rendered inline and as backgrounds with text overlays in the Next.js playground](./docs/assets/frontend.png)
+
+### Load a localized image from Payload
+
+Suppose an existing `articles` collection has an upload field `{ name: 'heroMedia', type: 'upload', relationTo: 'media' }`. This Next.js Server Component uses the English and Polish locales and `caption` field from [Configuration](#configuration). This example assumes the article and its image are publicly readable. Adjust the generated types import to your project.
+
+```tsx
+import config from '@payload-config'
+import { getPayload } from 'payload'
+import { SanityImage } from '@klnap/payload-storage-sanity/consumers/next'
+import type { Article } from '@/payload-types'
+
+export async function ArticleHero({ id, locale }: { id: Article['id']; locale: 'en' | 'pl' }) {
+  const payload = await getPayload({ config })
+  const article = await payload.findByID({
+    collection: 'articles',
+    id,
+    depth: 1,
+    locale,
+    overrideAccess: false,
+    disableErrors: true,
+  })
+
+  const image = article?.heroMedia
+  if (!image || typeof image !== 'object' || !image.mimeType?.startsWith('image/')) return null
+
+  return (
+    <figure>
+      <SanityImage asset={image} sizes='(max-width: 800px) 100vw, 800px' />
+      {typeof image.caption === 'string' && <figcaption>{image.caption}</figcaption>}
+    </figure>
+  )
+}
+```
+
+`depth: 1` requests the related media. The guard handles a missing article, an empty field or an unresolved ID. Generated Payload types describe the stored locale groups. For public reads with the default population settings, the plugin resolves `alt`, `caption` and `credit` to strings or `null` for the requested locale. `SanityImage` uses that alt text automatically, preserves an explicit empty string and never substitutes another language.
 
 ### URLs in any framework
 
@@ -515,10 +593,27 @@ Align the database adapter and other Payload packages with the host version. If 
 
 Import `sanityStorage` from `@klnap/payload-storage-sanity/server` in a Node.js process. Browser-only applications can use the root import and skip native dependencies.
 
-- **Images** — Install `sharp@0.35.5` for the deployment platform using `npm install --save-exact` or the `add --exact` command in pnpm, Yarn or Bun. Avoid a second resizing or conversion step in the Payload upload configuration.
+- **Images** — Install `sharp@0.35.5` for the deployment platform using `npm install --save-exact` or the `add --exact` command in pnpm, Yarn or Bun. Remove Payload image transforms such as `imageSizes`, `resizeOptions` and `formatOptions` from managed collections before enabling server image processing.
 - **Video and posters** — Install matching FFmpeg and ffprobe binaries in one trusted directory. FFmpeg 8 or later is recommended. Check for seekable `fd` support, `libx264`, AAC, MJPEG and the scale filter’s `reset_sar` option. Video alone needs no Sharp. On POSIX, discovery checks `/usr/bin` and trusted absolute `PATH` directories. Set `PAYLOAD_SANITY_FFMPEG_DIR` to an administrator-controlled absolute directory to override discovery. Windows requires this setting.
 
 For serverless deployments, package the executables and shared libraries, allow writable temporary storage and check memory, request size and execution time. External uploads bypass the Payload request body limit for file bytes. Server processing still needs time to download, transform and upload them. Processing sessions protect assets for five minutes. Reconcile cleanup after that window and plan housekeeping for abandoned transfers.
+
+## Troubleshooting
+
+<details>
+<summary>Common setup, upload and delivery problems</summary>
+
+- **Sanity returns 401 or 403.** Check the project and dataset, then verify the server token can read and write assets and folder documents. For external uploads, check the Worker token separately.
+- **Stored files display but editing fails.** Add the exact Admin origin, including scheme and port, to [Sanity CORS settings](https://www.sanity.io/manage). Check that your CDN or proxy permits cross-origin reads and video range requests.
+- **Payload reports incompatible dependencies.** Align Payload, its UI, database adapter and cloud storage plugin to one exact version. Check the [host requirements](#deployment-and-compatibility) and reinstall.
+- **Admin components or database columns are missing.** Regenerate the import map and types. Review and apply pending migrations in the target environment using the [quick start](#quick-start) commands.
+- **A file uploads but cannot be edited or played.** Check the [processing limits](#media-processing) and test the actual codecs in the target browser. For broad video compatibility, use H.264 and AAC in MP4.
+- **Uploads return 413 or time out.** Compare `uploadMaxSize` and the transport limit with the host’s request, memory and execution limits. External uploads bypass the Payload request size limit for file bytes. Server processing still needs time and temporary storage.
+- **Server processing fails to start.** Use the [server entrypoint](#native-processing). Install Sharp for the deployment platform or check that matching FFmpeg and ffprobe binaries are executable in the same trusted directory.
+- **External uploads fail before saving.** Check Payload’s `serverURL`, the deployed Worker origin and the matching `SANITY_UPLOAD_SECRET`. Verify the Worker can reach the Payload claim endpoint.
+- **Sanity changes do not appear.** Check delivery attempts, the dataset, triggers and [webhook projection](#sync-from-sanity). For 401 responses, verify the shared secret, server clock and that proxies preserve the signature header and raw body. Run reconciliation to recover missed updates.
+
+</details>
 
 ## Upgrading
 
