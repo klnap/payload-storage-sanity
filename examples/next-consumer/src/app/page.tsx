@@ -3,6 +3,7 @@ import {
   SanityImageOrVideo,
   SanityVideo,
 } from '@klnap/payload-storage-sanity/consumers/next'
+import Instaplay from 'player.style/instaplay/react'
 import { readPlaygroundMedia } from './media'
 
 type PlaygroundDocument = {
@@ -156,7 +157,14 @@ export default async function HomePage() {
               <h2>Video player</h2>
             </div>
             {video ? (
-              <SanityVideo asset={video} controls playsInline poster={poster} preload='metadata' />
+              <SanityVideo
+                asset={video}
+                controls
+                playsInline
+                poster={poster}
+                preload='metadata'
+                theme={Instaplay}
+              />
             ) : (
               <div className='missing-media'>Select a video in Payload</div>
             )}
