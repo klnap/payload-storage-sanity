@@ -16,6 +16,9 @@ describe('readPlaygroundMedia', () => {
         url: 'https://cdn.sanity.io/images/p/d/i.jpg',
         mimeType: 'image/jpeg',
         focalX: 24,
+        width: 1280,
+        height: 1600,
+        lqip: 'data:image/jpeg;base64,abc',
       },
       video: {
         ...asset,
@@ -25,7 +28,12 @@ describe('readPlaygroundMedia', () => {
     })
 
     expect(media.image?.mimeType).toBe('image/jpeg')
-    expect(media.image?.focalX).toBe(24)
+    expect(media.image).toMatchObject({
+      focalX: 24,
+      width: 1280,
+      height: 1600,
+      lqip: 'data:image/jpeg;base64,abc',
+    })
     expect(media.video?.mimeType).toBe('video/mp4')
     expect(media.video?.focalY).toBe(72)
     expect(media.video?.poster?.width).toBe(640)

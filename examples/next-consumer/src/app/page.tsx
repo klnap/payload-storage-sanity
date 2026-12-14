@@ -48,6 +48,10 @@ export default async function HomePage() {
   }
 
   const { image, video } = readPlaygroundMedia(playground)
+  const imageWidth =
+    image?.width && image.height
+      ? Math.min(image.width, (680 * image.width) / image.height)
+      : undefined
 
   return (
     <main className='page'>
@@ -87,7 +91,8 @@ export default async function HomePage() {
               <SanityImage
                 asset={image}
                 className='content-image'
-                sizes='(max-width: 760px) 100vw, 1100px'
+                style={{ width: imageWidth }}
+                sizes={imageWidth ? `min(100vw, ${Math.ceil(imageWidth)}px)` : '100vw'}
               />
             ) : (
               <div className='missing-media'>Select an image in Payload</div>
