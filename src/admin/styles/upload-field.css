@@ -227,19 +227,24 @@
     block-size: var(--pss-upload-tile-action-size);
     place-items: center;
     border: 0;
-    background: var(--theme-elevation-50);
+    padding: 0;
+    background: transparent;
     color: var(--theme-elevation-900);
 
     .btn__icon {
-      inline-size: calc(var(--base) * 0.8);
-      block-size: calc(var(--base) * 0.8);
+      inline-size: 20px;
+      block-size: 20px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--style-radius-s);
+      background: var(--theme-elevation-50);
     }
 
     .stroke {
       stroke: currentColor;
     }
 
-    &:is(:hover, :focus-visible) {
+    &:is(:hover, :focus-visible) .btn__icon {
       background: var(--theme-elevation-150);
     }
   }
