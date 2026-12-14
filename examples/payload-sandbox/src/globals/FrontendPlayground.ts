@@ -37,7 +37,6 @@ const legacyFields: Field[] = [
   preview('customImage', 'Custom image (480 × 270)', { width: 480, height: 270 }),
   preview('customVideo', 'Custom video (480 × 270)', { width: 480, height: 270 }),
   preview('cover', 'Cover', 'large'),
-  { ...preview('multipleAssets', 'Multiple assets', 'large'), hasMany: true as const },
   {
     name: 'galleries',
     type: 'array',
@@ -56,6 +55,7 @@ export const FrontendPlayground: GlobalConfig = {
   fields: [
     typedPreview('imageForRenderer', 'Image', 'image'),
     typedPreview('videoForRenderer', 'Video', 'video'),
+    { ...typedPreview('multipleAssets', 'Gallery', 'image'), hasMany: true },
     // Keep old playground values in the schema to avoid dropping local data, but hide them.
     ...legacyFields.map(hideField),
   ],
