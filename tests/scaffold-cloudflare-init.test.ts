@@ -58,39 +58,32 @@ const guardFixture = async () => {
     join(directory, '.env.deploy'),
     `SANITY_API_TOKEN=synthetic-token\nSANITY_UPLOAD_SECRET=${'b'.repeat(64)}\n`
   )
-  const bin = join(sandbox, 'fake-bin')
-  await mkdir(bin)
+  const local = join(directory, 'node_modules/wrangler')
+  await mkdir(local, { recursive: true })
   const log = join(sandbox, 'commands.log')
-  const fakeWrangler = join(bin, 'bunx')
+  await writeFile(join(local, 'package.json'), JSON.stringify({ bin: { wrangler: './cli.mjs' } }))
   await writeFile(
-    fakeWrangler,
-    [
-      '#!/bin/sh',
-      'printf "%s account=%s\\n" "$*" "$CLOUDFLARE_ACCOUNT_ID" >> "$CALL_LOG"',
-      'if [ "$VERIFY_INJECTED_SECRETS" = "1" ] && [ "$3" = "deploy" ]; then',
-      '  until [ "$1" = "--secrets-file" ] || [ "$#" = "0" ]; do shift; done',
-      '  node "$CHECK_INJECTED_SECRETS" "$2" || exit 10',
-      `  exit "\${WRANGLER_DEPLOY_STATUS:-0}"`,
-      'fi',
-      `case "$*" in *"whoami --json"*) printf "%s" "$WRANGLER_IDENTITY" ;; *"auth token --json"*) printf "%s" "$WRANGLER_AUTH" ;; *"deploy --strict"*) exit "\${WRANGLER_DEPLOY_STATUS:-0}" ;; *) exit 9 ;; esac`,
-      '',
-    ].join('\n')
-  )
-  await chmod(fakeWrangler, 0o755)
-  const checkInjected = join(sandbox, 'check-injected.mjs')
-  await writeFile(
-    checkInjected,
+    join(local, 'cli.mjs'),
     [
       'import assert from "node:assert/strict";',
-      'import { readFile, stat } from "node:fs/promises";',
-      'const file = process.argv[2];',
-      'const values = JSON.parse(await readFile(file, "utf8"));',
-      'assert.equal(values.SANITY_API_TOKEN === "synthetic-token-$literal", true);',
-      'assert.equal(values.SANITY_UPLOAD_SECRET === "c".repeat(64), true);',
-      'assert.deepEqual(Object.keys(values).sort(), ["SANITY_API_TOKEN", "SANITY_UPLOAD_SECRET"]);',
+      'import { appendFile, readFile, stat } from "node:fs/promises";',
+      'const args = process.argv.slice(2);',
       'assert.equal(process.env.SANITY_API_TOKEN, undefined);',
       'assert.equal(process.env.SANITY_UPLOAD_SECRET, undefined);',
-      'if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o777, 0o600);',
+      'await appendFile(process.env.CALL_LOG, args.join(" ") + " account=" + process.env.CLOUDFLARE_ACCOUNT_ID + "\\n");',
+      'if (args.join(" ") === "whoami --json") console.log(process.env.WRANGLER_IDENTITY);',
+      'else if (args.join(" ") === "auth token --json") console.log(process.env.WRANGLER_AUTH);',
+      'else if (args[0] === "deploy" && args[1] === "--strict") {',
+      '  if (process.env.VERIFY_INJECTED_SECRETS === "1") {',
+      '    const file = args[args.indexOf("--secrets-file") + 1];',
+      '    const values = JSON.parse(await readFile(file, "utf8"));',
+      '    assert.equal(values.SANITY_API_TOKEN === "synthetic-token-$literal", true);',
+      '    assert.equal(values.SANITY_UPLOAD_SECRET === "c".repeat(64), true);',
+      '    assert.deepEqual(Object.keys(values).sort(), ["SANITY_API_TOKEN", "SANITY_UPLOAD_SECRET"]);',
+      '    if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o777, 0o600);',
+      '  }',
+      '  process.exitCode = Number(process.env.WRANGLER_DEPLOY_STATUS);',
+      '} else process.exitCode = 9;',
     ].join('\n')
   )
   const fetchMock = join(sandbox, 'mock-fetch.mjs')
@@ -112,10 +105,9 @@ const guardFixture = async () => {
   )
   const env = {
     ...process.env,
-    PATH: `${bin}:${process.env.PATH}`,
+    PATH: sandbox,
     CALL_LOG: log,
     TMPDIR: sandbox,
-    CHECK_INJECTED_SECRETS: checkInjected,
     VERIFY_INJECTED_SECRETS: '',
     SANITY_API_TOKEN: '',
     SANITY_UPLOAD_SECRET: '',
@@ -242,6 +234,11 @@ describe('Cloudflare project initialization', () => {
       await readFile(resolve(import.meta.dir, '../package.json'), 'utf8')
     ) as { version: string }
     expect(pkg.dependencies['@klnap/payload-storage-sanity']).toBe(packageJson.version)
+    expect(pkg).not.toHaveProperty('packageManager')
+    expect(await readdir(dir)).not.toContainEqual(
+      expect.stringMatching(/^(?:bun\.lockb?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/)
+    )
+    expect(Object.values(pkg.scripts).join(' ')).not.toMatch(/\b(npm|npx|pnpm|yarn|bunx?)\b/)
     expect(pkg.scripts.dev).toBe('wrangler dev --var ALLOW_LOCAL_HTTP:true')
     expect(await readFile(join(dir, '.gitignore'), 'utf8')).toContain('!.dev.vars.example')
     expect(pkg.scripts.deploy).toBe('payload-storage-sanity deploy cloudflare')
@@ -257,6 +254,15 @@ describe('Cloudflare project initialization', () => {
       '',
     ])
     if (process.platform !== 'win32') expect((await lstat(secretsFile)).mode & 0o777).toBe(0o600)
+  })
+
+  test('fails before reservation if the local Wrangler executable is missing', async () => {
+    const fixture = await guardFixture()
+    await rm(join(fixture.directory, 'node_modules/wrangler/cli.mjs'))
+    const result = fixture.deploy()
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('Install the Worker dependencies')
+    expect(await lstat(fixture.log).catch(() => null)).toBeNull()
   })
 
   test('requires deployment secrets even when local secrets exist', async () => {
@@ -408,6 +414,8 @@ describe('Cloudflare project initialization', () => {
     fixture.env.WRANGLER_DEPLOY_STATUS = '1'
     const failed = fixture.deploy('--env', 'staging')
     expect(failed.status).toBe(1)
+    expect(failed.stderr).toContain(`CLOUDFLARE_ACCOUNT_ID=${accountId}`)
+    expect(failed.stderr).toContain('wrangler deploy --strict')
     expect(failed.stderr).toContain(`was created in account ${accountId}`)
     expect(failed.stderr).toContain(
       `--name ${DEFAULT_WORKER_NAME}-staging --secrets-file '${file}' --env 'staging'`

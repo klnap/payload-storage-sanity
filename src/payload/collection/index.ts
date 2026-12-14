@@ -16,7 +16,6 @@ import type {
   ResolvedImageOptimization,
   ResolvedVideoOptimization,
 } from '@/core/config/assetOptimization'
-import type { SanityUsageAccess } from '@/core/config/usageAccess'
 import type { ProcessingMode } from '@/core/processing/options'
 import { mediaAdmin } from '@/payload/collection/admin'
 import { buildMediaFields, hostFieldNames } from '@/payload/collection/fields'
@@ -106,7 +105,6 @@ export type ApplySanityMediaCollectionContext = {
   /** Enabled collections only; `false` entries are removed before this step. */
   collections: Record<string, true | SanityStorageCollectionOptions>
   configuredMediaSlugs: Set<string>
-  usageAccess?: SanityUsageAccess
   registerEndpoint: (endpoint: Endpoint) => void
   localizationLocales: LocaleLike[]
   pluginAdmin: SanityStoragePluginOptions['admin']
@@ -295,10 +293,7 @@ export function applySanityStorageToAssetCollection(
     admin: mediaAdmin(collection, {
       gallery: collectionAdmin.gallery,
       busyShield: collectionAdmin.uploadBusyShield,
-      videoPlayer: collectionAdmin.videoPlayer,
       titleInput,
-      usageAccess: ctx.usageAccess,
-      projectId: options.projectId,
       mongo: ctx.mongo,
       cdnBaseUrl,
       hasVideoSource: Boolean(videoSourceEndpoint),

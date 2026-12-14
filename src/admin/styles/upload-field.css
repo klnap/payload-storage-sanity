@@ -6,19 +6,80 @@
   margin-block-end: var(--spacing-field);
 }
 
+.pss-upload-field-preview:not(.pss-upload-field-preview--multiple) > .upload .upload-field-card,
+.pss-upload-field-preview--multiple
+  > .upload
+  .upload--has-many:has(> .upload--has-many__draggable-rows) {
+  border: 1px dotted var(--theme-elevation-400);
+  border-radius: var(--style-radius-s);
+  background: transparent;
+}
+
+.pss-upload-field-preview--multiple
+  > .upload
+  .upload--has-many:has(> .upload--has-many__draggable-rows) {
+  padding: var(--base);
+}
+
 .pss-upload-field-preview
   > .upload
-  .upload-field-card:has(
-    > .upload-relationship-details
-      > :is(.pss-upload-field-preview__slot--cover, .pss-upload-field-preview__slot--tile)
-  ) {
+  .upload-field-card:has(> .upload-relationship-details > .pss-upload-field-preview__slot--cover) {
+  padding: 0;
+}
+
+.pss-upload-field-preview
+  > .upload
+  .upload-field-card:has(> .upload-relationship-details > .pss-upload-field-preview__slot--tile) {
   border: 0;
   border-radius: 0;
   padding: 0;
 }
 
-.pss-upload-field-preview--multiple > .upload > .upload__dropzoneAndUpload {
-  row-gap: var(--base);
+.pss-upload-field-preview--multiple > .upload > .upload__dropzoneAndUpload > .upload__loadingRows {
+  display: grid;
+  min-block-size: calc(var(--base) * 4);
+  place-items: center;
+
+  > .shimmer-effect,
+  ~ .dropzone {
+    display: none;
+  }
+}
+
+.pss-upload-field-preview--multiple
+  > .upload
+  > .upload__dropzoneAndUpload:has(> .upload--has-many > .upload--has-many__draggable-rows) {
+  position: relative;
+
+  &:has(> .dropzone .upload__listToggler:enabled) > .upload--has-many {
+    cursor: pointer;
+  }
+
+  > .dropzone {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    opacity: 0;
+    pointer-events: none;
+    transition: none;
+  }
+
+  > .dropzone:has(:focus-visible) {
+    background: var(--theme-bg);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  &[data-pss-file-drag] > .dropzone {
+    border-color: var(--theme-success-500);
+    background: color-mix(in srgb, var(--theme-success-150) 60%, transparent);
+    opacity: 1;
+    pointer-events: auto;
+
+    > .upload__dropzoneContent {
+      visibility: hidden;
+    }
+  }
 }
 
 .pss-upload-field-preview--multiple > .upload .upload--has-many__draggable-rows {
@@ -115,24 +176,24 @@
     grid-area: 1 / 4;
   }
 
-  &:has(> .pss-upload-field-preview__slot--compact) {
-    --pss-upload-cover-toolbar: 2rem;
-  }
-
   &:has(> :is(.pss-upload-field-preview__slot--cover, .pss-upload-field-preview__slot--tile)) {
     position: relative;
 
     > .upload-relationship-details__imageAndDetails {
       display: none;
     }
+  }
+
+  &:has(> .pss-upload-field-preview__slot--cover) {
+    --pss-upload-cover-toolbar: calc(var(--base) * 2);
 
     .upload-relationship-details__edit,
     .upload-relationship-details__remove {
       position: absolute;
       z-index: 1;
       grid-area: auto;
-      inset-block-start: calc((3rem - var(--pss-upload-cover-toolbar, 3rem)) / 2);
-      block-size: var(--pss-upload-cover-toolbar, 3rem);
+      inset-block-start: 0;
+      block-size: var(--pss-upload-cover-toolbar);
     }
 
     .upload-relationship-details__edit {
@@ -148,28 +209,50 @@
 .pss-upload-field-preview--multiple
   > .upload
   .upload-field-card:has(> .upload-relationship-details > .pss-upload-field-preview__slot--tile) {
-  --pss-upload-tile-action-size: calc(var(--base) * 1.5);
-  --pss-upload-tile-action-inset: calc(var(--base) / 4);
-
   position: relative;
 
   > .upload-relationship-details {
     container-type: normal;
   }
 
+  .upload-relationship-details__edit {
+    inset-inline-start: 6px;
+  }
+
+  .upload-relationship-details__remove {
+    inset-inline-end: 6px;
+  }
+
   :is(.upload-relationship-details__edit, .upload-relationship-details__remove) {
     position: absolute;
     z-index: 2;
-    inset-block-start: var(--pss-upload-tile-action-inset);
+    grid-area: auto;
+    inset-block-start: 6px;
     display: grid;
-    inline-size: var(--pss-upload-tile-action-size);
-    block-size: var(--pss-upload-tile-action-size);
+    inline-size: 26px;
+    block-size: 26px;
     place-items: center;
+    border: 0;
+    padding: 0;
     background: transparent;
-    color: var(--theme-elevation-800);
+    color: var(--theme-elevation-900);
 
-    &:is(:hover, :focus-visible) {
-      color: var(--theme-elevation-1000);
+    .btn__icon {
+      inline-size: 18px;
+      block-size: 18px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--style-radius-s);
+      background: var(--theme-elevation-50);
+    }
+
+    .stroke {
+      stroke: currentColor;
+      stroke-width: 1.25;
+    }
+
+    &:is(:hover, :focus-visible) .btn__icon {
+      background: var(--theme-elevation-150);
     }
   }
 
@@ -188,14 +271,6 @@
     }
   }
 
-  .upload-relationship-details__edit {
-    inset-inline-start: var(--pss-upload-tile-action-inset);
-  }
-
-  .upload-relationship-details__remove {
-    inset-inline-end: var(--pss-upload-tile-action-inset);
-  }
-
   @media (hover: hover) and (pointer: fine) {
     /* A pointer drag can leave focus on the handle after the pointer exits. */
     &:not(:hover, :has(:focus-visible))
@@ -204,6 +279,10 @@
       pointer-events: none;
     }
   }
+}
+
+.btn__icon:has(> .pss-upload-field-preview__open) > .icon--edit {
+  display: none;
 }
 
 .upload-relationship-details__filename:has(> .pss-upload-field-preview__link)
@@ -244,13 +323,13 @@
 
   > .pss-asset-preview {
     margin-block: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
 
   &.pss-upload-field-preview__slot--compact > .pss-asset-preview {
-    --pss-upload-cover-spacing: 1rem;
-
     height: clamp(160px, calc(var(--pss-upload-cover-height) * 0.8), 45svh);
-    padding-block-end: var(--pss-upload-cover-spacing);
   }
 }
 
@@ -296,6 +375,7 @@
 }
 
 .pss-upload-field-preview__video-content {
+  container-type: size;
   position: absolute;
   inset: 0;
   display: grid;
@@ -309,7 +389,13 @@
 
 .pss-upload-field-preview__slot--cover {
   .pss-upload-field-preview__thumbnail {
-    inset: var(--base);
+    inset: var(--pss-upload-cover-toolbar) var(--base);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .pss-upload-field-preview__video {
+    background: var(--theme-bg);
   }
 }
 
@@ -321,11 +407,6 @@
     block-size: 100%;
     object-fit: cover;
   }
-}
-
-/* Tiles are cover-fitted, so nothing is letterboxed and the backdrop is never fetched. */
-.pss-upload-field-preview__slot--tile .pss-ambient-backdrop {
-  display: none;
 }
 
 .pss-upload-field-preview__slot--tiny-media .pss-upload-field-preview__thumbnail img {
@@ -340,16 +421,14 @@
   object-position: center;
 }
 
-.pss-upload-field-preview__slot--compact .pss-upload-field-preview__thumbnail {
-  inset: calc(var(--base) / 4) min(3rem, 20%);
-}
-
 .pss-upload-field-preview__play {
   position: absolute;
-  box-sizing: content-box;
-  inline-size: calc(var(--base) * 0.8);
-  block-size: calc(var(--base) * 0.8);
-  padding: calc(var(--base) / 4);
+  --pss-play-size: clamp(20px, 12cqmin, 72px);
+
+  box-sizing: border-box;
+  inline-size: var(--pss-play-size);
+  block-size: var(--pss-play-size);
+  padding: calc(var(--pss-play-size) / 5);
   border-radius: 50%;
   background: rgb(0 0 0 / 48%);
   color: #fff;

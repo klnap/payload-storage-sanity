@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { ScaffoldError } from './errors.js'
 import { quoteShellArgument } from './instructions.js'
@@ -36,8 +37,22 @@ function wranglerEnvironment() {
   }
 }
 
-function wranglerJSON<T>(args: string[], help: string): T {
-  const result = spawnSync('bunx', ['--no-install', 'wrangler', ...args], {
+function resolveWrangler(): string {
+  const require = createRequire(resolve('package.json'))
+  try {
+    const manifest = require.resolve('wrangler/package.json')
+    const { bin } = require(manifest) as { bin: { wrangler: string } }
+    return require.resolve(resolve(dirname(manifest), bin.wrangler))
+  } catch {
+    throw new ScaffoldError(
+      'MISSING_WRANGLER',
+      'Install the Worker dependencies in the generated directory before deploying.'
+    )
+  }
+}
+
+function wranglerJSON<T>(wrangler: string, args: string[], help: string): T {
+  const result = spawnSync(process.execPath, [wrangler, ...args], {
     encoding: 'utf8',
     env: wranglerEnvironment(),
     timeout: DEPLOY_TIMEOUT_MS,
@@ -90,7 +105,7 @@ function assertRequiredSecrets(values: SecretValues): void {
   }
 }
 
-function getAccountId(config: Config, env: WranglerEnvironment): string {
+function getAccountId(wrangler: string, config: Config, env: WranglerEnvironment): string {
   const configured = env.account_id ?? config.account_id
   const requested = process.env.CLOUDFLARE_ACCOUNT_ID
   if (configured && requested && configured !== requested) {
@@ -103,15 +118,16 @@ function getAccountId(config: Config, env: WranglerEnvironment): string {
   if (explicit && ACCOUNT_ID.test(explicit)) return explicit
   if (!explicit) {
     const identity = wranglerJSON<{ accounts?: Array<{ id?: string }> }>(
+      wrangler,
       ['whoami', '--json'],
-      'Could not determine the Wrangler account. Run bun install and bunx wrangler login, then retry.'
+      'Could not determine the Wrangler account. Run wrangler login with your local package runner, then retry.'
     )
     const account = identity?.accounts?.length === 1 ? identity.accounts[0]?.id : undefined
     if (account && ACCOUNT_ID.test(account)) return account
   }
   throw new ScaffoldError(
     'CLOUDFLARE_ACCOUNT_REQUIRED',
-    'Set CLOUDFLARE_ACCOUNT_ID to the intended 32-character account ID shown by bunx wrangler whoami.'
+    'Set CLOUDFLARE_ACCOUNT_ID to the intended 32-character account ID shown by wrangler whoami.'
   )
 }
 
@@ -217,15 +233,17 @@ export async function deployCloudflare({
     : undefined
   if (injectedSecrets) assertRequiredSecrets(injectedSecrets)
   else await validateSecrets(file)
-  const accountId = getAccountId(config, env)
+  const wrangler = resolveWrangler()
+  const accountId = getAccountId(wrangler, config, env)
   const auth = wranglerJSON<{ token?: string }>(
+    wrangler,
     ['auth', 'token', '--json'],
-    'Could not authenticate with Wrangler. Run bun install and bunx wrangler login, then retry.'
+    'Could not authenticate with Wrangler. Run wrangler login with your local package runner, then retry.'
   )
   if (typeof auth?.token !== 'string' || !auth.token) {
     throw new ScaffoldError(
       'WRANGLER_AUTH',
-      'Sign in with bunx wrangler login or use CLOUDFLARE_API_TOKEN with Workers Scripts Write access.',
+      'Sign in with the local wrangler login command, or use CLOUDFLARE_API_TOKEN with Workers Scripts Write access.',
       1
     )
   }
@@ -243,10 +261,9 @@ export async function deployCloudflare({
     }
     await reserveWorkerName(accountId, name, auth.token)
     const result = spawnSync(
-      'bunx',
+      process.execPath,
       [
-        '--no-install',
-        'wrangler',
+        wrangler,
         'deploy',
         '--strict',
         '--config',
@@ -275,8 +292,8 @@ export async function deployCloudflare({
           (injectedSecrets
             ? 'Put the same two bindings in a private JSON file at the path below.\n'
             : '') +
-          'Retry in the same account with:\n' +
-          `  CLOUDFLARE_ACCOUNT_ID=${accountId} bunx wrangler deploy --strict --name ${name} --secrets-file ${quoteShellArgument(recoveryFile)}${optionalEnv}\n`
+          `Set CLOUDFLARE_ACCOUNT_ID=${accountId} and retry with your local package runner:\n` +
+          `  wrangler deploy --strict --name ${name} --secrets-file ${quoteShellArgument(recoveryFile)}${optionalEnv}\n`
       )
     }
     return result.status ?? 1

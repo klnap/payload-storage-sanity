@@ -1,5 +1,4 @@
-import type { SanityClient } from '@sanity/client'
-import { createImageUrlBuilder } from '@sanity/image-url'
+import { createImageUrlBuilder, type SanityModernClientLike } from '@sanity/image-url'
 import * as v from 'valibot'
 import type { SanityAssetReference } from '@/sanity/assets/asset'
 import { isSanityCompatibleHost } from '@/sanity/cdn/availability/isSanityCompatibleHost'
@@ -30,7 +29,7 @@ export type SanityImageSource =
 
 export type BuildSanityImageUrlOptions = ImageSize & {
   /** Needed only to build a URL from an asset reference that has no stored URL. */
-  client?: SanityClient
+  client?: SanityModernClientLike
   /** Replaces `https://cdn.sanity.io` in the returned URL. */
   cdnBaseUrl?: string
 }

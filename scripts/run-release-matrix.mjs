@@ -65,11 +65,20 @@ function run(args, cwd, overrides = {}) {
 }
 
 function installFixture(cwd) {
-  execFileSync('npm', ['install', '--no-audit', '--no-fund'], {
+  execFileSync('npm', ['install', '--strict-peer-deps', '--no-audit', '--no-fund'], {
     cwd,
     stdio: 'inherit',
     env: safeChildEnvironment(),
   })
+  const { packages } = JSON.parse(readFileSync(join(cwd, 'package-lock.json'), 'utf8'))
+  const payload = packages['node_modules/payload'].version
+  for (const [path, entry] of Object.entries(packages)) {
+    const name = path.split('node_modules/').at(-1)
+    if (name !== 'payload' && !name.startsWith('@payloadcms/')) continue
+    if (path !== `node_modules/${name}` || entry.version !== payload) {
+      throw new Error(`Expected one copy of ${name}@${payload}, found ${path}@${entry.version}`)
+    }
+  }
 }
 
 function packTarball(destDir) {

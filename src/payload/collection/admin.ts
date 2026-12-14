@@ -3,14 +3,12 @@ import type {
   ResolvedImageOptimization,
   ResolvedVideoOptimization,
 } from '@/core/config/assetOptimization'
-import type { SanityUsageAccess } from '@/core/config/usageAccess'
 import type { ProcessingMode } from '@/core/processing/options'
 import {
   ASSET_UPLOAD_IMPORT,
-  ASSET_UPLOAD_NEXT_VIDEO_IMPORT,
+  collectionHasTitleField,
   MEDIA_GALLERY_LIST_IMPORT,
   MEDIA_UPLOAD_BUSY_SHIELD_IMPORT,
-  SANITY_USAGE_ACTION_IMPORT,
 } from '@/payload/fields'
 
 type Admin = NonNullable<CollectionConfig['admin']>
@@ -18,10 +16,7 @@ type Admin = NonNullable<CollectionConfig['admin']>
 export type MediaAdminInput = {
   gallery?: boolean
   busyShield?: boolean
-  videoPlayer?: 'native' | 'next-video'
   titleInput: boolean
-  usageAccess?: SanityUsageAccess
-  projectId: string
   mongo?: boolean
   cdnBaseUrl?: string
   hasVideoSource: boolean
@@ -34,7 +29,7 @@ export type MediaAdminInput = {
 }
 
 /**
- * Wires the media admin: gallery and usage list view, upload component props, and the busy shield.
+ * Wires the media admin: gallery list view, upload component props, and the busy shield.
  * Host list and edit components win over the plugin's defaults.
  */
 export function mediaAdmin(collection: CollectionConfig, input: MediaAdminInput): Admin {
@@ -42,7 +37,6 @@ export function mediaAdmin(collection: CollectionConfig, input: MediaAdminInput)
   const existingList = admin?.components?.views?.list
   const existingEdit = admin?.components?.edit
   const galleryEnabled = input.gallery && !existingList?.Component
-  const usageToolbarEnabled = Boolean(input.usageAccess && !existingList?.Component)
   const cdnProps = input.cdnBaseUrl ? { cdnBaseUrl: input.cdnBaseUrl } : {}
   const uploadBusyShieldControls = input.busyShield
     ? [...(existingEdit?.beforeDocumentControls ?? []), MEDIA_UPLOAD_BUSY_SHIELD_IMPORT]
@@ -51,25 +45,18 @@ export function mediaAdmin(collection: CollectionConfig, input: MediaAdminInput)
   return {
     ...admin,
     disableCopyToLocale: admin?.disableCopyToLocale ?? true,
-    useAsTitle: admin?.useAsTitle ?? 'id',
+    useAsTitle:
+      admin?.useAsTitle ??
+      (input.titleInput || collectionHasTitleField(collection.fields) ? 'title' : 'id'),
     defaultColumns: admin?.defaultColumns ?? ['filename', 'id', 'updatedAt'],
     components: {
       ...admin?.components,
-      ...(galleryEnabled || usageToolbarEnabled
+      ...(galleryEnabled
         ? {
             views: {
               ...admin?.components?.views,
               list: {
                 ...existingList,
-                ...(usageToolbarEnabled && {
-                  actions: [
-                    ...(existingList?.actions ?? []),
-                    {
-                      path: SANITY_USAGE_ACTION_IMPORT,
-                      serverProps: { access: input.usageAccess, projectId: input.projectId },
-                    },
-                  ],
-                }),
                 Component: {
                   path: MEDIA_GALLERY_LIST_IMPORT,
                   clientProps: {
@@ -86,10 +73,7 @@ export function mediaAdmin(collection: CollectionConfig, input: MediaAdminInput)
       edit: {
         ...existingEdit,
         Upload: existingEdit?.Upload ?? {
-          path:
-            input.videoPlayer === 'next-video'
-              ? ASSET_UPLOAD_NEXT_VIDEO_IMPORT
-              : ASSET_UPLOAD_IMPORT,
+          path: ASSET_UPLOAD_IMPORT,
           clientProps: {
             ...cdnProps,
             filenameTitleFallback: admin?.useAsTitle == null || admin.useAsTitle === 'title',

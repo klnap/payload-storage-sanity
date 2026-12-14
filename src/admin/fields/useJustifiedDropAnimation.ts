@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { dropTarget } from './dropTarget'
 
 const itemSelector = ':scope > .upload--has-many__dragItem'
 const cardSelector = ':scope > .upload-field-card'
@@ -33,12 +34,13 @@ export function useJustifiedDropAnimation(list: HTMLElement | null) {
 
       // Payload's native strategy moves the neighbours between the source and destination.
       // Use that range to preview the same order while keeping each tile's original dimensions.
-      let targetIndex = activeIndex
+      const shifted: number[] = []
       for (const [index, item] of items.entries()) {
         if (index === activeIndex || !item.style.transform) continue
         const { m41, m42 } = new DOMMatrixReadOnly(item.style.transform)
-        if (m41 !== 0 || m42 !== 0) targetIndex = index
+        if (m41 !== 0 || m42 !== 0) shifted.push(index)
       }
+      const targetIndex = dropTarget(activeIndex, shifted)
       if (activeIndex === targetIndex) {
         clearPreview()
         return

@@ -94,6 +94,14 @@
   margin-block-end: var(--base);
 }
 
+.pss-asset-title:has(+ .pss-asset-upload--empty)::after {
+  display: block;
+  margin-block-start: var(--base);
+  margin-inline: calc(-1 * var(--gutter-h));
+  border-block-end: 1px solid var(--theme-elevation-100);
+  content: "";
+}
+
 .pss-audio-preview-content {
   display: flex;
   width: min(100%, 42rem);

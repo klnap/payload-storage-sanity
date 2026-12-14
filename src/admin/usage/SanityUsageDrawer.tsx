@@ -13,7 +13,7 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 import { formatAdminURL } from 'payload/shared'
-import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { SANITY_STORAGE_PATHS } from '@/core/endpointPaths'
 import {
   SANITY_STORAGE_I18N_KEYS as K,
@@ -27,7 +27,6 @@ import {
   sanityUsageRetryAfter,
 } from '@/core/sanityUsage'
 import { MediaLoadBoundary } from '../MediaLoadBoundary'
-import { SanityUsageToolbarContext } from './SanityUsageToolbarSlot'
 import '../styles/sanity-usage.css'
 
 const SanityUsageContent = lazy(() =>
@@ -35,9 +34,10 @@ const SanityUsageContent = lazy(() =>
 )
 
 function UsageLoading() {
+  const { t } = useTranslation()
   return (
-    <div className='pss-sanity-usage__loading' role='status'>
-      <Spinner size='sm' />
+    <div aria-label={t('general:loading')} className='pss-sanity-usage__loading' role='status'>
+      <Spinner loadingText={null} size='lg' />
     </div>
   )
 }
@@ -76,9 +76,8 @@ export function SanityUsageDrawer({
   userCollection: string
   userId: string | number
 }) {
-  const inToolbar = useContext(SanityUsageToolbarContext)
   const { user } = useAuth()
-  if (!inToolbar || !user || user.collection !== userCollection || user.id !== userId) return null
+  if (!user || user.collection !== userCollection || user.id !== userId) return null
   return <UsageDrawer projectId={projectId} />
 }
 
@@ -202,6 +201,7 @@ function UsageDrawer({ projectId }: { projectId: string }) {
   }, [load, open])
 
   const shown = verified ? data : undefined
+  const initialLoading = !shown && (!error || loading)
 
   return (
     <>
@@ -230,8 +230,12 @@ function UsageDrawer({ projectId }: { projectId: string }) {
           <circle cx='12' cy='14' r='1' />
         </svg>
       </Pill>
-      <Drawer slug={slug} title={mt(K.sanityUsageDrawerTitle)}>
-        {!shown && (!error || loading) ? (
+      <Drawer
+        Header={initialLoading ? null : undefined}
+        slug={slug}
+        title={mt(K.sanityUsageDrawerTitle)}
+      >
+        {initialLoading ? (
           <UsageLoading />
         ) : (
           <MediaLoadBoundary

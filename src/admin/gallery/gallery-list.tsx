@@ -16,7 +16,6 @@ import type { ListViewClientProps } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
-import { SanityUsageToolbarSlot } from '../usage/SanityUsageToolbarSlot'
 import { useMediaTranslation } from '../useMediaTranslation'
 import { presentMedia } from './asset'
 import { type GalleryLayout, MediaCard } from './asset-card'
@@ -316,13 +315,8 @@ export function GalleryList({
     () => false
   )
 
-  const beforeActions =
-    props.viewType === 'list' && !isInDrawer
-      ? [...(props.beforeActions ?? []), <SanityUsageToolbarSlot key='sanity-usage' />]
-      : props.beforeActions
-
   if (!enabled) {
-    return <DefaultListView {...props} beforeActions={beforeActions} />
+    return <DefaultListView {...props} />
   }
 
   return (
@@ -330,9 +324,9 @@ export function GalleryList({
       {...props}
       beforeActions={
         mobile
-          ? beforeActions
+          ? props.beforeActions
           : [
-              ...(beforeActions ?? []),
+              ...(props.beforeActions ?? []),
               <GalleryControls
                 key='media-views'
                 mobile={false}

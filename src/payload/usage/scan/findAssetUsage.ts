@@ -6,13 +6,13 @@ import type { MediaUploadTarget } from './collectAssetUploadTargets'
 import { collectMediaUploadTargets, collectRichTextHosts } from './collectAssetUploadTargets'
 import { forEachMediaReference } from './richTextReferences'
 import {
-  type UsageLabelContext,
   collectionUsageEntry,
   globalUsageEntry,
-  versionUsageEntry,
+  type UsageLabelContext,
   type VersionRecord,
+  versionUsageEntry,
 } from './usageEntries'
-import { type UsageMatches, compareUsageEntries, createUsageMatches } from './usageMatches'
+import { compareUsageEntries, createUsageMatches, type UsageMatches } from './usageMatches'
 
 export type FindMediaUsageArgs = {
   config: SanitizedConfig
@@ -441,12 +441,13 @@ export async function findMediaUsage(args: FindMediaUsageArgs): Promise<MediaUsa
   }
   const draftLayers: boolean[] = includePublishedAndDraft ? [false, true] : [true]
 
-  for (const target of collectMediaUploadTargets(config, mediaCollectionSlug)) {
+  const language = req?.i18n?.language ?? req?.locale ?? scan.labels.fallbackLocale ?? undefined
+  for (const target of collectMediaUploadTargets(config, mediaCollectionSlug, language)) {
     await scanRelationshipTarget(scan, target, draftLayers)
     if (scan.matches.shouldStop()) return scan.matches.entries
   }
 
-  for (const host of collectRichTextHosts(config, mediaCollectionSlug)) {
+  for (const host of collectRichTextHosts(config, mediaCollectionSlug, language)) {
     await scanRichTextHost(scan, host, draftLayers)
     if (scan.matches.shouldStop()) return scan.matches.entries
   }

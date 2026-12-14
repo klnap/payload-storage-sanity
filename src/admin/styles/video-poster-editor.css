@@ -25,9 +25,6 @@
   align-items: center;
   min-width: 0;
   min-height: calc(8rem + 2 * var(--edit-upload-cell-spacing));
-}
-
-.pss-video-edit[data-detached-controls="true"] .edit-upload__crop {
   --pss-video-controls-height: 3.5rem;
   --pss-video-offset: calc(var(--pss-video-controls-height) + var(--pss-editor-section-padding));
   padding-bottom: calc(var(--edit-upload-cell-spacing) + var(--pss-video-offset) + 1rem);
@@ -54,13 +51,13 @@
 
 /* Extend the player to the column edges while leaving its picture in the crop frame. */
 /* The player theme assumes controls over dark video. Detached controls sit on the page background. */
-.pss-video-edit[data-detached-controls="true"] media-theme-yt {
+.pss-video-edit media-theme-yt {
   --media-primary-color: var(--theme-elevation-800);
   --media-menu-background: var(--theme-elevation-0);
   --media-control-hover-background: var(--theme-elevation-100);
 }
 
-.pss-video-edit[data-detached-controls="true"] .pss-video-editor-playback {
+.pss-video-edit .pss-video-editor-playback {
   --pss-video-media-left: calc((100cqw - var(--pss-video-frame-width)) / 2 + var(--gutter-h));
   --pss-video-media-right: calc(
     (100cqw - var(--pss-video-frame-width)) /
@@ -79,7 +76,7 @@
   left: calc(0px - var(--pss-video-media-left));
 }
 
-.pss-video-edit[data-detached-controls="true"] .pss-video-preview__error {
+.pss-video-edit .pss-video-preview__error {
   inset: 0 var(--pss-video-media-right) var(--pss-video-media-bottom) var(--pss-video-media-left);
 }
 
@@ -89,33 +86,6 @@
   height: 100%;
   opacity: 0;
   pointer-events: none;
-}
-
-.pss-video-edit[data-detached-controls="false"] .edit-upload__reactCrop {
-  pointer-events: none;
-}
-
-.pss-video-edit[data-detached-controls="false"] .pss-editor-crop-surface {
-  clip-path: inset(0 0 min(3.5rem, 100%) 0);
-  pointer-events: auto;
-}
-
-.pss-video-edit[data-detached-controls="false"] .ReactCrop__drag-elements > div,
-.pss-video-edit[data-detached-controls="false"] .ReactCrop__crop-selection::before {
-  pointer-events: auto;
-}
-
-.pss-video-edit[data-detached-controls="false"] .ReactCrop__crop-selection::before {
-  position: absolute;
-  inset: 0.5rem auto auto 50%;
-  width: min(2rem, 50%);
-  height: 0.65rem;
-  border: 1px solid rgb(0 0 0 / 60%);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 85%);
-  content: "";
-  cursor: grab;
-  transform: translateX(-50%);
 }
 
 .pss-video-poster-frame {
@@ -325,7 +295,7 @@
 
 /* Media Chrome renders controls outside its slotted video. */
 @supports not (object-view-box: inset(0%)) {
-  .pss-video-preview[data-draft-crop][data-themed-player] video[slot="media"] {
+  .pss-video-preview[data-draft-crop] video[slot="media"] {
     object-fit: fill;
     transform: translate(var(--pss-video-crop-left), var(--pss-video-crop-top))
       scale(var(--pss-video-crop-scale-x), var(--pss-video-crop-scale-y));

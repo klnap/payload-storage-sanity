@@ -1,6 +1,6 @@
 import { cloudStoragePlugin } from '@payloadcms/plugin-cloud-storage'
-import type { SanityClient } from '@sanity/client'
 import type { PluginOptions as CloudStoragePluginOptions } from '@payloadcms/plugin-cloud-storage/types'
+import type { SanityClient } from '@sanity/client'
 import type { Config, Payload, Plugin } from 'payload'
 import type { SanityStorageCollectionOptions, SanityStoragePluginOptions } from '@/core/config'
 import {
@@ -51,11 +51,11 @@ import {
 import {
   assertCollectionSlugFree,
   assertMediaCollectionsReady,
-  nativeVerifier,
   assertNativeImageUploadOptions,
   assertSharpUploadOptions,
   assertTransportSyncCompatible,
   assertUploadTransportAllowed,
+  nativeVerifier,
 } from './pluginValidation'
 
 export type SanityStorageOptions = SanityStoragePluginOptions
@@ -272,7 +272,6 @@ export function createSanityStorage(
         options: resolvedOptions,
         collections,
         configuredMediaSlugs,
-        usageAccess,
         registerEndpoint: (endpoint) => endpoints.push(endpoint),
         localizationLocales,
         pluginAdmin,

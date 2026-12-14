@@ -3,9 +3,9 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { FileTypeIcon } from '../file-type/FileTypeIcon'
 import { AssetPreview } from '../upload/preview/AssetPreview'
+import { hasLetterbox } from '../upload/preview/ambientBackdrop'
 import { useMediaTranslation } from '../useMediaTranslation'
 import type { presentMedia } from './asset'
-import { hasLetterbox } from '../upload/preview/ambientBackdrop'
 import { layoutRatio, maxTileWidth, type TileSize, targetHeight, tileRatio } from './justified'
 
 type Media = ReturnType<typeof presentMedia>
@@ -146,7 +146,7 @@ export function MediaCard({
         src={media.kind === 'video' ? media.poster : media.thumbnail}
       />
       {media.kind === 'video' && previewing && !previewFailed && media.videoUrl ? (
-        <AssetPreview.NativeVideo
+        <video
           aria-hidden='true'
           className='pss-gallery-card__video-preview'
           key={media.videoUrl}

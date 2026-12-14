@@ -4,13 +4,7 @@
     "interface": true,
     "type": true
   },
-  "ignoreDependencies": [
-    "tsc-alias",
-    "webpack-cli",
-    "css-loader",
-    "@payloadcms/translations",
-    "@swc/core"
-  ],
+  "ignoreDependencies": ["tsc-alias", "webpack-cli", "css-loader", "@swc/core"],
   "ignoreUnresolved": [
     "scripts/verify-css-side-effects.mjs",
     "scripts/check-pack.mjs",
@@ -29,7 +23,6 @@
         "src/consumers/next/index.ts",
         "src/consumers/next/loader.ts",
         "src/admin/public.ts",
-        "src/admin/video.ts",
         "src/sanity/client/index.ts",
         "src/sanity/client/public.ts",
         "src/sanity/folders/index.ts",

@@ -10,25 +10,6 @@ export type VerifySanityWebhookArgs = {
 
 export type VerifySanityWebhookResult = { valid: true } | { valid: false; reason: string }
 
-type ParsedSignatureHeader = {
-  timestamp?: string
-  signature?: string
-}
-
-function parseSignatureHeader(header: string): ParsedSignatureHeader {
-  const parts = header.split(',').map((part) => part.trim())
-  const parsed: ParsedSignatureHeader = {}
-
-  for (const part of parts) {
-    const [key, value] = part.split('=')
-    if (!key || !value) continue
-    if (key === 't') parsed.timestamp = value
-    if (key === 'v1') parsed.signature = value
-  }
-
-  return parsed
-}
-
 /** Validates Sanity webhook HMAC signatures (`sanity-webhook-signature` header). */
 export function verifySanityWebhookSignature({
   rawBody,
@@ -44,13 +25,14 @@ export function verifySanityWebhookSignature({
     return { valid: false, reason: 'Webhook secret is not configured' }
   }
 
-  const { timestamp, signature } = parseSignatureHeader(signatureHeader)
+  const [, timestamp, signature] =
+    /^t=([1-9]\d{12}),v1=([A-Za-z0-9_-]{43})$/.exec(signatureHeader) ?? []
 
   if (!timestamp || !signature) {
     return { valid: false, reason: 'Malformed sanity-webhook-signature header' }
   }
 
-  const ageSeconds = Math.abs(Date.now() / 1000 - Number(timestamp))
+  const ageSeconds = Math.abs(Date.now() - Number(timestamp)) / 1000
   if (!Number.isFinite(ageSeconds) || ageSeconds > maxAgeSeconds) {
     return { valid: false, reason: 'Webhook signature timestamp is outside the allowed window' }
   }
@@ -58,19 +40,8 @@ export function verifySanityWebhookSignature({
   const expected = createHmac('sha256', secret)
     .update(`${timestamp}.`, 'utf8')
     .update(rawBody)
-    .digest('hex')
+    .digest('base64url')
 
-  if (!/^[0-9a-f]+$/i.test(signature)) {
-    return { valid: false, reason: 'Invalid webhook signature encoding' }
-  }
-
-  const signatureBuffer = Buffer.from(signature, 'hex')
-  const expectedBuffer = Buffer.from(expected, 'hex')
-
-  if (signatureBuffer.length !== expectedBuffer.length) {
-    return { valid: false, reason: 'Invalid webhook signature' }
-  }
-
-  const valid = timingSafeEqual(signatureBuffer, expectedBuffer)
+  const valid = timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
   return valid ? { valid: true } : { valid: false, reason: 'Invalid webhook signature' }
 }

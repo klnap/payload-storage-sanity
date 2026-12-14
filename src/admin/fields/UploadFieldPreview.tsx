@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  Spinner,
   UploadField,
   useConfig,
   useFieldPath,
@@ -8,19 +9,19 @@ import {
   useLocale,
   useTranslation,
 } from '@payloadcms/ui'
+import { ExternalLinkIcon } from '@payloadcms/ui/icons/ExternalLink'
 import type { UploadFieldClientProps } from 'payload'
 import { type CSSProperties, Fragment, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { applyImageParams, isImagePath } from '@/consumers/imageParams'
 import { type ResolvedPreviewSize, resolvePreviewSize } from '@/core/config/previewSize'
 import { isSanityCompatibleHost } from '@/sanity/cdn'
-import { getSanityHasAlpha, getSanityLqip } from '../gallery/lqip'
 import { AssetPreview } from '../upload/preview/AssetPreview'
-import { resolveAmbientBackdrop } from '../upload/preview/ambientBackdrop'
-import { RelationshipImagePreview, RelationshipVideoPreview, RowPreview } from './RelationshipMedia'
+import { RelationshipImagePreview, RelationshipVideoPreview } from './RelationshipMedia'
 import { absoluteURL, matchPreviewRows, selectedAssets } from './relationshipPreview'
-import { usePreviewDocuments } from './usePreviewDocuments'
+import { useGalleryDropzone } from './useGalleryDropzone'
 import { useJustifiedTiles } from './useJustifiedTiles'
+import { usePreviewDocuments } from './usePreviewDocuments'
 import { useUploadRows } from './useUploadRows'
 
 const defaultSize = resolvePreviewSize(undefined, 'admin.previewSize')
@@ -70,7 +71,7 @@ export function UploadFieldPreview({
   const docs = usePreviewDocuments(selection, config.routes.api, locale)
   const root = useRef<HTMLDivElement>(null)
 
-  const { rows, tileList } = useUploadRows(root, { disabled, multiple })
+  const { loadingRows, rows, tileList } = useUploadRows(root, { disabled, multiple })
 
   const items = useMemo(() => {
     const assets = selection.map(({ collection, id }) => {
@@ -80,6 +81,7 @@ export function UploadFieldPreview({
     return matchPreviewRows(rows, assets, previewCollections)
   }, [selection, docs, config.serverURL, rows, previewCollections])
 
+  useGalleryDropzone(tileList)
   const sizes = useJustifiedTiles({ docs, items, tileList })
 
   const readOnly = props.readOnly || schemaReadOnly || field.admin?.readOnly
@@ -98,6 +100,13 @@ export function UploadFieldPreview({
       }
     >
       <UploadField {...props} field={{ ...field, displayPreview: false }} readOnly={readOnly} />
+      {loadingRows &&
+        createPortal(
+          <div aria-label={t('general:loading')} role='status'>
+            <Spinner loadingText={null} size='md' />
+          </div>,
+          loadingRows
+        )}
       {items.map(({ row, asset, enabled, media }) => {
         if (!enabled) return null
         const doc = asset?.doc
@@ -129,17 +138,6 @@ export function UploadFieldPreview({
             : managed && media !== 'image'
               ? undefined
               : (still?.href ?? thumbnail?.href ?? (media === 'image' ? file?.href : undefined))
-        const backdrop =
-          media === 'image' || media === 'video'
-            ? resolveAmbientBackdrop({
-                kind: media,
-                lqip: doc ? getSanityLqip(doc as Record<string, unknown>) : undefined,
-                image,
-                poster: image,
-                mime: typeof doc?.mimeType === 'string' ? doc.mimeType : undefined,
-                hasAlpha: doc ? getSanityHasAlpha(doc as Record<string, unknown>) : undefined,
-              })
-            : undefined
         const video =
           media === 'video' &&
           managed &&
@@ -152,7 +150,10 @@ export function UploadFieldPreview({
         const previewTarget = (cover || multiple) && row.node.parentElement
         const link = !cover && !multiple && managed && isSanitySource(file) ? file?.href : undefined
         const preview = (
-          <RowPreview backdrop={backdrop} key={video ?? image}>
+          <AssetPreview.ThumbnailSurface
+            className='pss-upload-field-preview__thumbnail'
+            key={video ?? image}
+          >
             {media === 'video' ? (
               <RelationshipVideoPreview
                 hoverTarget={
@@ -165,7 +166,7 @@ export function UploadFieldPreview({
             ) : (
               <RelationshipImagePreview src={image} />
             )}
-          </RowPreview>
+          </AssetPreview.ThumbnailSurface>
         )
         return (
           <Fragment key={row.key}>
@@ -185,18 +186,23 @@ export function UploadFieldPreview({
                 }
               >
                 {cover ? (
-                  <AssetPreview.Frame fitViewport={false}>
-                    <AssetPreview.Toolbar>
-                      <span />
-                    </AssetPreview.Toolbar>
-                    <AssetPreview.Content>{preview}</AssetPreview.Content>
-                  </AssetPreview.Frame>
+                  <AssetPreview.Frame fitViewport={false}>{preview}</AssetPreview.Frame>
                 ) : (
                   preview
                 )}
               </div>,
               previewTarget || row.node
             )}
+            {row.openIconSlot &&
+              createPortal(
+                <>
+                  <ExternalLinkIcon className='pss-upload-field-preview__open' />
+                  <span className='pss-gallery-visually-hidden'>
+                    {t('general:open')} {row.filename}
+                  </span>
+                </>,
+                row.openIconSlot
+              )}
             {row.drag &&
               createPortal(
                 <span className='pss-gallery-visually-hidden'>

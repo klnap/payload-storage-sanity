@@ -51,6 +51,24 @@ Never bypass unresolved remote deletion safeguards without authoritative positiv
 
 Applications must audit their own resolved dependency graph, including optional peers and native executables. A passing package verification or a release-specific security exception does not establish that an application is free of vulnerabilities.
 
+### 0.7.0 candidate decision · 14 December 2026
+
+This decision covers only the reviewed 0.7.0 candidate through 20 December 2026 UTC. It expires at 00:00 UTC on 21 December. It grants no publication or deployment authority. The recorded findings remain open. The 0.6.0 decision has no effect on this version.
+
+Both Bun profiles reported the same five advisories. The package now installs next-video for every consumer. The two player entrypoints exclude the affected provider modules from their browser bundles. This evidence does not extend to other entrypoints or applications.
+
+- **DOMPurify 3.4.17** — GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. Payload UI loads Monaco 0.58.0 through its React wrapper. The inspected sanitizer calls do not enable template mode or evaluate sanitized markup as a template. Reject template evaluation or reparsing into such a sink. Require a supported Monaco update covering both the pinned and embedded copies at 3.5.0 or later.
+- **Zod 4.1.11** — GHSA-mrhx-c7xc-m3w5. Vercel Blob resolves OIDC 3.8.10 and CLI config 0.3.1. The inspected player imports do not validate untrusted collections through this path. Reject provider configuration use under this decision. Seek an upstream chain resolving at least 4.6.6.
+- **Minimatch 10.2.6** — GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4. Mux provider filename matching can consume excessive resources or misclassify paths. No provider or host-supplied glob is covered. Both next-video 2.8.3 and 2.9.0 require v10. A supported upgrade must reach at least 11.0.8.
+
+The independently audited, SHA-512-pinned npm 12.2.3 archive has 28 findings. These comprise 23 in tar 7.5.22, three in glob 13.0.6 and two in minimatch 10.2.5. The [individual advisory IDs and affected operations](https://github.com/klnap/payload-storage-sanity/blob/v0.6.0/docs/security-0.6.0.md#individual-dispositions) were rechecked against this CLI and the unchanged release workflow. The new decision covers those exact operations and findings only. No supported fixed CLI was available. Recheck for a bundle with tar 8.0.2, glob 14.0.6 and minimatch 11.0.8 or equivalent upstream fixes.
+
+Use only reviewed repository patterns and regular-file archives with verified paths. Process dependency archives only on disposable runners without publish credentials. Keep the privileged job isolated from npm installs. It must verify the source commit and SHA-512 before Trusted Publishing. Keep registry signature and provenance checks. Crafted archive metadata, resource exhaustion or a compromised build could still affect verification or publication.
+
+The separate npm Admin sandbox resolved two additional high findings in Happy DOM 20.14.6 ([import handling](https://github.com/advisories/GHSA-834v-8h66-3h79) and [outbound requests](https://github.com/advisories/GHSA-c8p4-j97h-3vg8)) and one moderate [esbuild development-server finding](https://github.com/advisories/GHSA-67mh-4wv8-2f99) in 0.18.20. Payload rich text imports the Lexical headless root. Its separate DOM subpath loads Happy DOM and was absent from the inspected production routes. Drizzle tooling installed the older esbuild without starting its server. Limit this assessment to isolated fixture builds. Do not process untrusted HTML through that DOM implementation or start the affected server. Require supported paths to Happy DOM 21.0.4 and esbuild 0.25.0 or later before such use. No host advisory is added to the release audit allowance.
+
+The gate binds the package version, manifest, lock, consumed Changesets, tracked sources including README, and complete audit inventories. Any changed input requires fresh review. Revoke for a supported fix, new reachable path, changed privilege, compromised input or failure of a required control. No renewal or override is authorized.
+
 ### 0.6.0 release dependency review
 
 The December 7, 2026 pre-release dependency snapshot (package version 0.5.0, intended release 0.6.0) reported 29 unique advisories in five packages: 22 high, six moderate, and one low. The production audit profile reported five advisories, two high. Updating the Worker tooling to Wrangler 4.171.0 resolved the recorded `ws` advisory ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)); the remaining findings were not resolved by compatible upstream updates available to the reviewed snapshot.

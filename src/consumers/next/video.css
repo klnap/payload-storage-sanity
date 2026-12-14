@@ -5,6 +5,17 @@
   min-height: 0;
 }
 
+/* Before the theme upgrades, next-video places the media in the first grid cell. */
+:not(:defined) > .pss-consumer-video[slot="media"] {
+  width: 100%;
+  height: 100%;
+}
+
+:not(:defined) > .pss-managed-video-poster[slot="poster"] {
+  grid-area: 1 / 1;
+  z-index: 1;
+}
+
 .pss-video-poster-shell {
   position: relative;
   display: grid;
@@ -46,7 +57,7 @@
   object-position: var(--media-object-position, center);
 }
 
-.pss-background-player .pss-background-poster {
+.pss-background-poster {
   overflow: hidden;
 }
 

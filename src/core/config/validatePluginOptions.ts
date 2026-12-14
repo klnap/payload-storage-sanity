@@ -34,10 +34,7 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
     )
   }
 
-  const validateAdmin = (
-    admin: { videoPlayer?: string; titleInput?: boolean } | undefined,
-    path: string
-  ) => {
+  const validateAdmin = (admin: { titleInput?: boolean } | undefined, path: string) => {
     if (admin && Object.hasOwn(admin, 'videoOptimization')) {
       throw new Error(
         `[@klnap/payload-storage-sanity] \`${path}.videoOptimization\` was replaced by the plugin option \`optimization.video\`.`
@@ -45,15 +42,6 @@ export function validateSanityStoragePluginOptions(options: SanityStoragePluginO
     }
     if (admin?.titleInput !== undefined && typeof admin.titleInput !== 'boolean') {
       throw new Error(`[@klnap/payload-storage-sanity] \`${path}.titleInput\` must be a boolean.`)
-    }
-    if (
-      admin?.videoPlayer !== undefined &&
-      admin.videoPlayer !== 'native' &&
-      admin.videoPlayer !== 'next-video'
-    ) {
-      throw new Error(
-        `[@klnap/payload-storage-sanity] \`${path}.videoPlayer\` must be "native" or "next-video".`
-      )
     }
   }
 

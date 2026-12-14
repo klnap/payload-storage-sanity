@@ -66,11 +66,6 @@
     ],
     "types": []
   },
-  "./admin/video": {
-    "default": false,
-    "runtime": ["AssetUploadNextVideo"],
-    "types": []
-  },
   "./client": {
     "default": false,
     "runtime": ["createSanityClient", "SANITY_IMAGE_METADATA_EXTRACT"],

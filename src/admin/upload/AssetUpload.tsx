@@ -19,16 +19,7 @@ import {
 } from '@payloadcms/ui'
 import type { ClientCollectionConfig, SanitizedCollectionConfig } from 'payload'
 import { uploadRequiresServerValidation, validateMimeType } from 'payload/shared'
-import {
-  type ChangeEvent,
-  type ComponentType,
-  lazy,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { type ChangeEvent, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { resolvePublicUrl } from '@/assets/delivery'
 import type { SanityMediaDocument } from '@/assets/document'
 import { resolveLocalizedAlt } from '@/assets/projection/resolveLocalizedAlt'
@@ -59,7 +50,6 @@ import { planVideoEdit } from './editor/videoEditPlan'
 import { AssetMetadata } from './preview/AssetMetadata'
 import { AssetPreview } from './preview/AssetPreview'
 import { AudioAssetPreview } from './preview/AudioAssetPreview'
-import { resolveAmbientBackdrop } from './preview/ambientBackdrop'
 import { DocumentAssetPreview } from './preview/DocumentAssetPreview'
 import { resolveDocumentLinks } from './preview/documentPreview'
 import { FileAssetPreview } from './preview/FileAssetPreview'
@@ -67,7 +57,7 @@ import { ImageAssetPreview } from './preview/ImageAssetPreview'
 import { RevertReplacementIcon } from './preview/RevertReplacementIcon'
 import { useDraftVideoPoster } from './preview/useDraftVideoPoster'
 import { useObjectUrl } from './preview/useObjectUrl'
-import { VideoAssetPreview, type VideoPreviewPlayerProps } from './preview/VideoAssetPreview'
+import { VideoAssetPreview } from './preview/VideoAssetPreview'
 import { createBrowserPreparation } from './save/browserPreparation'
 import { MediaSavePreparation } from './save/MediaSavePreparation'
 import { trackMediaPreparation } from './save/mediaPreparationStatus'
@@ -140,7 +130,6 @@ export function AssetUpload({
   videoOptimization = false,
   videoMaxOutputBytes,
   processing,
-  VideoPlayer,
 }: {
   cdnBaseUrl?: string
   /** @deprecated Admin crops use the selected processing engine. */
@@ -154,7 +143,6 @@ export function AssetUpload({
   videoOptimization?: ResolvedVideoOptimization
   videoMaxOutputBytes?: number
   processing?: Record<'image' | 'video', ProcessingMode>
-  VideoPlayer?: ComponentType<VideoPreviewPlayerProps>
 } = {}) {
   const { collectionSlug, data, docPermissions, id, initialState, docConfig } = useDocumentInfo()
   const { title: documentTitle, setDocumentTitle } = useDocumentTitle()
@@ -510,19 +498,6 @@ export function AssetUpload({
   })
   const showDocument = documentPreview.show
   const isImage = uploadMediaType === 'image'
-  const ambientBackdrop =
-    (isImage && !isSVG) || isVideo
-      ? resolveAmbientBackdrop({
-          kind: isVideo ? 'video' : 'image',
-          lqip: localPreviewSrc ? undefined : lqip,
-          image: localPreviewSrc ?? previewSrc,
-          poster: draftPoster,
-          mime: selectedFile ? selectedFile.type : mime,
-          hasAlpha: selectedFile
-            ? undefined
-            : getSanityAssetMetadata(data as SanityMediaDocument)?.hasAlpha,
-        })
-      : undefined
   const hasDetailRecord = id != null && !replacingFile
   const editAction = previewEditAction({
     canEdit: canEditPreview,
@@ -653,7 +628,7 @@ export function AssetUpload({
                 <AssetPreview.Replace />
               </AssetPreview.ActionGroup>
             </AssetPreview.Actions>
-            <AssetPreview.Content backdrop={ambientBackdrop}>
+            <AssetPreview.Content>
               {isImage ? (
                 <ImageAssetPreview
                   alt={
@@ -695,7 +670,6 @@ export function AssetUpload({
                       duration: Number.isFinite(duration) && duration >= 0 ? duration : undefined,
                     })
                   }}
-                  Player={VideoPlayer}
                   poster={draftPoster}
                   preload={draftPoster ? 'none' : 'metadata'}
                   src={activeVideoSource}
@@ -741,7 +715,6 @@ export function AssetUpload({
           source={activeVideoSource}
         >
           <VideoPosterEditor
-            Player={VideoPlayer}
             fileName={editDrawerLabel}
             poster={persistedPosterSrc ?? undefined}
             videoMetadata={{

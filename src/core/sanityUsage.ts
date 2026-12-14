@@ -1,5 +1,3 @@
-export const SANITY_USAGE_ACTION_IMPORT = '@klnap/payload-storage-sanity/admin#SanityUsageAction'
-
 export const SANITY_USAGE_METRICS = ['assets', 'bandwidth'] as const
 export type SanityUsageMetricId = (typeof SANITY_USAGE_METRICS)[number]
 export type SanityUsageQuotaBehavior = 'hard-limit' | 'billable-overage'

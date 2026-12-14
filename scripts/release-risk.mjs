@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
@@ -28,14 +28,17 @@ export function checkScope() {
   const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
   if (
     pkg.name !== '@klnap/payload-storage-sanity' ||
-    pkg.version !== '0.6.0' ||
-    Date.now() >= Date.parse('2026-12-27T00:00:00Z')
+    pkg.version !== '0.7.0' ||
+    readdirSync(resolve(root, '.changeset')).some(
+      (file) => file.endsWith('.md') && file !== 'README.md'
+    ) ||
+    Date.now() >= Date.parse('2026-12-21T00:00:00Z')
   )
-    throw new Error('0.6.0 risk decision unavailable or expired')
+    throw new Error('0.7.0 risk decision unavailable or expired')
   const paths = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0')
   const files = paths.filter((p) => p && p !== 'scripts/release-risk.mjs')
   const digest = sha(JSON.stringify(files.map((p) => [p, sha(readFileSync(resolve(root, p)))])))
-  if (digest !== '9821e674b90b78045776999afa809ecac8589b21aad23179efa27cd19cd28c79')
+  if (digest !== 'db7e14a9ff0dad8d91455eb30e961d83267ed0d533f521998f5e3c7266bbf4a4')
     throw new Error(`Reviewed release inputs changed: ${digest}`)
 }
 
@@ -64,6 +67,6 @@ export function assess(profile, report, status) {
   checkScope()
   console.warn(
     profile +
-      ' audit has known findings. Applying the 0.6.0 decision through 2026-12-26 UTC. See SECURITY.md.'
+      ' audit has known findings. Applying the 0.7.0 decision through 2026-12-20 UTC. See SECURITY.md.'
   )
 }

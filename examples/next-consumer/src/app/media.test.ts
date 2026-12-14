@@ -16,19 +16,37 @@ describe('readPlaygroundMedia', () => {
         url: 'https://cdn.sanity.io/images/p/d/i.jpg',
         mimeType: 'image/jpeg',
         focalX: 24,
+        width: 1280,
+        height: 1600,
+        lqip: 'data:image/jpeg;base64,abc',
       },
       video: {
         ...asset,
         focalY: 72,
-        poster: { url: 'https://cdn.sanity.io/images/p/d/p.jpg', width: 640 },
+        poster: {
+          url: 'https://cdn.sanity.io/images/p/d/p.jpg',
+          width: 640,
+          height: 360,
+          lqip: 'data:image/jpeg;base64,xyz',
+        },
       },
     })
 
     expect(media.image?.mimeType).toBe('image/jpeg')
-    expect(media.image?.focalX).toBe(24)
+    expect(media.image).toMatchObject({
+      focalX: 24,
+      width: 1280,
+      height: 1600,
+      lqip: 'data:image/jpeg;base64,abc',
+    })
     expect(media.video?.mimeType).toBe('video/mp4')
     expect(media.video?.focalY).toBe(72)
-    expect(media.video?.poster?.width).toBe(640)
+    expect(media.video?.poster).toEqual({
+      url: 'https://cdn.sanity.io/images/p/d/p.jpg',
+      width: 640,
+      height: 360,
+      lqip: 'data:image/jpeg;base64,xyz',
+    })
   })
 
   it('does not render files, unresolved relationships, or malformed records as visual media', () => {

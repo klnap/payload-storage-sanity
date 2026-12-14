@@ -3,6 +3,7 @@ import {
   SanityImageOrVideo,
   SanityVideo,
 } from '@klnap/payload-storage-sanity/consumers/next'
+import Instaplay from 'player.style/instaplay/react'
 import { readPlaygroundMedia } from './media'
 
 type PlaygroundDocument = {
@@ -16,11 +17,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+// Each asset appears twice. Share the widest slot so both uses request the same CDN variant.
+const preview = {
+  decoding: 'sync',
+  loading: 'eager',
+  placeholderFallback: false,
+  sizes: '(max-width: 700px) calc(100vw - 32px), (max-width: 1088px) calc(100vw - 48px), 1040px',
+} as const
+
 export const dynamic = 'force-dynamic'
 
 async function getPlayground(): Promise<PlaygroundDocument> {
   const origin = process.env.PAYLOAD_SERVER_URL ?? 'http://127.0.0.1:4700'
   const url = new URL('/api/globals/frontend-playground?depth=1&locale=en', origin)
+
+  for (const field of ['imageForRenderer', 'videoForRenderer', 'image', 'video']) {
+    url.searchParams.set(`select[${field}]`, 'true')
+  }
 
   const response = await fetch(url, { cache: 'no-store' })
   if (!response.ok) throw new Error(`Payload returned ${response.status}`)
@@ -48,6 +61,10 @@ export default async function HomePage() {
   }
 
   const { image, video } = readPlaygroundMedia(playground)
+  const imageWidth =
+    image?.width && image.height
+      ? Math.min(image.width, (680 * image.width) / image.height)
+      : undefined
 
   return (
     <main className='page'>
@@ -85,9 +102,11 @@ export default async function HomePage() {
             </div>
             {image ? (
               <SanityImage
+                {...preview}
                 asset={image}
                 className='content-image'
-                sizes='(max-width: 760px) 100vw, 1100px'
+                fetchPriority='high'
+                style={{ width: imageWidth }}
               />
             ) : (
               <div className='missing-media'>Select an image in Payload</div>
@@ -101,8 +120,8 @@ export default async function HomePage() {
             <div className='hero-frame image-background'>
               {image ? (
                 <>
-                  <SanityImageOrVideo asset={image} fill sizes='(max-width: 760px) 100vw, 1100px' />
-                  <p className='image-background-caption'>Text over a background image</p>
+                  <SanityImageOrVideo asset={image} fill image={preview} />
+                  <p className='background-caption'>Text over a background image</p>
                 </>
               ) : (
                 <div className='missing-media'>Select an image in Payload</div>
@@ -116,22 +135,25 @@ export default async function HomePage() {
             </div>
             <div className='hero-frame video-background'>
               {video ? (
-                <SanityImageOrVideo
-                  asset={video}
-                  fill
-                  sizes='(max-width: 760px) 100vw, 1100px'
-                  video={{
-                    'aria-label': 'Background video preview',
-                    autoPlay: true,
-                    className: 'background-player',
-                    loop: true,
-                    mode: 'background',
-                    muted: true,
-                    objectFit: 'cover',
-                    playsInline: true,
-                    preload: 'metadata',
-                  }}
-                />
+                <>
+                  <SanityImageOrVideo
+                    asset={video}
+                    fill
+                    video={{
+                      'aria-label': 'Background video preview',
+                      autoPlay: true,
+                      className: 'background-player',
+                      loop: true,
+                      mode: 'background',
+                      muted: true,
+                      objectFit: 'cover',
+                      playsInline: true,
+                      poster: preview,
+                      preload: 'metadata',
+                    }}
+                  />
+                  <p className='background-caption'>Text over a background video</p>
+                </>
               ) : (
                 <div className='missing-media'>Select a video in Payload</div>
               )}
@@ -145,10 +167,11 @@ export default async function HomePage() {
             {video ? (
               <SanityVideo
                 asset={video}
-                className='video-player'
                 controls
                 playsInline
-                preload='metadata'
+                poster={preview}
+                preload='none'
+                theme={Instaplay}
               />
             ) : (
               <div className='missing-media'>Select a video in Payload</div>

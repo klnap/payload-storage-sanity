@@ -177,6 +177,11 @@
   grid-template-rows: auto 1fr;
 }
 
+.pss-editor-status--loading {
+  grid-template-rows: 1fr;
+  place-items: center;
+}
+
 .pss-editor-status__body {
   display: grid;
   place-items: center;

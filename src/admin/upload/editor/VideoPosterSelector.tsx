@@ -3,7 +3,6 @@
 import { toast } from '@payloadcms/ui'
 import type { UploadEdits } from 'payload'
 import {
-  type ComponentType,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   useCallback,
@@ -16,7 +15,7 @@ import { createPortal } from 'react-dom'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { isMediaCancellation, mediaErrorText } from '@/core/processing/error'
 import { useMediaTranslation } from '../../useMediaTranslation'
-import { VideoAssetPreview, type VideoPreviewPlayerProps } from '../preview/VideoAssetPreview'
+import { VideoAssetPreview } from '../preview/VideoAssetPreview'
 import type { VideoCropRect } from '../videoCrop'
 import { posterPreviewLayout } from '../videoCropGeometry'
 import { drawVideoFrame } from '../videoFrame'
@@ -63,7 +62,6 @@ export type VideoEditorEdits = {
 }
 
 type VideoPosterSelectorProps = {
-  Player?: ComponentType<VideoPreviewPlayerProps>
   fileName: string
   poster?: string
   pendingFrame?: ConfirmedPosterFrame
@@ -86,7 +84,6 @@ type VideoPosterSelectorProps = {
 const SCRUB_COMMIT_MS = 150
 
 export function VideoPosterEditor({
-  Player,
   fileName,
   poster,
   pendingFrame,
@@ -414,7 +411,6 @@ export function VideoPosterEditor({
           createPortal(
             <div className='pss-video-editor-playback'>
               <VideoAssetPreview
-                Player={Player}
                 fill
                 dimensions={dimensions}
                 onPlay={() => {
@@ -432,7 +428,6 @@ export function VideoPosterEditor({
           )}
         <div
           className='pss-video-edit'
-          data-detached-controls={Boolean(Player)}
           ref={editorRef}
           style={
             dimensions

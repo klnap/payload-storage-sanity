@@ -50,8 +50,6 @@ export type SanityStorageAdminOptions = {
    * @default true
    */
   gallery?: boolean
-  /** Use next-video with the YouTube player.style theme in the media detail preview. Requires optional `next-video` and `player.style` peers. @default 'native' */
-  videoPlayer?: 'native' | 'next-video'
 }
 
 export type SanityStorageAltOptions = {

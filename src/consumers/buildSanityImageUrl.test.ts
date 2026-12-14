@@ -10,6 +10,12 @@ const image = {
 }
 
 describe('buildSanityImageUrl', () => {
+  test('accepts a caller-owned client using only its public configuration', () => {
+    const client = { config: () => ({ projectId: 'project', dataset: 'dataset' }) }
+    const url = buildSanityImageUrl('image-abc123-1200x800-jpg', { client })
+    expect(new URL(url ?? '').pathname).toBe('/images/project/dataset/abc123-1200x800.jpg')
+  })
+
   test('builds transformations for a normalized image asset', () => {
     const url = buildSanityImageUrl(image, { width: 640, quality: 80 })
     if (!url) throw new Error('Expected an image URL')

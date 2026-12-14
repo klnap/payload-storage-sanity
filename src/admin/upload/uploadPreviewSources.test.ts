@@ -82,7 +82,7 @@ describe('resolveDocumentPreview', () => {
   })
 
   const origin = 'https://admin.test'
-  test('a saved PDF previews and downloads from its links and opens cross-origin', () => {
+  test('a saved PDF uses the browser viewer without duplicate toolbar links', () => {
     const preview = resolveDocumentPreview({
       links: {
         preview: 'https://cdn.sanity.io/files/p/d/a.pdf',
@@ -95,7 +95,26 @@ describe('resolveDocumentPreview', () => {
       storedFilename: 'a.pdf',
     })
     expect(preview).toMatchObject({ show: true, format: 'pdf', filename: 'a.pdf' })
-    expect(preview.openHref).toBe('https://cdn.sanity.io/files/p/d/a.pdf')
+    expect(preview.previewSrc).toBe('https://cdn.sanity.io/files/p/d/a.pdf')
+    expect(preview.openHref).toBeUndefined()
+    expect(preview.downloadSrc).toBeUndefined()
+  })
+
+  test('keeps toolbar links for saved text documents', () => {
+    const links = {
+      preview: 'https://cdn.sanity.io/files/p/d/a.txt',
+      download: 'https://cdn.sanity.io/files/p/d/a.txt?dl=',
+    }
+    const preview = resolveDocumentPreview({
+      links,
+      localSrc: undefined,
+      mime: 'text/plain',
+      origin,
+      selectedFile: undefined,
+      storedFilename: 'a.txt',
+    })
+    expect(preview.openHref).toBe(links.preview)
+    expect(preview.downloadSrc).toBe(links.download)
   })
 
   test('a selected file previews from its object URL and never offers a cross-origin open', () => {

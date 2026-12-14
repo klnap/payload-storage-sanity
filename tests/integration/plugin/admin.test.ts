@@ -124,7 +124,7 @@ describe('sanityStorage admin', () => {
       config.collections?.find(({ slug }) => slug === 'media')?.admin?.components?.edit?.Upload
     ).toMatchObject({ clientProps: { videoMaxOutputBytes: 10_000_000 } })
   })
-  test('registers project usage for the built-in collection toolbar and preserves custom lists', () => {
+  test('keeps project usage off the media toolbar and preserves custom lists', () => {
     const collections = [
       { slug: 'library', upload: true, fields: [] },
       {
@@ -150,8 +150,8 @@ describe('sanityStorage admin', () => {
         path: '@klnap/payload-storage-sanity/admin#GalleryList',
         clientProps: { gallery: true },
       },
-      actions: [{ path: '@klnap/payload-storage-sanity/admin#SanityUsageAction' }],
     })
+    expect(list(defaults, 'library')?.actions).toBeUndefined()
     expect(list(defaults, 'custom')).toEqual({
       Component: 'custom-list',
       actions: ['custom-action'],
@@ -166,17 +166,7 @@ describe('sanityStorage admin', () => {
       collections: selected,
       admin: { gallery: false, usage: { access } },
     })
-    expect(list(config, 'library')).toMatchObject({
-      Component: {
-        path: '@klnap/payload-storage-sanity/admin#GalleryList',
-        clientProps: { gallery: false },
-      },
-      actions: [
-        {
-          path: '@klnap/payload-storage-sanity/admin#SanityUsageAction',
-          serverProps: { access, projectId: 'demo' },
-        },
-      ],
-    })
+    expect(list(config, 'library')).toBeUndefined()
+    expect(config.endpoints?.some(({ path }) => path === '/sanity-storage/usage')).toBe(true)
   })
 })

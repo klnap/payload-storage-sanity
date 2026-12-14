@@ -51,12 +51,13 @@ export function SanityBackgroundVideoPlayer({
     return () => video.removeEventListener('timeupdate', syncStartedPlayback)
   }, [])
 
-  return (
+  const player = (
     <BackgroundPlayer
       {...props}
       ref={attachRef}
       key={props.src}
       className={['pss-background-player', props.className].filter(Boolean).join(' ')}
+      style={posterContent ? { width: '100%', height: '100%' } : props.style}
       onPlaying={(event) => {
         setPlaying(true)
         onPlaying?.(event)
@@ -66,12 +67,19 @@ export function SanityBackgroundVideoPlayer({
         onLoadStart?.(event)
       }}
     >
-      {posterContent && (
-        <div className='pss-background-poster' hidden={playing}>
-          {posterContent}
-        </div>
-      )}
       {children != null && <div className='pss-background-content'>{children}</div>}
     </BackgroundPlayer>
+  )
+
+  if (!posterContent) return player
+
+  // Keep the poster outside next-video's Suspense boundary so it can paint immediately.
+  return (
+    <div className='pss-video-poster-shell' style={props.style}>
+      {player}
+      <div className='pss-background-poster' hidden={playing}>
+        {posterContent}
+      </div>
+    </div>
   )
 }

@@ -52,3 +52,8 @@ void sharedType
 
 // @ts-expect-error Folder routing belongs to a collection, not the plugin.
 sanityStorage({ ...credentials, folder: 'Payload' })
+
+// @ts-expect-error Admin playback always uses next-video.
+sanityStorage({ ...credentials, admin: { videoPlayer: 'native' } })
+// @ts-expect-error Collections cannot select an alternative player.
+sanityStorage({ ...credentials, collections: { media: { admin: { videoPlayer: 'next-video' } } } })

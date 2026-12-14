@@ -21,6 +21,7 @@ export const MediaReferences: UIFieldServerComponent = async ({
       config: payload.config,
       mediaCollectionSlug: collectionSlug || 'media',
       mediaId: id,
+      overrideAccess: false,
       payload,
       req,
     })
