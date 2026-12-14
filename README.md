@@ -45,21 +45,34 @@ The package installs the Sanity SDK, image URL builder, next-video and player.st
 
 1. Choose an existing Payload collection with `upload: true` or an upload configuration. This example uses `media`. The plugin extends that collection and keeps its access rules.
 2. Create a dedicated Sanity dataset and a token with permission to read and write assets and folder documents. Allow deletion if you use automatic cleanup. Set `SANITY_PROJECT_ID`, `SANITY_DATASET` and `SANITY_API_TOKEN` in the server environment.
-3. Define the plugin in `payload.config.ts` and include it in your Payload configuration with `plugins: [storage]`.
+3. Add `sanityStorage()` to the `plugins` array in your existing `payload.config.ts`. Keep your database adapter, secret, upload collection and other plugins in place.
 
 ```ts
+import { buildConfig } from 'payload'
 import { sanityStorage } from '@klnap/payload-storage-sanity'
 
-export const storage = sanityStorage({
-  projectId: process.env.SANITY_PROJECT_ID!,
-  dataset: process.env.SANITY_DATASET!,
-  token: process.env.SANITY_API_TOKEN!,
-  collections: { media: true },
-  deleteSanityAssets: false,
+export default buildConfig({
+  // Existing Payload configuration, including the media upload collection
+  plugins: [
+    // Existing plugins
+    sanityStorage({
+      projectId: process.env.SANITY_PROJECT_ID!,
+      dataset: process.env.SANITY_DATASET!,
+      token: process.env.SANITY_API_TOKEN!,
+      collections: {
+        media: true,
+      },
+      deleteSanityAssets: false,
+    }),
+  ],
 })
 ```
 
-This example uses browser processing and internal uploads. It turns off automatic cleanup so you can start without PostgreSQL. Replacing or deleting a Payload file leaves the original asset in Sanity. The plugin defaults to `deleteSanityAssets: true`, which requires PostgreSQL and coordinated control of the dataset.
+This example uses browser processing and internal uploads. **`deleteSanityAssets: false` keeps the files in Sanity when you replace or delete media in Payload.** It does not prevent deleting a Payload media document.
+
+- **Payload access control** determines who can delete media documents through the collection’s `access.delete` rule.
+- **`preventDeleteWhenReferenced`** defaults to `true` and blocks deletion when other documents or globals reference the media, even if the user has delete permission.
+- **`deleteSanityAssets`** defaults to `true` and automatically removes unused files from Sanity. This requires PostgreSQL and a dedicated dataset where you control all writers. The example disables cleanup so you can start without PostgreSQL.
 
 The plugin registers its Admin stylesheet automatically. Generate the Admin import map and Payload types, then create and review your [database migration](https://payloadcms.com/docs/database/migrations).
 
@@ -195,72 +208,83 @@ Version 1 handles ordinary transfers. Version 2 also binds poster transfers to t
 
 This example uses PostgreSQL, a dedicated dataset and a localized `media` collection. A Worker receives uploads, Sharp processes images on the server and the browser prepares video. Configure the Worker and [native dependencies](#native-processing) first. Use separate secrets for uploads and webhooks.
 
-For `localizedFields`, set Payload’s top-level `localization` to an object such as `{ locales: [{ code: 'en', label: 'English' }], defaultLocale: 'en' }`. The plugin reads locale objects by `code` and ignores string-only entries.
+Use this configuration in place of the Quick Start plugin in `payload.config.ts`. Keep your existing locales. For `localizedFields`, the plugin reads locale objects by `code` and ignores string-only entries.
 
 ```ts
-import { sanityStorage, type SanityStorageOptions } from '@klnap/payload-storage-sanity/server'
+import { buildConfig } from 'payload'
+import { sanityStorage } from '@klnap/payload-storage-sanity/server'
 import { cloudflareTransport } from '@klnap/payload-storage-sanity/cloudflare-transport'
 
-const MiB = 1024 * 1024
-
-const options = {
-  projectId: process.env.SANITY_PROJECT_ID!,
-  dataset: process.env.SANITY_DATASET!,
-  token: process.env.SANITY_API_TOKEN!,
-  apiVersion: '2026-01-01',
-  mode: 'full',
-
-  collections: {
-    media: {
-      alt: { required: true },
-      localizedFields: [
-        { name: 'caption', label: 'Caption' },
-        { name: 'credit', label: 'Credit' },
-        { name: 'sourceNote', label: 'Source note' },
-      ],
-      folder: { image: 'Editorial/Photos' },
-    },
+export default buildConfig({
+  // Existing Payload configuration, including the media upload collection
+  serverURL: process.env.PAYLOAD_SERVER_URL!,
+  localization: {
+    defaultLocale: 'en',
+    locales: [{ code: 'en', label: 'English' }],
   },
-  admin: {
-    gallery: true,
-    titleInput: true,
-    uploadBusyShield: true,
-    previewSize: 'medium',
-    usage: false,
-  },
+  plugins: [
+    // Existing plugins
+    sanityStorage({
+      projectId: process.env.SANITY_PROJECT_ID!,
+      dataset: process.env.SANITY_DATASET!,
+      token: process.env.SANITY_API_TOKEN!,
+      apiVersion: '2026-01-01',
+      mode: 'full',
 
-  processing: { image: 'server', video: 'browser' },
-  optimization: {
-    image: { maxLongEdge: 2560, quality: 85 },
-    video: { maxLongEdge: 1920, maxShortEdge: 1080, maxFrameRate: 30 },
-  },
-  uploadMaxSize: { default: 10 * MiB, byType: { image: 20 * MiB, video: 50 * MiB } },
-  upload: {
-    transport: cloudflareTransport({
-      workerUrl: process.env.SANITY_UPLOAD_WORKER_URL!,
-      secret: process.env.SANITY_UPLOAD_SECRET!,
-      maxSizeBytes: 50 * MiB,
+      collections: {
+        media: {
+          alt: { required: true },
+          localizedFields: [
+            { name: 'caption', label: 'Caption' },
+            { name: 'credit', label: 'Credit' },
+            { name: 'sourceNote', label: 'Source note' },
+          ],
+          folder: { image: 'Editorial/Photos' },
+        },
+      },
+      admin: {
+        gallery: true,
+        titleInput: true,
+        uploadBusyShield: true,
+        previewSize: 'medium',
+        usage: false,
+      },
+
+      processing: { image: 'server', video: 'browser' },
+      optimization: {
+        image: { maxLongEdge: 2560, quality: 85 },
+        video: { maxLongEdge: 1920, maxShortEdge: 1080, maxFrameRate: 30 },
+      },
+      uploadMaxSize: {
+        default: 10 * 1024 * 1024,
+        byType: { image: 20 * 1024 * 1024, video: 50 * 1024 * 1024 },
+      },
+      upload: {
+        transport: cloudflareTransport({
+          workerUrl: process.env.SANITY_UPLOAD_WORKER_URL!,
+          secret: process.env.SANITY_UPLOAD_SECRET!,
+          maxSizeBytes: 50 * 1024 * 1024,
+        }),
+      },
+
+      folders: { video: 'Editorial/Clips', poster: 'Editorial/Posters' },
+      populate: { preset: 'default', includeImageDetails: false, localPopulate: true },
+      dedupeUploads: true,
+      preventDeleteWhenReferenced: true,
+      deleteSanityAssets: true,
+      sync: {
+        enabled: true,
+        webhook: {
+          secret: process.env.SANITY_WEBHOOK_SECRET!,
+          collection: 'media',
+          maxBodySizeBytes: 262144,
+        },
+        reconcile: { collection: 'media' },
+        onDeleted: 'mark',
+      },
     }),
-  },
-
-  folders: { video: 'Editorial/Clips', poster: 'Editorial/Posters' },
-  populate: { preset: 'default', includeImageDetails: false, localPopulate: true },
-  dedupeUploads: true,
-  preventDeleteWhenReferenced: true,
-  deleteSanityAssets: true,
-  sync: {
-    enabled: true,
-    webhook: {
-      secret: process.env.SANITY_WEBHOOK_SECRET!,
-      collection: 'media',
-      maxBodySizeBytes: 262144,
-    },
-    reconcile: { collection: 'media' },
-    onDeleted: 'mark',
-  },
-} satisfies SanityStorageOptions
-
-export const storage = sanityStorage(options)
+  ],
+})
 ```
 
 ### Storage and collections
