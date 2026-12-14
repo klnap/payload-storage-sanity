@@ -75,7 +75,7 @@ export type SanityVideoProps =
 
 type PosterDefaults = Pick<PosterOptions, 'sizes' | 'quality'>
 
-/** Plays a stored Sanity file through the selected native next-video implementation. */
+/** Plays a stored Sanity file with next-video. */
 export function SanityVideo(props: SanityVideoProps) {
   return renderSanityVideo(props)
 }

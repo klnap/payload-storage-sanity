@@ -295,7 +295,6 @@ export function applySanityStorageToAssetCollection(
     admin: mediaAdmin(collection, {
       gallery: collectionAdmin.gallery,
       busyShield: collectionAdmin.uploadBusyShield,
-      videoPlayer: collectionAdmin.videoPlayer,
       titleInput,
       usageAccess: ctx.usageAccess,
       projectId: options.projectId,

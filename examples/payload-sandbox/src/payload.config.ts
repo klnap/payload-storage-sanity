@@ -61,7 +61,7 @@ export default buildConfig({
       },
       processing: process.env.PAYLOAD_SANITY_PROCESSING === 'server' ? 'server' : 'browser',
       optimization: {},
-      admin: { videoPlayer: 'next-video', previewSize: 'medium' },
+      admin: { previewSize: 'medium' },
       uploadMaxSize: { default: 100 * 1024 * 1024 },
     }),
   ],

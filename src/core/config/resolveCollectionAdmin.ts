@@ -11,6 +11,5 @@ export function resolveCollectionAdmin(
     ...(titleInput === undefined ? {} : { titleInput }),
     uploadBusyShield: collAdmin?.uploadBusyShield ?? pluginAdmin?.uploadBusyShield ?? true,
     gallery: collAdmin?.gallery ?? pluginAdmin?.gallery ?? true,
-    videoPlayer: collAdmin?.videoPlayer ?? pluginAdmin?.videoPlayer ?? 'native',
   }
 }

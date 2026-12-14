@@ -248,10 +248,6 @@ function Image(props: ComponentProps<'img'>) {
   return <img {...props} />
 }
 
-function NativeVideo(props: ComponentProps<'video'>) {
-  return <video {...props} />
-}
-
 /** Compatibility composition retained for the existing public AssetPreviewFrame export. */
 export function RelationshipFrame({
   children,
@@ -293,5 +289,4 @@ export const AssetPreview = {
   Footer,
   Image,
   ThumbnailSurface,
-  NativeVideo,
 }

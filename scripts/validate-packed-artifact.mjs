@@ -54,6 +54,15 @@ export function validatePackedTarball(tgzPath) {
   if (packed.repository?.url !== source.repository?.url) {
     errors.push('packed repository metadata must match package.json')
   }
+  for (const name of ['next-video', 'player.style']) {
+    if (
+      !packed.dependencies?.[name] ||
+      packed.peerDependencies?.[name] ||
+      packed.peerDependenciesMeta?.[name]
+    ) {
+      errors.push(`${name} must ship as a regular dependency without a host peer requirement`)
+    }
+  }
   for (const file of [
     'package/package.json',
     'package/README.md',

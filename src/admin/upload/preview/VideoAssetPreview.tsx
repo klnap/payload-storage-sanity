@@ -1,36 +1,22 @@
 'use client'
 
 import { Button } from '@payloadcms/ui'
-import {
-  type ComponentType,
-  type CSSProperties,
-  type ReactEventHandler,
-  Suspense,
-  useState,
-} from 'react'
+import { type CSSProperties, lazy, type ReactEventHandler, Suspense, useState } from 'react'
 import { SANITY_STORAGE_I18N_KEYS as K } from '@/core/i18n'
 import { MediaLoadBoundary } from '../../MediaLoadBoundary'
 import { useMediaTranslation } from '../../useMediaTranslation'
 import { DEFAULT_VIDEO_RATIO } from '../../videoDimensions'
 import { posterPreviewLayout, videoCropInsets } from '../videoCropGeometry'
-import { AssetPreview } from './AssetPreview'
 import { AssetPreviewLoading, AssetPreviewMessage } from './AssetPreviewSpinner'
 import type { DraftPosterCrop } from './useDraftVideoPoster'
 
-export type VideoPreviewPlayerProps = {
-  src: string
-  poster?: string
-  className?: string
-  detachedControls?: boolean
-  preload?: 'none' | 'metadata' | 'auto'
-  onError?: ReactEventHandler<HTMLVideoElement>
-  onPlay?: ReactEventHandler<HTMLVideoElement>
-  onPause?: ReactEventHandler<HTMLVideoElement>
-  onLoadedMetadata?: ReactEventHandler<HTMLVideoElement>
-}
+const YouTubeVideoPreview = lazy(() =>
+  import('./YouTubeVideoPreview').then(({ YouTubeVideoPreview }) => ({
+    default: YouTubeVideoPreview,
+  }))
+)
 
 export function VideoAssetPreview({
-  Player,
   dimensions,
   draftCrop,
   draftFocal,
@@ -42,7 +28,6 @@ export function VideoAssetPreview({
   preload = 'metadata',
   src,
 }: {
-  Player?: ComponentType<VideoPreviewPlayerProps>
   dimensions?: { width: number; height: number }
   draftCrop?: DraftPosterCrop
   draftFocal?: { x: number; y: number; edited: boolean }
@@ -77,39 +62,12 @@ export function VideoAssetPreview({
     })
   const failed = src && failedSrc === src
   const loading = Boolean(src && !failed && !poster && readySrc !== src)
-  const props: VideoPreviewPlayerProps | undefined =
-    src && !failed
-      ? {
-          className: 'pss-video-preview__player',
-          onError: () => setFailedSrc(src),
-          onPause,
-          onPlay: (event) => {
-            if (rect) setStarted(true)
-            onPlay?.(event)
-          },
-          onLoadedMetadata: (event) => {
-            setReadySrc(src)
-            const { currentTarget } = event
-            if (currentTarget.videoWidth > 0 && currentTarget.videoHeight > 0) {
-              setMeasurement({ src, ratio: currentTarget.videoWidth / currentTarget.videoHeight })
-            }
-            onLoadedMetadata?.(event)
-          },
-          poster,
-          preload,
-          src,
-        }
-      : undefined
-
-  const customPlayer = Player && props && (
-    <Player key={`${src}:${retry}`} {...props} detachedControls={fill} />
-  )
+  const playable = src && !failed
 
   return (
     <div
       className='pss-video-preview'
       data-draft-crop={rect && (started || !poster) ? true : undefined}
-      data-themed-player={Player ? true : undefined}
       style={
         {
           '--pss-video-preview-ratio': ratio,
@@ -142,28 +100,39 @@ export function VideoAssetPreview({
         } as CSSProperties
       }
     >
-      {props ? (
-        Player ? (
-          fill ? (
-            customPlayer
-          ) : (
-            <MediaLoadBoundary
-              fallback={<AssetPreview.NativeVideo {...props} controls playsInline />}
-            >
-              <Suspense fallback={poster ? <img alt='' slot='poster' src={poster} /> : null}>
-                {customPlayer}
-              </Suspense>
-            </MediaLoadBoundary>
-          )
-        ) : (
-          <AssetPreview.NativeVideo
-            key={`${src}:${retry}`}
-            {...props}
-            controls
-            crossOrigin={fill ? 'anonymous' : undefined}
-            playsInline
-          />
-        )
+      {playable ? (
+        <MediaLoadBoundary
+          key={`${src}:${retry}`}
+          fallback={
+            <div className='pss-video-preview__error' data-video-preview-error>
+              <AssetPreviewMessage>{mt(K.uploadVideoCannotPlay)}</AssetPreviewMessage>
+            </div>
+          }
+        >
+          <Suspense fallback={poster ? <img alt='' slot='poster' src={poster} /> : null}>
+            <YouTubeVideoPreview
+              detachedControls={fill}
+              src={src}
+              poster={poster}
+              preload={preload}
+              onError={() => setFailedSrc(src)}
+              onPause={onPause}
+              onPlay={(event) => {
+                if (rect) setStarted(true)
+                onPlay?.(event)
+              }}
+              onLoadedMetadata={(event) => {
+                setReadySrc(src)
+                const { videoWidth, videoHeight } = event.currentTarget
+                if (videoWidth > 0 && videoHeight > 0) {
+                  setMeasurement({ src, ratio: videoWidth / videoHeight })
+                }
+                onLoadedMetadata?.(event)
+              }}
+            />
+          </Suspense>
+          {loading && !fill ? <AssetPreviewLoading label={mt(K.uploadVideoLoading)} /> : null}
+        </MediaLoadBoundary>
       ) : (
         <div className='pss-video-preview__error' data-video-preview-error>
           <AssetPreviewMessage>
@@ -185,8 +154,9 @@ export function VideoAssetPreview({
           ) : null}
         </div>
       )}
-      {props && draftFocal?.edited && <span aria-hidden='true' className='pss-video-draft-focal' />}
-      {loading && !fill ? <AssetPreviewLoading label={mt(K.uploadVideoLoading)} /> : null}
+      {playable && draftFocal?.edited && (
+        <span aria-hidden='true' className='pss-video-draft-focal' />
+      )}
     </div>
   )
 }

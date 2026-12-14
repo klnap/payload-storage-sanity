@@ -3,7 +3,11 @@
 import Player from 'next-video/player'
 import YT from 'player.style/yt/react'
 import { type ComponentProps, type ComponentRef, useLayoutEffect, useRef } from 'react'
-import type { VideoPreviewPlayerProps } from './VideoAssetPreview'
+
+type VideoPreviewPlayerProps = Pick<
+  ComponentProps<'video'>,
+  'poster' | 'preload' | 'onPlay' | 'onPause' | 'onLoadedMetadata' | 'onError'
+> & { src: string; detachedControls?: boolean }
 
 function attachThemeStyles(root: ShadowRoot, url: URL) {
   const stylesheet = document.createElement('link')
@@ -58,18 +62,10 @@ function DetailYouTubeTheme(props: ComponentProps<typeof YT>) {
   return <YT {...props} ref={themeRef} />
 }
 
-export function YouTubeVideoPreview({
-  className,
-  detachedControls,
-  preload = 'metadata',
-  ...props
-}: VideoPreviewPlayerProps) {
-  const playerProps = { ...props, preload } as ComponentProps<typeof Player>
-
+export function YouTubeVideoPreview({ detachedControls, ...props }: VideoPreviewPlayerProps) {
   return (
     <Player
-      {...playerProps}
-      className={['pss-video-player', className].filter(Boolean).join(' ')}
+      {...props}
       controls
       playsInline
       theme={detachedControls ? EditorYouTubeTheme : DetailYouTubeTheme}

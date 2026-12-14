@@ -17,7 +17,6 @@ const SUBPATH_TO_DIST = {
   '.': 'dist/index.js',
   './server': 'dist/server.js',
   './admin': 'dist/admin/public.js',
-  './admin/video': 'dist/admin/video.js',
   './client': 'dist/sanity/client/public.js',
   './folders': 'dist/sanity/folders/public.js',
   './upload-protocol': 'dist/upload-protocol.js',
@@ -62,10 +61,9 @@ errors.push(...diffSets('public API contract entries', expectedSubpaths, Object.
 for (const path of sourceFiles(join(root, 'src'))) {
   const source = readFileSync(path, 'utf8')
   for (const [, subpath, name] of source.matchAll(
-    /@klnap\/payload-storage-sanity(\/admin(?:\/video)?)#([\w$]+)/g
+    /@klnap\/payload-storage-sanity(\/admin(?:\/[\w-]+)?)#([\w$]+)/g
   )) {
-    const exportContract =
-      subpath === '/admin/video' ? contract['./admin/video'] : contract['./admin']
+    const exportContract = contract[`.${subpath}`]
     if (!(exportContract?.runtime ?? []).includes(name)) {
       errors.push(
         `admin import path ${name}: referenced in ${path.slice(root.length + 1)} but missing from ./admin exports`

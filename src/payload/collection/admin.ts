@@ -7,7 +7,6 @@ import type { SanityUsageAccess } from '@/core/config/usageAccess'
 import type { ProcessingMode } from '@/core/processing/options'
 import {
   ASSET_UPLOAD_IMPORT,
-  ASSET_UPLOAD_NEXT_VIDEO_IMPORT,
   MEDIA_GALLERY_LIST_IMPORT,
   MEDIA_UPLOAD_BUSY_SHIELD_IMPORT,
   SANITY_USAGE_ACTION_IMPORT,
@@ -18,7 +17,6 @@ type Admin = NonNullable<CollectionConfig['admin']>
 export type MediaAdminInput = {
   gallery?: boolean
   busyShield?: boolean
-  videoPlayer?: 'native' | 'next-video'
   titleInput: boolean
   usageAccess?: SanityUsageAccess
   projectId: string
@@ -86,10 +84,7 @@ export function mediaAdmin(collection: CollectionConfig, input: MediaAdminInput)
       edit: {
         ...existingEdit,
         Upload: existingEdit?.Upload ?? {
-          path:
-            input.videoPlayer === 'next-video'
-              ? ASSET_UPLOAD_NEXT_VIDEO_IMPORT
-              : ASSET_UPLOAD_IMPORT,
+          path: ASSET_UPLOAD_IMPORT,
           clientProps: {
             ...cdnProps,
             filenameTitleFallback: admin?.useAsTitle == null || admin.useAsTitle === 'title',

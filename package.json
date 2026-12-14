@@ -33,10 +33,6 @@
       "types": "./dist/admin/public.d.ts",
       "import": "./dist/admin/public.js"
     },
-    "./admin/video": {
-      "types": "./dist/admin/video.d.ts",
-      "import": "./dist/admin/video.js"
-    },
     "./client": {
       "types": "./dist/sanity/client/public.d.ts",
       "import": "./dist/sanity/client/public.js"
@@ -76,12 +72,6 @@
   },
   "peerDependenciesMeta": {
     "next": {
-      "optional": true
-    },
-    "next-video": {
-      "optional": true
-    },
-    "player.style": {
       "optional": true
     },
     "sharp": {
@@ -159,6 +149,8 @@
     "@payloadcms/plugin-cloud-storage": ">=3.94.1 <4",
     "@sanity/image-url": "^2.1.1",
     "mediabunny": "1.66.5",
+    "next-video": "2.8.3",
+    "player.style": "0.3.5",
     "react-image-crop": "10.1.8",
     "slugify": "^1.6.9",
     "valibot": "^1.5.0"
@@ -168,8 +160,6 @@
     "@payloadcms/ui": ">=3.94.1 <4",
     "@sanity/client": ">=6 <9",
     "next": ">=16.4.5 <17",
-    "next-video": ">=2.8.0 <3",
-    "player.style": ">=0.3.0 <1",
     "payload": ">=3.94.1 <4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -195,10 +185,8 @@
     "happy-dom": "21.0.4",
     "knip": "6.48.0",
     "next": "16.4.6",
-    "next-video": "2.8.3",
     "payload": "3.94.1",
     "pg": "8.23.1",
-    "player.style": "0.3.5",
     "publint": "0.3.25",
     "react": "19.3.1",
     "react-dom": "19.3.1",

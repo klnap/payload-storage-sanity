@@ -58,7 +58,7 @@ export function RelationshipVideoPreview({
     <div className='pss-upload-field-preview__video-content' ref={frameRef}>
       <RelationshipImagePreview src={poster} />
       {src && preview !== 'idle' && (
-        <AssetPreview.NativeVideo
+        <video
           autoPlay
           className='pss-upload-field-preview__video'
           data-playing={preview === 'playing'}
