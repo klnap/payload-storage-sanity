@@ -215,7 +215,6 @@
     inline-size: var(--pss-upload-tile-action-size);
     block-size: var(--pss-upload-tile-action-size);
     place-items: center;
-    border-radius: 50%;
     background: rgb(20 20 20 / 58%);
     backdrop-filter: blur(8px);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 28%);
