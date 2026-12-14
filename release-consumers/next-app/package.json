@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@klnap/payload-storage-sanity": "file:__PSS_TARBALL__",
-    "@sanity/client": "^7.12.0",
     "next": "16.4.5",
     "next-video": "2.8.3",
     "react": "19.3.1",

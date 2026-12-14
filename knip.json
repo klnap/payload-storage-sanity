@@ -4,13 +4,7 @@
     "interface": true,
     "type": true
   },
-  "ignoreDependencies": [
-    "tsc-alias",
-    "webpack-cli",
-    "css-loader",
-    "@payloadcms/translations",
-    "@swc/core"
-  ],
+  "ignoreDependencies": ["tsc-alias", "webpack-cli", "css-loader", "@swc/core"],
   "ignoreUnresolved": [
     "scripts/verify-css-side-effects.mjs",
     "scripts/check-pack.mjs",

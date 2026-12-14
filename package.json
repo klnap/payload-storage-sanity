@@ -146,7 +146,7 @@
   "dependencies": {
     "@mediabunny/aac-encoder": "1.66.5",
     "@noble/hashes": "1.8.0",
-    "@payloadcms/plugin-cloud-storage": ">=3.94.1 <4",
+    "@sanity/client": "^8.17.0",
     "@sanity/image-url": "^2.1.1",
     "mediabunny": "1.66.5",
     "next-video": "2.8.3",
@@ -156,9 +156,8 @@
     "valibot": "^1.5.0"
   },
   "peerDependencies": {
-    "@payloadcms/translations": ">=3.94.1 <4",
+    "@payloadcms/plugin-cloud-storage": ">=3.94.1 <4",
     "@payloadcms/ui": ">=3.94.1 <4",
-    "@sanity/client": ">=6 <9",
     "next": ">=16.4.5 <17",
     "payload": ">=3.94.1 <4",
     "react": "^19.3.1",
@@ -170,10 +169,9 @@
     "@biomejs/biome": "2.6.8",
     "@changesets/cli": "3.0.3",
     "@payloadcms/db-postgres": "3.94.1",
+    "@payloadcms/plugin-cloud-storage": "3.94.1",
     "@payloadcms/richtext-lexical": "3.94.1",
-    "@payloadcms/translations": "3.94.1",
     "@payloadcms/ui": "3.94.1",
-    "@sanity/client": "8.17.0",
     "@swc/core": "1.16.22",
     "@types/bun": "1.4.5",
     "@types/pg": "8.23.1",

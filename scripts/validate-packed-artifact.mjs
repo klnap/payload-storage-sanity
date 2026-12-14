@@ -54,7 +54,7 @@ export function validatePackedTarball(tgzPath) {
   if (packed.repository?.url !== source.repository?.url) {
     errors.push('packed repository metadata must match package.json')
   }
-  for (const name of ['next-video', 'player.style']) {
+  for (const name of ['@sanity/client', 'next-video', 'player.style']) {
     if (
       !packed.dependencies?.[name] ||
       packed.peerDependencies?.[name] ||
