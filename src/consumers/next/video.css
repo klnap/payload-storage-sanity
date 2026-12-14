@@ -57,7 +57,7 @@
   object-position: var(--media-object-position, center);
 }
 
-.pss-background-player .pss-background-poster {
+.pss-background-poster {
   overflow: hidden;
 }
 
