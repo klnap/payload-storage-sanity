@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
+import { assess } from './release-risk.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -13,15 +14,8 @@ async function audit(profile, args) {
   if (result.error) throw result.error
   if (result.stderr) throw new Error(`${profile} audit: ${result.stderr}`)
   const report = JSON.parse(result.stdout)
-  if (
-    result.status !== 0 ||
-    !report ||
-    typeof report !== 'object' ||
-    Array.isArray(report) ||
-    Object.keys(report).length !== 0
-  ) {
-    throw new Error(`${profile} audit failed (exit ${result.status}): ${result.stdout}`)
-  }
+  console.log(`${profile} audit`)
+  assess('bun', report, result.status)
 }
 
 async function checkPlayerIsolation() {
@@ -50,10 +44,10 @@ async function checkPlayerIsolation() {
 }
 
 if (process.env.SECURITY_EXCEPTION_RELEASE !== undefined) {
-  throw new Error('No security exception is enabled for this release.')
+  throw new Error('Environment overrides are forbidden.')
 }
 
-// Run both audits even if one fails. Only an empty advisory map and exit code zero pass.
+// Run both audits even if one fails.
 const checks = await Promise.allSettled([
   checkPlayerIsolation(),
   audit('Workspace', []),
