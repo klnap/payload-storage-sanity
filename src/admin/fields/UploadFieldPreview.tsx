@@ -8,6 +8,7 @@ import {
   useLocale,
   useTranslation,
 } from '@payloadcms/ui'
+import { EyeIcon } from '@payloadcms/ui/icons/Eye'
 import type { UploadFieldClientProps } from 'payload'
 import { type CSSProperties, Fragment, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
@@ -182,6 +183,16 @@ export function UploadFieldPreview({
               </div>,
               previewTarget || row.node
             )}
+            {row.openIconSlot &&
+              createPortal(
+                <>
+                  <EyeIcon active={false} className='pss-upload-field-preview__open' />
+                  <span className='pss-gallery-visually-hidden'>
+                    {t('general:open')} {row.filename}
+                  </span>
+                </>,
+                row.openIconSlot
+              )}
             {row.drag &&
               createPortal(
                 <span className='pss-gallery-visually-hidden'>

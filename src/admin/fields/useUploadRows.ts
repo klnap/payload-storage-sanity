@@ -50,6 +50,9 @@ export function useUploadRows(
             filenameNode,
             key: keys.get(node) ?? 0,
             node,
+            openIconSlot: node.parentElement?.querySelector<HTMLElement>(
+              `:scope > .${detailsClass}__actions > .${detailsClass}__edit .btn__icon`
+            ),
             sortableItem: multiple
               ? node.closest<HTMLElement>('.upload--has-many__dragItem')
               : undefined,
@@ -61,6 +64,7 @@ export function useUploadRows(
         previous.every(
           (row, i) =>
             row.node === current[i]?.node &&
+            row.openIconSlot === current[i]?.openIconSlot &&
             row.filenameNode === current[i]?.filenameNode &&
             row.drag === current[i]?.drag &&
             row.sortableItem === current[i]?.sortableItem &&

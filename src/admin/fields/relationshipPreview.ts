@@ -14,6 +14,7 @@ export type PreviewDocument = {
 
 export type PreviewRow = {
   node: HTMLElement
+  openIconSlot?: HTMLElement | null
   drag?: HTMLElement | null
   filenameNode: HTMLElement | null
   sortableItem?: HTMLElement | null

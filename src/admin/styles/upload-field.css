@@ -206,6 +206,10 @@
   }
 }
 
+.btn__icon:has(> .pss-upload-field-preview__open) > .icon--edit {
+  display: none;
+}
+
 .upload-relationship-details__filename:has(> .pss-upload-field-preview__link)
   > a:not(.pss-upload-field-preview__link) {
   display: none;
