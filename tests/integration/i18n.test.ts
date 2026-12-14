@@ -162,7 +162,7 @@ describe('payload-storage-sanity i18n', () => {
       hostTranslations?.en?.[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]?.nativeProcessingBusy
     ).toBe('Overridden by host')
     expect(hostTranslations?.en?.[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]?.usageSearch).toBe(
-      'Search by Type, Model, Status, Document, ID, or Field'
+      'Search'
     )
     expect(hostTranslations?.pl?.[PAYLOAD_STORAGE_SANITY_I18N_NAMESPACE]?.fieldAltLocaleLabel).toBe(
       'Alt — {{locale}}'

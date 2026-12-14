@@ -107,7 +107,7 @@ const strings = {
   usageDocument: 'Document',
   usageId: 'ID',
   usageField: 'Field',
-  usageSearch: 'Search by Type, Model, Status, Document, ID, or Field',
+  usageSearch: 'Search',
   usageTableScroll: 'Media references table. Scroll horizontally to view all columns.',
   usageSortByTypeAscending: 'Sort by Type Ascending',
   usageSortByTypeDescending: 'Sort by Type Descending',
