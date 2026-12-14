@@ -33,17 +33,14 @@ Manage and edit media in Payload CMS with Sanity storage and CDN delivery. Paylo
 
 ## Installation
 
-Install the package in your existing Payload application.
+Use your Payload application’s package manager. In the examples below, prefix local commands such as `payload` and `payload-storage-sanity` with the runner in the last column.
 
-```bash
-npm install @klnap/payload-storage-sanity
-```
-
-or
-
-```bash
-bun add @klnap/payload-storage-sanity
-```
+| Manager | Install                                     | Local runner |
+| ------- | ------------------------------------------- | ------------ |
+| npm     | `npm install @klnap/payload-storage-sanity` | `npx`        |
+| pnpm    | `pnpm add @klnap/payload-storage-sanity`    | `pnpm exec`  |
+| Yarn    | `yarn add @klnap/payload-storage-sanity`    | `yarn run`   |
+| Bun     | `bun add @klnap/payload-storage-sanity`     | `bunx`       |
 
 The package installs the Sanity SDK, image URL builder, next-video and player.style. Keep your Payload packages on the same exact version. Check [host requirements](#deployment-and-compatibility) before installing on a pinned project.
 
@@ -83,20 +80,12 @@ This example uses browser processing and internal uploads. **`deleteSanityAssets
 The plugin registers its Admin stylesheet automatically. Generate the Admin import map and Payload types, then create and review your [database migration](https://payloadcms.com/docs/database/migrations).
 
 ```bash
-npx payload generate:importmap
-npx payload generate:types
-npx payload migrate:create
+payload generate:importmap
+payload generate:types
+payload migrate:create
 ```
 
-or
-
-```bash
-bunx payload generate:importmap
-bunx payload generate:types
-bunx payload migrate:create
-```
-
-Apply the reviewed migration with `npx payload migrate` or `bunx payload migrate` before deploying. Open **Media**, upload an image and save it. To edit stored files in the browser, allow the exact Admin origin in [Sanity CORS settings](https://www.sanity.io/manage).
+Apply the reviewed migration with `payload migrate` before deploying. Open **Media**, upload an image and save it. To edit stored files in the browser, allow the exact Admin origin in [Sanity CORS settings](https://www.sanity.io/manage).
 
 > **Public delivery** — Anyone with a direct Sanity asset URL can read the file, even in a private dataset. Use a different delivery model for confidential files.
 
@@ -160,10 +149,10 @@ The plugin can generate a poster automatically when it can decode a frame. A pos
 
 Choose `'browser'` or `'server'` for both media types, or set `processing: { image: 'server', video: 'browser' }`. Each type takes precedence over `processing.default`, which falls back to `'browser'`. Poster processing follows video. Use the [server entrypoint](#native-processing) if either engine runs on the server.
 
-| Engine | Images | Video and posters |
-| --- | --- | --- |
+| Engine  | Images                        | Video and posters        |
+| ------- | ----------------------------- | ------------------------ |
 | Browser | Canvas and browser image APIs | Mediabunny and WebCodecs |
-| Server | Sharp | FFmpeg and ffprobe |
+| Server  | Sharp                         | FFmpeg and ffprobe       |
 
 Automatic preparation applies to Admin submissions. REST and Local API callers supply their own bytes. Set `optimization: false` to disable automatic preparation, or disable only `optimization.image` or `optimization.video`. Explicit edits remain available.
 
@@ -177,11 +166,11 @@ The processor can keep a compliant file, remux compatible tracks or encode H.264
 <details>
 <summary>Processing limits and format support</summary>
 
-| Operation | Limits |
-| --- | --- |
-| Browser image | 50 MiB input, 64 million pixels, 100,000,000 bytes output |
-| Server image | 32 MiB input and output, 60 million pixels for JPEG or 25 million for PNG and WebP |
-| Server video | 100 MiB, 9 million pixels, 120 seconds and a frame budget |
+| Operation     | Limits                                                                             |
+| ------------- | ---------------------------------------------------------------------------------- |
+| Browser image | 50 MiB input, 64 million pixels, 100,000,000 bytes output                          |
+| Server image  | 32 MiB input and output, 60 million pixels for JPEG or 25 million for PNG and WebP |
+| Server video  | 100 MiB, 9 million pixels, 120 seconds and a frame budget                          |
 
 HEIC, RAW and ProRAW are outside the image transformation pipeline. Server video inspection supports MP4, MOV, WebM and Matroska. Actual operations depend on codecs, tracks, rotation, color metadata and available resources. Browser playback and seeking still require browser support, even with server processing. A file can be valid for storage without being playable or editable in the browser.
 
@@ -191,30 +180,24 @@ HEIC, RAW and ProRAW are outside the image transformation pipeline. Server video
 
 Internal uploads need no extra service. Choose an external transport when the Payload host cannot accept large request bodies.
 
-| Processing | Internal | External |
-| --- | --- | --- |
-| Browser | Browser prepares the file and sends it through Payload to Sanity. | Browser sends prepared bytes to the signed endpoint, which uploads to Sanity. |
-| Server | Payload receives the source, prepares it and uploads the result. | The endpoint stages the source in Sanity. Payload reads it, prepares it and uploads the result. |
+| Processing | Internal                                                          | External                                                                                        |
+| ---------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Browser    | Browser prepares the file and sends it through Payload to Sanity. | Browser sends prepared bytes to the signed endpoint, which uploads to Sanity.                   |
+| Server     | Payload receives the source, prepares it and uploads the result.  | The endpoint stages the source in Sanity. Payload reads it, prepares it and uploads the result. |
 
 External uploads require full mode, PostgreSQL, a managed collection and a valid Payload `serverURL`. Use an HTTPS origin in production. Payload authorizes each operation, issues a signed ticket and verifies the receipt before saving. Keep the signing secret and Sanity tokens off the client. If a transfer ends ambiguously, check its outcome before retrying or switching transports.
 
 ### Cloudflare Worker
 
-Run the initializer in the application, then follow the generated Worker’s setup instructions.
+Run the initializer from the Payload application root with your [local runner](#installation).
 
 ```bash
-npm exec -- payload-storage-sanity init cloudflare-worker
-```
-
-or
-
-```bash
-bunx payload-storage-sanity init cloudflare-worker
+payload-storage-sanity init cloudflare-worker
 ```
 
 The default directory is `workers/payload-sanity-storage`. Use `--dir` or `--name` to customize it and `--no-local-secrets` to manage secrets yourself. Configure `SANITY_API_TOKEN` on the Worker and the same random `SANITY_UPLOAD_SECRET` of at least 32 UTF-8 bytes on both servers. Payload and the Worker may use different Sanity tokens. Set `SANITY_UPLOAD_WORKER_URL` on Payload to the deployed Worker origin.
 
-From the generated Worker directory, install dependencies with `npm install` or `bun install`. Sign in with `npx wrangler login` or `bunx wrangler login` and prepare `.env.deploy` as described in the generated README. Deploy with `npm run deploy` or `bun run deploy`. Both scripts call `bunx` to run Wrangler, so deployment requires Bun even when using npm.
+Follow the generated README to install dependencies in the Worker directory or your workspace. Use the local `wrangler login` command, prepare `.env.deploy` and run the `deploy` script. For CI, pass `--secrets-from-env` to the script to read both secrets from the environment.
 
 The Worker uses `@klnap/payload-storage-sanity/cloudflare`. Optional bindings are `SANITY_API_VERSION` and `ALLOW_LOCAL_HTTP` for loopback development. The CLI also supports `deploy cloudflare` with `--env` and either `--secrets-file` or `--secrets-from-env`.
 
@@ -228,7 +211,6 @@ Implement the ticket, claim and receipt flow with the signing and verification h
 Version 1 handles ordinary transfers. Version 2 also binds poster transfers to the owner, source and operation. `cloudflareTransport` selects version 2 at `/sanity-storage/upload`. Its default limit is 50 MiB, its maximum is 100,000,000 bytes and posters are capped at 10 MiB.
 
 </details>
-
 
 ## Configuration
 
@@ -318,14 +300,14 @@ export default buildConfig({
 
 ### Storage and collections
 
-| Option | Default and purpose |
-| --- | --- |
-| `projectId`, `dataset`, `token` | Supply the project and dataset. Full storage and enabled sync also require a private token. |
-| `apiVersion`, `resolveFetch` | Sanity API `2026-01-01` and the SDK’s fetch implementation. Override the resolver for a custom fetch environment. |
-| `cdnBaseUrl` | Sanity’s CDN. Override for a compatible delivery origin. |
-| `mode` | `'full'` installs the adapter. `'fields-only'` registers cloud storage fields without the adapter. `'off'` skips cloud storage registration. Collection hooks and endpoints can still run. |
-| `collections` | Omit to discover eligible upload collections without an adapter. An explicit map selects only listed collections. An empty map selects none. |
-| `uploadMaxSize` | No plugin limit by default. Supply bytes or `default` and `byType` for `image`, `video`, `audio` and `file`. Collection settings override matching keys. The type limit wins over the default. Lower infrastructure and processor limits still apply. |
+| Option                          | Default and purpose                                                                                                                                                                                                                                   |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projectId`, `dataset`, `token` | Supply the project and dataset. Full storage and enabled sync also require a private token.                                                                                                                                                           |
+| `apiVersion`, `resolveFetch`    | Sanity API `2026-01-01` and the SDK’s fetch implementation. Override the resolver for a custom fetch environment.                                                                                                                                     |
+| `cdnBaseUrl`                    | Sanity’s CDN. Override for a compatible delivery origin.                                                                                                                                                                                              |
+| `mode`                          | `'full'` installs the adapter. `'fields-only'` registers cloud storage fields without the adapter. `'off'` skips cloud storage registration. Collection hooks and endpoints can still run.                                                            |
+| `collections`                   | Omit to discover eligible upload collections without an adapter. An explicit map selects only listed collections. An empty map selects none.                                                                                                          |
+| `uploadMaxSize`                 | No plugin limit by default. Supply bytes or `default` and `byType` for `image`, `video`, `audio` and `file`. Collection settings override matching keys. The type limit wins over the default. Lower infrastructure and processor limits still apply. |
 
 Each listed slug must exist. Use `true` or `{}` to enable the defaults, or `false` or `{ enabled: false }` to exclude a collection entirely. Enabled collections must support uploads. Full mode refuses to replace an existing adapter.
 
@@ -385,11 +367,7 @@ Image URLs support `width`, `height`, `fit`, `quality` and a pixel `rect`. Autom
 ### Next.js images and video
 
 ```tsx
-import {
-  SanityImage,
-  SanityVideo,
-  type Asset,
-} from '@klnap/payload-storage-sanity/consumers/next'
+import { SanityImage, SanityVideo, type Asset } from '@klnap/payload-storage-sanity/consumers/next'
 
 export function Story({ photo, clip }: { photo: Asset; clip: Asset }) {
   const sizes = '(max-width: 800px) 100vw, 800px'
@@ -417,10 +395,7 @@ A child with `slot="poster"` takes precedence over an explicit poster URL or sta
 Use `SanityImageOrVideo` for a field that accepts either type. It chooses by MIME type and loads the video component on demand. The same layout can place content over a still or a moving background.
 
 ```tsx
-import {
-  SanityImageOrVideo,
-  type Asset,
-} from '@klnap/payload-storage-sanity/consumers/next'
+import { SanityImageOrVideo, type Asset } from '@klnap/payload-storage-sanity/consumers/next'
 
 export function Cover({ asset, title }: { asset: Asset; title: string }) {
   return (
@@ -428,7 +403,7 @@ export function Cover({ asset, title }: { asset: Asset; title: string }) {
       <SanityImageOrVideo
         asset={asset}
         fill
-        sizes="100vw"
+        sizes='100vw'
         image={{ alt: '' }}
         video={{ mode: 'background', autoPlay: true, muted: true, loop: true }}
       />
@@ -512,13 +487,13 @@ If Sanity may have received a deletion but the outcome is unknown, the plugin bl
 
 ## Deployment and compatibility
 
-| Host | Supported versions |
-| --- | --- |
-| Node.js | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` |
+| Host                                                            | Supported versions                           |
+| --------------------------------------------------------------- | -------------------------------------------- |
+| Node.js                                                         | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1`      |
 | `payload`, `@payloadcms/ui`, `@payloadcms/plugin-cloud-storage` | `>=3.94.1 <4`, all at the same exact version |
-| `react` and `react-dom` | `^19.3.1` |
-| Next.js | `>=16.4.5 <17`, optional direct peer |
-| Sharp | `^0.35.5`, optional peer for server images |
+| `react` and `react-dom`                                         | `^19.3.1`                                    |
+| Next.js                                                         | `>=16.4.5 <17`, optional direct peer         |
+| Sharp                                                           | `^0.35.5`, optional peer for server images   |
 
 Although this package marks Next.js as optional, both `@payloadcms/ui` and `next-video` require it as a peer. Use the supported Next.js range above in the host application. The framework-independent `/consumers` entrypoint runs without importing Next.js.
 
@@ -540,7 +515,7 @@ Align the database adapter and other Payload packages with the host version. If 
 
 Import `sanityStorage` from `@klnap/payload-storage-sanity/server` in a Node.js process. Browser-only applications can use the root import and skip native dependencies.
 
-- **Images** — Run `npm install --save-exact sharp@0.35.5` or `bun add --exact sharp@0.35.5` for the deployment platform. Avoid a second resizing or conversion step in the Payload upload configuration.
+- **Images** — Install `sharp@0.35.5` for the deployment platform using `npm install --save-exact` or the `add --exact` command in pnpm, Yarn or Bun. Avoid a second resizing or conversion step in the Payload upload configuration.
 - **Video and posters** — Install matching FFmpeg and ffprobe binaries in one trusted directory. FFmpeg 8 or later is recommended. Check for seekable `fd` support, `libx264`, AAC, MJPEG and the scale filter’s `reset_sar` option. Video alone needs no Sharp. On POSIX, discovery checks `/usr/bin` and trusted absolute `PATH` directories. Set `PAYLOAD_SANITY_FFMPEG_DIR` to an administrator-controlled absolute directory to override discovery. Windows requires this setting.
 
 For serverless deployments, package the executables and shared libraries, allow writable temporary storage and check memory, request size and execution time. External uploads bypass the Payload request body limit for file bytes. Server processing still needs time to download, transform and upload them. Processing sessions protect assets for five minutes. Reconcile cleanup after that window and plan housekeeping for abandoned transfers.
