@@ -17,11 +17,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+// Each asset appears twice. Share the widest slot so both uses request the same CDN variant.
+const preview = {
+  loading: 'eager',
+  placeholderFallback: false,
+  sizes: '(max-width: 700px) calc(100vw - 32px), (max-width: 1088px) calc(100vw - 48px), 1040px',
+} as const
+
 export const dynamic = 'force-dynamic'
 
 async function getPlayground(): Promise<PlaygroundDocument> {
   const origin = process.env.PAYLOAD_SERVER_URL ?? 'http://127.0.0.1:4700'
   const url = new URL('/api/globals/frontend-playground?depth=1&locale=en', origin)
+
+  for (const field of ['imageForRenderer', 'videoForRenderer', 'image', 'video']) {
+    url.searchParams.set(`select[${field}]`, 'true')
+  }
 
   const response = await fetch(url, { cache: 'no-store' })
   if (!response.ok) throw new Error(`Payload returned ${response.status}`)
@@ -49,10 +60,6 @@ export default async function HomePage() {
   }
 
   const { image, video } = readPlaygroundMedia(playground)
-  const poster = {
-    loading: 'eager',
-    sizes: '(max-width: 1088px) calc(100vw - 48px), 1040px',
-  } as const
   const imageWidth =
     image?.width && image.height
       ? Math.min(image.width, (680 * image.width) / image.height)
@@ -94,10 +101,11 @@ export default async function HomePage() {
             </div>
             {image ? (
               <SanityImage
+                {...preview}
                 asset={image}
                 className='content-image'
+                fetchPriority='high'
                 style={{ width: imageWidth }}
-                sizes={imageWidth ? `min(100vw, ${Math.ceil(imageWidth)}px)` : '100vw'}
               />
             ) : (
               <div className='missing-media'>Select an image in Payload</div>
@@ -111,7 +119,7 @@ export default async function HomePage() {
             <div className='hero-frame image-background'>
               {image ? (
                 <>
-                  <SanityImageOrVideo asset={image} fill sizes='(max-width: 760px) 100vw, 1100px' />
+                  <SanityImageOrVideo asset={image} fill image={preview} />
                   <p className='background-caption'>Text over a background image</p>
                 </>
               ) : (
@@ -130,7 +138,6 @@ export default async function HomePage() {
                   <SanityImageOrVideo
                     asset={video}
                     fill
-                    sizes='(max-width: 760px) 100vw, 1100px'
                     video={{
                       'aria-label': 'Background video preview',
                       autoPlay: true,
@@ -140,7 +147,7 @@ export default async function HomePage() {
                       muted: true,
                       objectFit: 'cover',
                       playsInline: true,
-                      poster,
+                      poster: preview,
                       preload: 'metadata',
                     }}
                   />
@@ -161,8 +168,8 @@ export default async function HomePage() {
                 asset={video}
                 controls
                 playsInline
-                poster={poster}
-                preload='metadata'
+                poster={preview}
+                preload='none'
                 theme={Instaplay}
               />
             ) : (
