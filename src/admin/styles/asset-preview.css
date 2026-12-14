@@ -111,9 +111,11 @@
 }
 
 .pss-detail-preview .pss-asset-preview {
+  --pss-toolbar-height: calc(var(--base) * 2);
+
   width: auto;
   margin-inline: calc(-1 * var(--gutter-h));
-  padding: 0 var(--gutter-h);
+  padding: 0 var(--gutter-h) var(--pss-toolbar-height);
   border-inline: 0;
   border-radius: 0;
   background: transparent;
@@ -121,8 +123,9 @@
 
 .pss-detail-preview > .pss-asset-preview > .pss-asset-preview__toolbar {
   position: static;
-  flex: none;
-  padding-block-end: 0;
+  flex: 0 0 var(--pss-toolbar-height);
+  align-items: center;
+  padding-block: 0;
 }
 
 .pss-detail-preview .pss-asset-preview-body {
