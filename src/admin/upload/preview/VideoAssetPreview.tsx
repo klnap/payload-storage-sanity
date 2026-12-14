@@ -40,19 +40,15 @@ export function VideoAssetPreview({
   src?: string
 }) {
   const mt = useMediaTranslation()
-  const [measurement, setMeasurement] = useState<{ src: string; ratio: number }>()
+  const [measurement, setMeasurement] = useState<{ src: string; width: number; height: number }>()
   const [failedSrc, setFailedSrc] = useState<string>()
   const [readySrc, setReadySrc] = useState<string>()
   const [retry, setRetry] = useState(0)
   const [started, setStarted] = useState(false)
   const rect = draftCrop?.rect
-  const measuredRatio = measurement && measurement.src === src ? measurement.ratio : undefined
-  // Stored dimensions come first so the box never resizes when playback metadata arrives.
-  const ratio = rect
-    ? rect.width / rect.height
-    : dimensions
-      ? dimensions.width / dimensions.height
-      : (measuredRatio ?? DEFAULT_VIDEO_RATIO)
+  // Keep the stored size stable when playback metadata arrives.
+  const size = rect ?? dimensions ?? (measurement?.src === src ? measurement : undefined)
+  const ratio = size ? size.width / size.height : DEFAULT_VIDEO_RATIO
   const layout =
     rect &&
     draftCrop &&
@@ -94,10 +90,12 @@ export function VideoAssetPreview({
           ...(fill
             ? { width: '100%', height: '100%' }
             : {
+                maxWidth: size?.width,
+                maxHeight: size?.height,
                 width: `min(100cqw, calc(100cqh * ${ratio}))`,
                 height: `min(100cqh, calc(100cqw / ${ratio}))`,
               }),
-        } as CSSProperties
+        } as CSSProperties & { '--pss-video-preview-ratio': number }
       }
     >
       {playable ? (
@@ -125,7 +123,7 @@ export function VideoAssetPreview({
                 setReadySrc(src)
                 const { videoWidth, videoHeight } = event.currentTarget
                 if (videoWidth > 0 && videoHeight > 0) {
-                  setMeasurement({ src, ratio: videoWidth / videoHeight })
+                  setMeasurement({ src, width: videoWidth, height: videoHeight })
                 }
                 onLoadedMetadata?.(event)
               }}
