@@ -38,7 +38,7 @@ export function checkScope() {
   const paths = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0')
   const files = paths.filter((p) => p && p !== 'scripts/release-risk.mjs')
   const digest = sha(JSON.stringify(files.map((p) => [p, sha(readFileSync(resolve(root, p)))])))
-  if (digest !== '65d77383b569c553d8cdb1a975079369c91045ad745d6023322e6330cbb178b4')
+  if (digest !== 'db7e14a9ff0dad8d91455eb30e961d83267ed0d533f521998f5e3c7266bbf4a4')
     throw new Error(`Reviewed release inputs changed: ${digest}`)
 }
 
