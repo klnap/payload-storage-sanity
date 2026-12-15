@@ -12,15 +12,6 @@ const requiredFiles = [
   'package/PERFORMANCE.md',
   'package/SECURITY.md',
   'package/LICENSE',
-  'package/docs/assets/media-gallery.png',
-  'package/docs/assets/media-field.png',
-  'package/docs/assets/pdf-preview.png',
-  'package/docs/assets/localized-fields.png',
-  'package/docs/assets/media-references.png',
-  'package/docs/assets/image-editor.png',
-  'package/docs/assets/video-player.png',
-  'package/docs/assets/video-editor.png',
-  'package/docs/assets/frontend.png',
 ]
 
 /**

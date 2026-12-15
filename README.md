@@ -4,6 +4,8 @@
 
 Manage and edit media in Payload CMS with Sanity storage and CDN delivery. Payload owns the media documents, permissions, relationships and editorial workflows. The plugin adds a gallery, image and video editors, automatic processing, asset cleanup and frontend components. Sanity Studio is optional.
 
+**Maintenance status:** Feature development is complete. The API may change before 1.0. Pin an exact version and review changes before upgrading.
+
 ## Table of Contents
 
 - [Features](#features)
@@ -23,7 +25,7 @@ Manage and edit media in Payload CMS with Sanity storage and CDN delivery. Paylo
 - [Upgrading](#upgrading)
 - [License](#license)
 
-![Payload Media gallery with ten records, including photos, two videos, a PDF, audio and a spreadsheet](./docs/assets/media-gallery.png)
+![Payload Media gallery with ten records, including photos, two videos, a PDF, audio and a spreadsheet](https://raw.githubusercontent.com/klnap/payload-storage-sanity/9d04ead89c92131f8c523581596f40556413d234/docs/assets/media-gallery.png)
 
 ## Features
 
@@ -112,23 +114,23 @@ Open a media document to inspect its URL, file size, MIME type and available dim
 
 Use a Payload `upload` field with `relationTo: 'media'`. Editors can create a file, choose an existing record in the selection drawer or drop files onto the field. A single selection shows a preview with actions to open or remove it. With `hasMany: true`, drag thumbnails to reorder them or click the space around them to add more.
 
-![Gallery upload field with five selected photos in their editorial order](./docs/assets/media-field.png)
+![Gallery upload field with five selected photos in their editorial order](https://raw.githubusercontent.com/klnap/payload-storage-sanity/9d04ead89c92131f8c523581596f40556413d234/docs/assets/media-field.png)
 
 ### Previews and localized text
 
 Play supported audio directly in the document. PDFs open in the browser’s embedded viewer. Small text, Markdown, XML, JSON and CSV files can also be previewed, depending on the response headers and browser.
 
-![Field Guide.pdf open in a Payload document with the embedded PDF viewer and page thumbnail](./docs/assets/pdf-preview.png)
+![Field Guide.pdf open in a Payload document with the embedded PDF viewer and page thumbnail](https://raw.githubusercontent.com/klnap/payload-storage-sanity/9d04ead89c92131f8c523581596f40556413d234/docs/assets/pdf-preview.png)
 
 The plugin adds `alt` unless the collection already defines it. With Payload localization, editors enter text per locale, such as `alt.en` and `alt.pl`. Without localization, `alt` is a plain text field. Use [localized fields](#configuration) for captions, credits and other editorial text.
 
-![English and Polish alt text for Alpine Reflections in the Asset tab](./docs/assets/localized-fields.png)
+![English and Polish alt text for Alpine Reflections in the Asset tab](https://raw.githubusercontent.com/klnap/payload-storage-sanity/9d04ead89c92131f8c523581596f40556413d234/docs/assets/localized-fields.png)
 
 ### References
 
 The **References** tab lists **Collection / Global**, **Document**, **Field** and **Status**. The first column pairs a Collection or Global badge with its label. Follow a document name to the record or global. Field labels replace raw paths when available. Search by title, label, field path or ID, and sort by any visible column. Status badges distinguish published, draft and historical references.
 
-![References tab showing the published Frontend Playground global using this image in its Gallery field](./docs/assets/media-references.png)
+![References tab showing the published Frontend Playground global using this image in its Gallery field](https://raw.githubusercontent.com/klnap/payload-storage-sanity/9d04ead89c92131f8c523581596f40556413d234/docs/assets/media-references.png)
 
 Editors see only records they can read. [Deletion protection](#asset-lifecycle-and-synchronization) checks all supported references, including those hidden from the current user.
 
@@ -136,7 +138,7 @@ Editors see only records they can read. [Deletion protection](#asset-lifecycle-a
 
 Open the editor on a new upload or a stored image. Drag the crop edges, choose an aspect ratio preset or enter pixel dimensions. Lock proportions to resize the selection. Move the focal point to keep the subject visible when a layout uses `cover`.
 
-![Alpine Reflections in the image editor with crop dimensions, aspect ratio presets, focal point coordinates and Apply Changes](./docs/assets/image-editor.png)
+![Alpine Reflections in the image editor with crop dimensions, aspect ratio presets, focal point coordinates and Apply Changes](https://raw.githubusercontent.com/klnap/payload-storage-sanity/9d04ead89c92131f8c523581596f40556413d234/docs/assets/image-editor.png)
 
 A **crop** changes the saved pixels. A **focal point** stores positioning metadata and leaves the file intact. In both editors, **Apply Changes** stages the edit in the form. **Save** or **Publish** runs the selected processing steps and persists the result. A failed explicit crop blocks submission.
 
@@ -146,11 +148,11 @@ Automatic optimization can resize supported JPEG, PNG and WebP images. Transform
 
 Play and seek through a supported video in the media document. Payload Admin uses next-video for interactive playback in both the detail view and editor.
 
-![In Bloom video preview with playback controls in the Payload media document](./docs/assets/video-player.png)
+![In Bloom video preview with playback controls in the Payload media document](https://raw.githubusercontent.com/klnap/payload-storage-sanity/9d04ead89c92131f8c523581596f40556413d234/docs/assets/video-player.png)
 
 Crop the video using a preset or custom dimensions. Set the focal point, then scrub the **Poster Frame** timeline or enter a timestamp to select the still image.
 
-![In Bloom with an active crop, focal point, playback controls and a poster frame selected at one second](./docs/assets/video-editor.png)
+![In Bloom with an active crop, focal point, playback controls and a poster frame selected at one second](https://raw.githubusercontent.com/klnap/payload-storage-sanity/9d04ead89c92131f8c523581596f40556413d234/docs/assets/video-editor.png)
 
 The plugin can generate a poster automatically when it can decode a frame. A poster is a Sanity image attached to the video document. The poster and video share a focal point. Replacing only the poster, moving the focal point or changing editorial text preserves the video bytes.
 
@@ -384,7 +386,7 @@ Append each path to `@klnap/payload-storage-sanity`. Use the package name alone 
 
 Use populated media objects in your application. A relationship ID alone has no URL, dimensions, focal point or poster.
 
-![The same photo and video rendered inline and as backgrounds with text overlays in the Next.js playground](./docs/assets/frontend.png)
+![The same photo and video rendered inline and as backgrounds with text overlays in the Next.js playground](https://raw.githubusercontent.com/klnap/payload-storage-sanity/9d04ead89c92131f8c523581596f40556413d234/docs/assets/frontend.png)
 
 ### Load a localized image from Payload
 
