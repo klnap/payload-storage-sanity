@@ -1,6 +1,6 @@
 {
   "name": "@klnap/payload-storage-sanity",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Manage media in Payload CMS with Sanity storage, CDN delivery, image and video editing, and frontend components.",
   "license": "MIT",
   "author": "klnap",
