@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+### Patch Changes
+
+- 220b9c9: Keep the nine README screenshots available from an immutable source revision while excluding them from the package. Update media discovery terms.
+
 ## 0.7.0
 
 ### Minor Changes

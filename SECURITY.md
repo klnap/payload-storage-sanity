@@ -51,6 +51,16 @@ Never bypass unresolved remote deletion safeguards without authoritative positiv
 
 Applications must audit their own resolved dependency graph, including optional peers and native executables. A passing package verification or a release-specific security exception does not establish that an application is free of vulnerabilities.
 
+### 0.7.1 release scope · 15 December 2026
+
+This scope requires explicit maintainer approval. It is limited to one 0.7.1 publication from the reviewed inputs of PR #52, with the patch Changeset consumed, and expires at 00:00 UTC on 17 December 2026. It grants no deployment authority. The 0.7.0 decision does not apply.
+
+The workspace and production inventories each reproduce the same five findings documented individually below for 0.7.0. The independent audit of the pinned npm 12.2.3 archive reproduces the same 28 findings. Each remains open. No compatible upstream fix was available for the affected chains or the official bundled CLI. The lock, runtime, browser player isolation, dependency declarations and publication workflow are unchanged. The pack validator now rejects the nine screenshots previously required in the archive.
+
+Only the reviewed Monaco configuration without template evaluation and the isolated player imports are covered. Host template processing, provider configuration, untrusted patterns and application deployments are excluded. The CLI can still process malicious archives. Keep untrusted installs on disposable runners without publish rights. Only the preverified repository archive may reach the isolated OIDC job. Preserve source, path, regular-file, SHA-512, signature and provenance checks.
+
+Require the exact tracked-input and audit digests in `scripts/release-risk.mjs`. Revoke on any changed finding, supported fix, new reachable sink, changed privilege, compromised input or failed control. No renewal or environment override is authorized.
+
 ### 0.7.0 candidate decision · 14 December 2026
 
 This decision covers only the reviewed 0.7.0 candidate through 20 December 2026 UTC. It expires at 00:00 UTC on 21 December. It grants no publication or deployment authority. The recorded findings remain open. The 0.6.0 decision has no effect on this version.
